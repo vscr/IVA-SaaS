@@ -1,0 +1,6 @@
+@model IVA.HotelManagement.Core.Helpers.GuestCardPaymentState
+@* Heritage (satış 5b): beklemedeki kartla ödemeli rezervasyonda ödeme alınamadı / bekleniyor / kontrol ediliyor (panel). *@
+@if (IVA.HotelManagement.Application.Services.CardPaymentStateLoader.Badge(Model) is { } b)
+{
+    <span class="card-pay-badge @b.Css" title="@b.Title"><i class="bi @b.Icon" aria-hidden="true"></i>@b.Text</span>
+}

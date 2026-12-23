@@ -1,0 +1,36 @@
+@model LocationMapModel
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@*
+    Konum bölümü (docs/GUEST_CONTACT_ABOUT.md §2): İletişim sayfasının en altında ve Hakkımızda sayfasında aynı işaretleme.
+    Harita: panelde yapıştırılan Google embed adresi, yoksa girilmiş adresten anahtarsız arama haritası (MapEmbed.ForGuestSite).
+    iframe tembel yüklenir (loading="lazy"); Google'a istek ancak bölüm ekrana yaklaşınca gider. Tıkla-yükle yer tutucusu yok
+    (bugünkü kayıtlı harita davranışıyla aynı); gerekirse yalnız bu dosyada eklenir.
+*@
+@{
+    var mapTitle = GuestInfoText.Get(T, "location.map_title");
+}
+<section class="location-map-section" id="location" aria-labelledby="locationTitle">
+    <div class="container">
+        <div class="location-map-head">
+            <div class="location-map-text">
+                <h2 class="location-map-title" id="locationTitle">@Model.Heading</h2>
+                @if (!string.IsNullOrWhiteSpace(Model.Address))
+                {
+                    <p class="location-map-address"><i class="bi bi-geo-alt" aria-hidden="true"></i><span>@Model.Address</span></p>
+                }
+            </div>
+            <a href="@Model.Map.OpenUrl" target="_blank" rel="noopener noreferrer" class="location-map-open">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span>@T["home.map.open"]</span>
+            </a>
+        </div>
+        <div class="contact-map-container location-map-frame">
+            <iframe src="@Model.Map.EmbedUrl"
+                    class="contact-map-iframe"
+                    title="@(string.IsNullOrWhiteSpace(Model.Address) ? mapTitle : $"{mapTitle}: {Model.Address}")"
+                    loading="lazy"
+                    allowfullscreen=""
+                    referrerpolicy="no-referrer-when-downgrade"
+                    data-map-source="@(Model.Map.FromAddress ? "address" : "embed")"></iframe>
+        </div>
+    </div>
+</section>

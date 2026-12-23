@@ -1,0 +1,719 @@
+@model IVA.HotelManagement.Core.DTOs.ReservationCreateDto
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SettingService
+@using Microsoft.AspNetCore.Mvc.Rendering
+
+@{
+    // Heritage rezervasyon sihirbazı (tek misafir rezervasyon ekranı). Oda arama /Reservation/SearchRooms, fiyat
+    // /Reservation/Quote, kayıt /Reservation/Create — hepsi kayıtla aynı hesaptan (ReservationService).
+    // Form alanları PublicReservationRequest'in alanlarıdır; sunucunun belirlediği hiçbir alan eklenmez.
+    Layout = "_BookingLayout";
+    ViewData["Title"] = T["reservation.title"];
+
+    var hasSearchPrefill = (bool?)ViewBag.HasSearchPrefill ?? false;
+    var hasDatePrefill = (bool?)ViewBag.HasDatePrefill ?? false;
+    var maxGuests = (ViewBag.WizardMaxGuests as int?) ?? 12;
+    var maxChildren = (ViewBag.WizardMaxChildren as int?) ?? 0;
+    // 03.10.2026 (3.2/K4): yaş bantları site genelinde tek ayar (ChildPolicy).
+    var childPolicy = (ViewBag.ChildPolicy as IVA.HotelManagement.Core.Helpers.ChildPolicy) ?? IVA.HotelManagement.Core.Helpers.ChildPolicy.Default;
+    var preselectedRoomId = (ViewBag.PreselectedRoomId as int?) ?? 0;
+    var adults = hasSearchPrefill ? Math.Clamp(Model.GuestCount, 1, maxGuests) : Math.Min(2, maxGuests);
+    var childrenPrefill = Math.Clamp((ViewBag.WizardChildren as int?) ?? 0, 0, maxChildren);
+    // Adresle gelen tarih yoksa denetleyici otelin bugününü ve ertesi günü verir; kutular hiç boş açılmaz.
+    var checkInValue = Model.CheckInDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    var checkOutValue = Model.CheckOutDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    var today = DateTime.Today;
+    var paymentMethods = ViewBag.PaymentMethods as List<SelectListItem> ?? new();
+    var legalDocs = ViewBag.LegalDocuments as IReadOnlyList<GuestLegalDocuments.Document>
+                    ?? Array.Empty<GuestLegalDocuments.Document>();
+    var infoLines = ViewBag.ReservationInfoLines as List<string> ?? new();
+    var prefix = T.Lang == "tr" ? "" : "/" + T.Lang;
+
+    // Birimi "oda" olmayan işletmede (bungalov, villa, daire, kamp) oda sayaçları ve seçim düğmeleri birim adıyla
+    // (docs/GUEST_ROOM_CARDS.md §4, LodgingUnitText); otelin kendi yazdığı metin önce gelir.
+    var lodging = await LodgingText.ForRequestAsync(Context, SettingService);
+    var steps = new string[]
+    {
+        T["wizard.step_dates"], lodging.Label("wizard.step_rooms", T["wizard.step_rooms"]), T["wizard.step_extras"], T["wizard.step_guest"], T["wizard.step_payment"]
+    };
+
+    // Tanımlı ek hizmet yoksa adım hiç gösterilmez; numaralar kayar. Oda seçilince JS o odalara göre yeniden eşitler.
+    var hasExtras = (ViewBag.WizardHasExtras as bool?) ?? false;
+    string J(string key) => T[key];
+    // Yeni anahtar otelin çevirilerine henüz eklenmemişse (açılıştaki çeviri eşitlemesinden önce) dilin yedek metni.
+    string JT(string key, string tr, string en, string ar)
+    {
+        var value = T[key];
+        return value == $"[{key}]" ? T.Lang switch { "en" => en, "ar" => ar, _ => tr } : value;
+    }
+    var nextExtras = JT("wizard.next_extras", "Ek hizmetlere geç", "Continue to extras", "المتابعة إلى الخدمات الإضافية");
+    var nextGuest = JT("wizard.next_guest", "Misafir bilgilerine geç", "Continue to guest details", "المتابعة إلى بيانات الضيف");
+    var nextPayment = JT("wizard.next_payment", "Ödeme ve onaya geç", "Continue to payment & confirmation", "المتابعة إلى الدفع والتأكيد");
+    var skipExtras = JT("wizard.continue_without_extras", "Ek hizmet almadan devam et", "Continue without extras", "المتابعة دون خدمات إضافية");
+    // Oda penceresi (15.11.2026): pencereden seçim, galeri, seçilen konaklamanın tutarı ve koşulu.
+    var selectThisRoom = lodging.Label("wizard.select_this_room", JT("wizard.select_this_room", "Bu odayı seç", "Select this room", "اختر هذه الغرفة"));
+    var dialogStayLabel = JT("wizard.dialog_stay", "Seçilen konaklama", "Your stay", "إقامتك");
+    var identityRequired = (ViewBag.IdentityRequired as bool?) ?? false;   // 06.10.2026
+    var identityDefaultTc = T.Lang == "tr";
+    var config = new Dictionary<string, object?>
+    {
+        ["lang"] = T.Lang,
+        ["identityRequired"] = identityRequired,
+        ["urls"] = new Dictionary<string, string>
+        {
+            ["search"] = T.Url("/Reservation/SearchRooms"),
+            ["availability"] = T.Url("/Reservation/CheckAvailability"),
+            ["grid"] = T.Url("/Reservation/AvailabilityGrid"),
+            ["roomInfo"] = T.Url("/Reservation/RoomInfo"),
+            ["stayQuote"] = T.Url("/Room/StayQuote"),
+            ["quote"] = T.Url("/Reservation/Quote"),
+            ["submit"] = T.Url("/Reservation/Create"),
+            ["legal"] = T.Url("/Reservation/LegalTexts")
+        },
+        ["today"] = today.ToString("yyyy-MM-dd"),
+        ["maxDate"] = today.AddYears(2).ToString("yyyy-MM-dd"),
+        ["maxGuests"] = maxGuests,
+        ["maxChildren"] = maxChildren,
+        ["childAges"] = ChildPolicyText.ClientConfig(childPolicy, T),
+        ["childAgesPrefill"] = (ViewBag.WizardChildAges as List<int>) ?? new List<int>(),
+        ["autoSearch"] = hasSearchPrefill,
+        ["preselectedRoomId"] = preselectedRoomId,
+        ["hasExtras"] = hasExtras,
+        ["s"] = new Dictionary<string, string>
+        {
+            ["currency"] = J("common.currency_symbol"),
+            ["night"] = J("wizard.night"),
+            ["nights"] = J("wizard.nights"),
+            ["adult"] = J("wizard.adult"),
+            ["adults"] = J("wizard.adults"),
+            ["child"] = J("wizard.child"),
+            ["children"] = J("wizard.children_short"),
+            ["nightsSummary"] = J("wizard.nights_summary"),
+            ["invalidRange"] = J("wizard.invalid_range"),
+            ["pickDates"] = J("wizard.pick_dates"),
+            ["searching"] = J("wizard.searching"),
+            ["searchError"] = J("wizard.search_error"),
+            ["noResults"] = J("wizard.no_results"),
+            ["retry"] = J("wizard.retry"),
+            ["tooMany"] = J("reservation.js_too_many_requests"),
+            ["networkError"] = J("reservation.js_network_error"),
+            ["typeAvailability"] = JT("wizard.type_availability", "{0} müsait", "{0} available", "{0} متاحة"),
+            ["typeQuantity"] = JT("wizard.type_quantity", "Bu tipten {0} / {1}", "{0} of {1} of this type", "{0} من {1} من هذا النوع"),
+            ["selectThisRoom"] = selectThisRoom,
+            ["resultCount"] = RoomGrouping.CountTemplate(T, lodging),
+            ["resultCountOne"] = lodging.ResultCountOne ?? (T.Lang == "en" && J("wizard.result_count") == "{0} room(s)" ? "{0} room" : ""),
+            ["splitRoomsNote"] = J("wizard.split_rooms_note"),
+            ["maxGuests"] = J("wizard.max_guests"),
+            ["sqm"] = J("wizard.sqm"),
+            ["bed"] = J("wizard.bed"),
+            ["view"] = J("wizard.view"),
+            ["pets"] = J("wizard.pets_allowed"),
+            ["noPets"] = J("wizard.pets_not_allowed"),
+            ["smoking"] = J("wizard.smoking_allowed"),
+            ["noSmoking"] = J("wizard.smoking_not_allowed"),
+            ["breakfastIncluded"] = J("wizard.breakfast_included"),
+            ["taxesIncluded"] = J("wizard.taxes_included"),
+            ["totalFor"] = J("wizard.total_for"),
+            ["avgNightly"] = J("wizard.avg_nightly"),
+            ["extraGuestFee"] = J("reservation.extra_guest_fee"),
+            ["selectRoom"] = lodging.Label("wizard.select_room", J("wizard.select_room")),
+            ["selected"] = J("wizard.selected"),
+            ["removeRoom"] = J("wizard.remove_room"),
+            ["needMoreRooms"] = J("wizard.need_more_rooms"),
+            ["occupancyMismatch"] = J("wizard.occupancy_mismatch"),
+            ["noMoreAdults"] = J("wizard.no_more_adults"),
+            ["tooManyRooms"] = J("wizard.too_many_rooms"),
+            ["roomAdults"] = J("wizard.room_adults"),
+            ["roomChildren"] = J("wizard.room_children"),
+            ["filterPlanAll"] = J("wizard.filter_plan_all"),
+            ["filterPlan"] = J("wizard.filter_plan"),
+            ["filterBudget"] = J("wizard.filter_budget"),
+            ["filterBudgetAny"] = J("wizard.filter_budget_any"),
+            ["partialRoomNote"] = J("wizard.partial_room_note"),
+            ["details"] = J("wizard.room_details"),
+            ["moreAmenities"] = J("wizard.more_amenities"),
+            ["photos"] = J("wizard.photos"),
+            ["preselectedGone"] = J("wizard.preselected_unavailable"),
+            ["preselectedNote"] = J("wizard.preselected_note"),
+            ["minStayNote"] = J("wizard.min_stay_note"),
+            ["maxStayNote"] = J("wizard.max_stay_note"),
+            ["closedArrivalNote"] = J("wizard.closed_arrival_note"),     // 06.10.2026 (Faz 6.8a)
+            ["closedDepartureNote"] = J("wizard.closed_departure_note"),
+            ["planChoose"] = J("rateplan.choose"),                        // 06.10.2026 (Faz 6.8c)
+            ["planNonRefundable"] = J("rateplan.non_refundable_badge"),
+            ["planStandardTerms"] = J("rateplan.standard_terms"),
+            ["planDiscount"] = J("rateplan.discount"),
+            ["planSurcharge"] = J("rateplan.surcharge"),
+            ["planLabel"] = J("rateplan.label"),
+            ["boardLabel"] = J("board.label"),                            // pansiyon (RATE_PLAN_BOARD_TYPES.md)
+            ["planGone"] = J("reservation.err.rate_plan_unavailable"),
+            ["comboOccupancy"] = J("wizard.combo_occupancy"),
+            ["checkIn"] = J("reservation.checkin"),
+            ["checkOut"] = J("reservation.checkout"),
+            ["checkInTime"] = J("wizard.checkin_time"),
+            ["checkOutTime"] = J("wizard.checkout_time"),
+            ["capacity"] = J("wizard.capacity"),
+            ["perPersonNight"] = J("wizard.scope_adult_night"),
+            ["fixedPerRoom"] = J("wizard.scope_fixed_room"),
+            ["extrasFor"] = J("wizard.extras_for"),
+            ["extraGone"] = J("wizard.extra_unavailable"),
+            ["extraPriceChanged"] = J("wizard.extra_price_changed"),
+            ["priceOnSelect"] = J("wizard.price_on_select"),
+            ["priceUpdating"] = J("reservation.js_price_updating"),
+            ["priceFailed"] = J("wizard.price_failed"),
+            ["total"] = J("reservation.total_price"),
+            ["roomUnavailable"] = J("reservation.js_room_no_longer_available"),
+            ["confirmNewPrice"] = J("reservation.js_confirm_new_price"),
+            ["priceChanged"] = J("wizard.price_changed"),
+            ["termsRequired"] = J("reservation.terms_required"),
+            ["termsChanged"] = J("reservation.err.terms_changed"),
+            ["nameRequired"] = J("validation.name_required"),
+            ["phoneRequired"] = J("validation.phone_required"),
+            ["phoneInvalid"] = J("validation.phone_format"),
+            ["emailInvalid"] = J("validation.email_invalid"),
+            ["identityRequired"] = J("validation.identity_required"),
+            ["tcInvalid"] = J("validation.tc_invalid"),
+            ["passportInvalid"] = J("validation.passport_invalid"),
+            ["tcPlaceholder"] = J("reservation.identity_tc_placeholder"),
+            ["passportPlaceholder"] = J("reservation.identity_passport_placeholder"),
+            ["paymentRequired"] = J("wizard.payment_required"),
+            ["submitRequest"] = J("wizard.submit_request"),
+            ["submitCard"] = J("wizard.submit_card"),
+            ["submitting"] = J("reservation.submitting"),
+            ["submitError"] = J("reservation.submit_error"),
+            ["retrySubmit"] = J("wizard.retry_submit"),
+            ["continue"] = J("reservation.continue"),
+            ["nextExtras"] = nextExtras,
+            ["nextGuest"] = nextGuest,
+            ["nextPayment"] = nextPayment,
+            ["stayAmount"] = JT("wizard.stay_amount", "Bu konaklama için {0}", "{0} for this stay", "{0} لهذه الإقامة"),
+            ["roomsCount"] = lodging.Label("wizard.rooms_count", JT("wizard.rooms_count", "{0} oda", "{0} rooms", "{0} غرف")),
+            ["galleryPrev"] = JT("wizard.gallery_prev", "Önceki fotoğraf", "Previous photo", "الصورة السابقة"),
+            ["galleryNext"] = JT("wizard.gallery_next", "Sonraki fotoğraf", "Next photo", "الصورة التالية"),
+            ["galleryLabel"] = JT("wizard.gallery_label", "{0} fotoğrafları", "Photos of {0}", "صور {0}"),
+            ["photoPosition"] = JT("wizard.photo_position", "Fotoğraf {0} / {1}", "Photo {0} of {1}", "الصورة {0} من {1}"),
+            // Ortak galeri modülü (room-gallery.js): tam ekran görüntüleyici; oda sayfasıyla aynı anahtarlar.
+            ["galleryOpen"] = JT("gallery.open_fullscreen", "Fotoğrafı tam ekran aç", "Open photo full screen", "فتح الصورة بملء الشاشة"),
+            ["galleryClose"] = JT("gallery.close", "Tam ekranı kapat", "Close full screen", "إغلاق ملء الشاشة"),
+            ["galleryViewer"] = JT("gallery.viewer_label", "{0} fotoğrafları — tam ekran", "Photos of {0} — full screen", "صور {0} — ملء الشاشة"),
+            ["cancellationTitle"] = JT("wizard.cancellation_title", "İptal koşulu", "Cancellation terms", "شروط الإلغاء"),
+            ["roomAdded"] = JT("wizard.room_added", "{0} seçildi.", "{0} selected.", "تم اختيار {0}."),
+            ["roomRemoved"] = JT("wizard.room_removed", "{0} seçimden çıkarıldı.", "{0} removed from your selection.", "تمت إزالة {0} من اختيارك."),
+            ["search"] = J("wizard.search_button"),
+            ["stepDone"] = J("wizard.step_done"),
+            ["stepLocked"] = J("wizard.step_locked"),
+            ["stepCurrent"] = J("wizard.step_current"),
+            ["gridPriceFor"] = J("wizard.grid_price_for"),
+            ["gridPriceCap"] = J("wizard.grid_price_cap"),
+            ["available"] = J("wizard.status_available"),
+            ["booked"] = J("wizard.status_booked"),
+            ["closed"] = J("wizard.status_closed"),
+            ["gridPickCheckout"] = J("wizard.grid_pick_last_night"),
+            ["gridRangeOk"] = J("wizard.grid_range_ok"),
+            ["gridRangePartial"] = J("wizard.grid_range_partial"),
+            ["gridError"] = J("wizard.grid_error"),
+            ["guestsLabel"] = J("wizard.guests"),
+            ["roomsLabel"] = lodging.Label("wizard.rooms", J("wizard.rooms")),
+            ["datesLabel"] = J("wizard.dates"),
+            ["extrasLabel"] = J("reservation.extra_services"),
+            ["sortRecommended"] = J("wizard.sort_recommended"),
+            ["filtersCleared"] = J("wizard.filters_none_match"),
+            ["clearFilters"] = J("wizard.clear_filters"),
+            ["close"] = J("wizard.close"),
+            ["loading"] = J("wizard.loading"),
+            ["selectionCleared"] = J("wizard.selection_cleared")
+        }
+    };
+    var configJson = System.Text.Json.JsonSerializer.Serialize(config);
+}
+
+<main id="rwMain" class="rw-shell" tabindex="-1">
+    <h1 class="visually-hidden">@T["reservation.title"]</h1>
+
+    <nav class="rw-progress" aria-label="@T["wizard.progress_label"]">
+        <ol class="rw-steps">
+            @for (var i = 0; i < steps.Length; i++)
+            {
+                <li class="rw-step-item" hidden="@(i == 2 && !hasExtras)">
+                    <button type="button" class="rw-step" data-step="@i" id="rwStepBtn@(i)" disabled="@(i > 0)"
+                            aria-current="@(i == 0 ? "step" : null)">
+                        <span class="rw-step-num" aria-hidden="true"><span class="rw-step-digit">@(hasExtras || i < 2 ? i + 1 : i)</span><span class="rw-step-check">✓</span></span>
+                        <span class="rw-step-label">@steps[i]</span>
+                        <span class="visually-hidden rw-step-state"></span>
+                    </button>
+                </li>
+            }
+        </ol>
+    </nav>
+
+    <div class="rw-layout">
+        <div class="rw-content">
+            <div class="rw-alert" id="rwAlert" role="alert" tabindex="-1" hidden></div>
+            <div class="visually-hidden" id="rwLive" aria-live="polite" aria-atomic="true"></div>
+
+            <form id="rwForm" action="@T.Url("/Reservation/Create")" method="post" data-wizard-config="@configJson" novalidate>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="RoomId" id="rwRoomId" value="" />
+                <div id="rwAdditionalRooms"></div>
+                <div id="rwRoomSelections"></div>
+                <input type="hidden" name="TermsVersion" id="rwTermsVersion" value="@ViewBag.TermsVersion" />
+                <input type="hidden" name="ExpectedTotal" id="rwExpectedTotal" value="" />
+                <input type="hidden" name="ClientRequestId" id="rwClientRequestId" value="" />
+                <input type="hidden" name="RatePlanId" id="rwRatePlanId" value="" />
+                <input type="hidden" name="GuestCount" id="rwGuestCount" value="@adults" />
+                <input type="hidden" name="ChildCount" id="rwChildCount" value="@childrenPrefill" />
+                <div id="rwExtraInputs"></div>
+
+                @* ===== 1) TARİH VE MİSAFİR ===== *@
+                <section class="rw-panel" data-panel="0" aria-labelledby="rwH0">
+                    <h2 class="rw-panel-title" id="rwH0" tabindex="-1">@steps[0]</h2>
+
+                    <div class="rw-card">
+                        <div class="rw-dates">
+                            <div class="rw-field">
+                                <label for="rwCheckIn" class="rw-label">@T["reservation.checkin"]</label>
+                                <input type="date" class="form-control rw-input" id="rwCheckIn" name="CheckInDate"
+                                       value="@checkInValue" min="@today.ToString("yyyy-MM-dd")" max="@today.AddYears(2).ToString("yyyy-MM-dd")"
+                                       aria-describedby="rwDatesHelp rwDatesError" required />
+                            </div>
+                            <div class="rw-field">
+                                <label for="rwCheckOut" class="rw-label">@T["reservation.checkout"]</label>
+                                <input type="date" class="form-control rw-input" id="rwCheckOut" name="CheckOutDate"
+                                       value="@checkOutValue" min="@today.AddDays(1).ToString("yyyy-MM-dd")" max="@today.AddYears(2).AddDays(1).ToString("yyyy-MM-dd")"
+                                       aria-describedby="rwDatesHelp rwDatesError" required />
+                            </div>
+                        </div>
+                        <p class="rw-help" id="rwDatesHelp" aria-live="polite"></p>
+                        <p class="rw-field-error" id="rwDatesError"></p>
+
+                        <div class="rw-counters">
+                            <div class="rw-counter" role="group" aria-labelledby="rwAdultsLabel">
+                                <div class="rw-counter-text">
+                                    <span class="rw-label" id="rwAdultsLabel">@T["wizard.adults"]</span>
+                                    <span class="rw-help">@string.Format(T["wizard.adults_hint"], childPolicy.AdultFromAge)</span>
+                                </div>
+                                <div class="rw-counter-ctrl">
+                                    <button type="button" class="rw-counter-btn" data-counter="adults" data-delta="-1"
+                                            aria-label="@T["wizard.adults_decrease"]" aria-controls="rwAdultsValue"><span aria-hidden="true">−</span></button>
+                                    <output class="rw-counter-value" id="rwAdultsValue" aria-live="polite" aria-labelledby="rwAdultsLabel">@adults</output>
+                                    <button type="button" class="rw-counter-btn" data-counter="adults" data-delta="1"
+                                            aria-label="@T["wizard.adults_increase"]" aria-controls="rwAdultsValue"><span aria-hidden="true">+</span></button>
+                                </div>
+                            </div>
+                            @if (maxChildren > 0)
+                            {
+                                <div class="rw-counter" role="group" aria-labelledby="rwChildrenLabel">
+                                    <div class="rw-counter-text">
+                                        <span class="rw-label" id="rwChildrenLabel">@T["wizard.children"]</span>
+                                        <span class="rw-help">@string.Format(T["child.age_upto"], childPolicy.MaxChildAge)</span>
+                                    </div>
+                                    <div class="rw-counter-ctrl">
+                                        <button type="button" class="rw-counter-btn" data-counter="children" data-delta="-1"
+                                                aria-label="@T["wizard.children_decrease"]" aria-controls="rwChildrenValue"><span aria-hidden="true">−</span></button>
+                                        <output class="rw-counter-value" id="rwChildrenValue" aria-live="polite" aria-labelledby="rwChildrenLabel">@childrenPrefill</output>
+                                        <button type="button" class="rw-counter-btn" data-counter="children" data-delta="1"
+                                                aria-label="@T["wizard.children_increase"]" aria-controls="rwChildrenValue"><span aria-hidden="true">+</span></button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        @if (maxChildren > 0)
+                        {
+                            <div id="rwChildAges" class="rw-child-ages" hidden></div>
+                            <p class="rw-help" data-child-bands>@string.Join(" · ", ChildPolicyText.Bands(childPolicy, T))</p>
+                        }
+                        <p class="rw-help rw-limit-note">@string.Format(T["wizard.guest_limit_note"], maxGuests)</p>
+
+                        <div class="rw-actions">
+                            <button type="button" class="btn rw-btn-primary" id="rwSearchBtn" data-primary="0">
+                                <span class="rw-btn-label"><i class="bi bi-search me-2" aria-hidden="true"></i>@T["wizard.search_button"]</span>
+                            </button>
+                        </div>
+                        <div id="rwSearchStatus" class="rw-status" aria-live="polite"></div>
+                    </div>
+
+                    @* Oda × gün müsaitlik takvimi (açılır). Bilgi amaçlıdır: kesin müsaitlik seçilen
+                       aralığın tamamı için aramada yeniden kontrol edilir. *@
+                    <div class="rw-card rw-calendar-card">
+                        <button type="button" class="rw-disclosure" id="rwCalendarToggle" aria-expanded="false" aria-controls="rwCalendar">
+                            <span><i class="bi bi-calendar3 me-2" aria-hidden="true"></i>@T["wizard.calendar_title"]</span>
+                            <i class="bi bi-chevron-down rw-disclosure-icon" aria-hidden="true"></i>
+                        </button>
+                        <div id="rwCalendar" class="rw-calendar" hidden>
+                            <p class="rw-help">@T["wizard.calendar_intro"]</p>
+                            <div class="rw-cal-toolbar">
+                                <button type="button" class="rw-icon-btn" id="rwCalPrev" aria-label="@T["wizard.calendar_prev"]"><span class="rw-glyph icon-flip-rtl" aria-hidden="true">‹</span></button>
+                                <span class="rw-cal-range" id="rwCalRange" aria-live="polite"></span>
+                                <button type="button" class="rw-icon-btn" id="rwCalNext" aria-label="@T["wizard.calendar_next"]"><span class="rw-glyph icon-flip-rtl" aria-hidden="true">›</span></button>
+                            </div>
+                            <ul class="rw-legend" aria-label="@T["wizard.legend"]">
+                                <li><span class="rw-dot rw-dot-available" aria-hidden="true">✓</span>@T["wizard.status_available"]</li>
+                                <li><span class="rw-dot rw-dot-booked" aria-hidden="true">✕</span>@T["wizard.status_booked"]</li>
+                                <li><span class="rw-dot rw-dot-closed" aria-hidden="true">⊘</span>@T["wizard.status_closed"]</li>
+                            </ul>
+                            <p class="rw-help" id="rwCalPriceNote"></p>
+                            <div class="rw-cal-scroll" id="rwCalGrid" tabindex="0" role="region" aria-label="@T["wizard.calendar_title"]"></div>
+                            <p class="rw-help" id="rwCalHint" aria-live="polite"></p>
+                        </div>
+                    </div>
+                </section>
+
+                @* ===== 2) ODA SEÇİMİ ===== *@
+                <section class="rw-panel" data-panel="1" aria-labelledby="rwH1" hidden>
+                    <h2 class="rw-panel-title" id="rwH1" tabindex="-1">@steps[1]</h2>
+                    <p class="rw-help" id="rwRoomsContext"></p>
+                    <div id="rwRoomsNotice" class="rw-notice" hidden></div>
+
+                    <div class="rw-toolbar" id="rwToolbar" hidden>
+                        <span class="rw-result-count" id="rwResultCount" aria-live="polite"></span>
+                        <div class="rw-toolbar-ctrls">
+                            <label class="visually-hidden" for="rwSort">@T["wizard.sort"]</label>
+                            <select class="form-select form-select-sm rw-sort" id="rwSort">
+                                <option value="recommended">@T["wizard.sort_recommended"]</option>
+                                <option value="price-asc">@T["wizard.sort_price_asc"]</option>
+                                <option value="price-desc">@T["wizard.sort_price_desc"]</option>
+                                <option value="name">@T["wizard.sort_name"]</option>
+                            </select>
+                            <div class="rw-view-toggle" role="group" aria-label="@T["wizard.layout"]">
+                                <button type="button" class="rw-icon-btn" data-layout="list" aria-pressed="true" aria-label="@T["wizard.layout_list"]"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+                                <button type="button" class="rw-icon-btn" data-layout="grid" aria-pressed="false" aria-label="@T["wizard.layout_grid"]"><i class="bi bi-grid-3x2-gap" aria-hidden="true"></i></button>
+                            </div>
+                        </div>
+                    </div>
+                    <fieldset class="rw-filters" id="rwFilters" hidden>
+                        <legend class="rw-label">@T["wizard.filters"]</legend>
+                        <div class="rw-filter-controls" id="rwFilterControls">
+                            <div class="rw-filter-control" id="rwPlanFilterWrap" hidden>
+                                <label class="rw-label" for="rwPlanFilter">@T["wizard.filter_plan"]</label>
+                                <select class="form-select form-select-sm" id="rwPlanFilter"></select>
+                            </div>
+                            <div class="rw-filter-control" id="rwBudgetWrap" hidden>
+                                <label class="rw-label" for="rwBudget">@T["wizard.filter_budget"]: <output id="rwBudgetValue" for="rwBudget"></output></label>
+                                <input type="range" class="form-range" id="rwBudget" />
+                            </div>
+                        </div>
+                        <div class="rw-filter-chips" id="rwFilterChips"></div>
+                    </fieldset>
+
+                    <div id="rwSingleList" class="rw-room-list rw-layout-list"></div>
+                    <div id="rwRoomsEmpty" class="rw-empty" hidden></div>
+
+                    <div class="rw-actions rw-actions-split">
+                        <button type="button" class="btn rw-btn-ghost" data-back="1"><i class="bi bi-arrow-left me-1 icon-flip-rtl" aria-hidden="true"></i>@T["wizard.back"]</button>
+                        @* Düğme sonraki adımı söyler; ek hizmet adımı odaya göre atlanırsa JS etiketi günceller. *@
+                        <button type="button" class="btn rw-btn-primary" data-primary="1" data-next="1" disabled><span class="rw-btn-label">@(hasExtras ? nextExtras : nextGuest)</span> <i class="bi bi-arrow-right ms-1 icon-flip-rtl" aria-hidden="true"></i></button>
+                    </div>
+                </section>
+
+                @* ===== 3) EK HİZMETLER ===== *@
+                <section class="rw-panel" data-panel="2" aria-labelledby="rwH2" hidden>
+                    <h2 class="rw-panel-title" id="rwH2" tabindex="-1">@steps[2]</h2>
+                    <p class="rw-help">@T["wizard.extras_intro"]</p>
+                    @* Hizmet istemeyen misafir listeyi okumadan geçebilir: seçili hizmet varsa kaldırılır, fiyat yeniden alınır. *@
+                    <button type="button" class="btn rw-btn-ghost rw-skip-extras" id="rwSkipExtras">@skipExtras <i class="bi bi-arrow-right ms-1 icon-flip-rtl" aria-hidden="true"></i></button>
+                    <div id="rwExtras"></div>
+                    <div class="rw-actions rw-actions-split">
+                        <button type="button" class="btn rw-btn-ghost" data-back="2"><i class="bi bi-arrow-left me-1 icon-flip-rtl" aria-hidden="true"></i>@T["wizard.back"]</button>
+                        <button type="button" class="btn rw-btn-primary" data-primary="2" data-next="2"><span class="rw-btn-label">@nextGuest</span> <i class="bi bi-arrow-right ms-1 icon-flip-rtl" aria-hidden="true"></i></button>
+                    </div>
+                </section>
+
+                @* ===== 4) MİSAFİR BİLGİLERİ ===== *@
+                <section class="rw-panel" data-panel="3" aria-labelledby="rwH3" hidden>
+                    <h2 class="rw-panel-title" id="rwH3" tabindex="-1">@steps[3]</h2>
+                    <div class="rw-card">
+                        <div class="rw-field">
+                            <label for="GuestName" class="rw-label">@T["reservation.guest_name"] <span aria-hidden="true">*</span></label>
+                            <input type="text" class="form-control rw-input" id="GuestName" name="GuestName" maxlength="150"
+                                   autocomplete="name" required aria-required="true" aria-describedby="err-GuestName"
+                                   placeholder="@T["reservation.guest_name_placeholder"]" />
+                            <p class="rw-field-error" id="err-GuestName"></p>
+                        </div>
+                        <div class="rw-grid-2">
+                            <div class="rw-field">
+                                <label for="GuestPhone" class="rw-label">@T["reservation.guest_phone"] <span aria-hidden="true">*</span></label>
+                                <input type="tel" class="form-control rw-input" id="GuestPhone" name="GuestPhone" maxlength="20"
+                                       inputmode="tel" autocomplete="tel" required aria-required="true" aria-describedby="err-GuestPhone"
+                                       placeholder="@T["common.phone_prefix"]" dir="ltr" />
+                                <p class="rw-field-error" id="err-GuestPhone"></p>
+                            </div>
+                            <div class="rw-field">
+                                <label for="GuestEmail" class="rw-label">@T["reservation.guest_email"] <span class="rw-optional">(@T["wizard.optional"])</span></label>
+                                <input type="email" class="form-control rw-input" id="GuestEmail" name="GuestEmail" maxlength="150"
+                                       inputmode="email" autocomplete="email" aria-describedby="err-GuestEmail"
+                                       placeholder="@T["reservation.guest_email_placeholder"]" dir="ltr" />
+                                <p class="rw-field-error" id="err-GuestEmail"></p>
+                            </div>
+                        </div>
+                        @* 06.10.2026: kimlik no — T.C. vatandaşı T.C. kimlik no, diğerleri pasaport no; zorunluluk panel ayarı. *@
+                        <fieldset class="rw-field rw-identity">
+                            <legend class="rw-label">
+                                @T["reservation.identity_number"]
+                                @if (identityRequired)
+                                {
+                                    <span aria-hidden="true">*</span>
+                                }
+                                else
+                                {
+                                    <span class="rw-optional">(@T["wizard.optional"])</span>
+                                }
+                            </legend>
+                            <div class="rw-identity-types" role="radiogroup">
+                                <label class="rw-identity-type">
+                                    <input type="radio" name="IdentityType" value="TurkishIdentity" checked="@identityDefaultTc" />
+                                    <span>@T["reservation.identity_tc"]</span>
+                                </label>
+                                <label class="rw-identity-type">
+                                    <input type="radio" name="IdentityType" value="Passport" checked="@(!identityDefaultTc)" />
+                                    <span>@T["reservation.identity_passport"]</span>
+                                </label>
+                            </div>
+                            <label for="PassportNumber" class="visually-hidden">@T["reservation.identity_number"]</label>
+                            <input type="text" class="form-control rw-input" id="PassportNumber" name="PassportNumber" maxlength="30"
+                                   autocomplete="off" aria-describedby="rwPassportHelp err-PassportNumber" dir="ltr"
+                                   inputmode="@(identityDefaultTc ? "numeric" : "text")" aria-required="@(identityRequired ? "true" : null)"
+                                   placeholder="@(identityDefaultTc ? T["reservation.identity_tc_placeholder"] : T["reservation.identity_passport_placeholder"])" />
+                            <p class="rw-help" id="rwPassportHelp">@T[identityRequired ? "reservation.identity_help_required" : "reservation.identity_help"]</p>
+                            <p class="rw-field-error" id="err-PassportNumber"></p>
+                        </fieldset>
+                        <div class="rw-field">
+                            <label for="Notes" class="rw-label">@T["reservation.notes"] <span class="rw-optional">(@T["wizard.optional"])</span></label>
+                            <textarea class="form-control rw-input" id="Notes" name="Notes" rows="3" maxlength="1000"
+                                      aria-describedby="err-Notes" placeholder="@T["reservation.notes_placeholder"]"></textarea>
+                            <p class="rw-field-error" id="err-Notes"></p>
+                        </div>
+                    </div>
+                    <div class="rw-actions rw-actions-split">
+                        <button type="button" class="btn rw-btn-ghost" data-back="3"><i class="bi bi-arrow-left me-1 icon-flip-rtl" aria-hidden="true"></i>@T["wizard.back"]</button>
+                        <button type="button" class="btn rw-btn-primary" data-primary="3" data-next="3"><span class="rw-btn-label">@nextPayment</span> <i class="bi bi-arrow-right ms-1 icon-flip-rtl" aria-hidden="true"></i></button>
+                    </div>
+                </section>
+
+                @* ===== 5) ÖDEME VE ONAY ===== *@
+                <section class="rw-panel" data-panel="4" aria-labelledby="rwH4" hidden>
+                    <h2 class="rw-panel-title" id="rwH4" tabindex="-1">@steps[4]</h2>
+
+                    <div class="rw-card">
+                        <fieldset class="rw-pay" aria-describedby="err-PaymentMethod">
+                            <legend class="rw-label">@T["reservation.payment_method"]</legend>
+                            @foreach (var pm in paymentMethods)
+                            {
+                                var icon = pm.Value switch
+                                {
+                                    "CreditCard" => "bi-credit-card",
+                                    "BankTransfer" => "bi-bank",
+                                    "PayAtHotel" => "bi-building",
+                                    _ => "bi-globe"
+                                };
+                                <label class="rw-pay-option" data-pay-option="@pm.Value">
+                                    <input type="radio" name="PaymentMethod" value="@pm.Value" class="form-check-input" />
+                                    <i class="bi @icon" aria-hidden="true"></i>
+                                    <span>@pm.Text</span>
+                                </label>
+                            }
+                            @if (paymentMethods.Count == 0)
+                            {
+                                <p class="alert alert-warning mb-2" id="rwNoPaymentMethod">
+                                    @T["wizard.no_payment_method"]
+                                    @if (!string.IsNullOrEmpty((string)ViewBag.ContactPhone))
+                                    {
+                                        <a href="tel:@ViewBag.ContactPhone" dir="ltr">@ViewBag.ContactPhone</a>
+                                    }
+                                </p>
+                            }
+                            <p class="rw-field-error" id="err-PaymentMethod"></p>
+                        </fieldset>
+
+                        <div class="rw-pay-info" data-pay-info="CreditCard" hidden>
+                            <p><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@T["wizard.card_info"]</p>
+                        </div>
+                        <div class="rw-pay-info" data-pay-info="PayAtHotel" hidden>
+                            <p><i class="bi bi-info-circle me-1" aria-hidden="true"></i>@T["wizard.pay_at_hotel_info"]</p>
+                        </div>
+                        <div class="rw-pay-info" data-pay-info="BankTransfer" hidden>
+                            <p class="rw-pay-info-title"><i class="bi bi-bank me-1" aria-hidden="true"></i>@T["payment.bank_title"]</p>
+                            <dl class="rw-dl">
+                                @if (!string.IsNullOrEmpty((string)ViewBag.BankName))
+                                {
+                                    <dt>@T["payment.bank_name"]</dt><dd>@ViewBag.BankName</dd>
+                                }
+                                @if (!string.IsNullOrEmpty((string)ViewBag.BankAccountHolder))
+                                {
+                                    <dt>@T["payment.account_holder"]</dt><dd>@ViewBag.BankAccountHolder</dd>
+                                }
+                                @if (!string.IsNullOrEmpty((string)ViewBag.BankIban))
+                                {
+                                    <dt>IBAN</dt><dd dir="ltr" class="rw-iban">@ViewBag.BankIban</dd>
+                                }
+                            </dl>
+                            <p class="rw-help">@T["wizard.bank_info"]</p>
+                        </div>
+                        <div class="rw-pay-info" data-pay-info="WesternUnion" hidden>
+                            <p class="rw-pay-info-title"><i class="bi bi-globe me-1" aria-hidden="true"></i>@T["payment.wu_title"]</p>
+                            <dl class="rw-dl">
+                                @if (!string.IsNullOrEmpty((string)ViewBag.WuReceiverName))
+                                {
+                                    <dt>@T["payment.wu_receiver"]</dt><dd>@ViewBag.WuReceiverName</dd>
+                                }
+                                @if (!string.IsNullOrEmpty((string)ViewBag.WuReceiverCountry))
+                                {
+                                    <dt>@T["payment.wu_country"]</dt><dd>@ViewBag.WuReceiverCountry</dd>
+                                }
+                                @if (!string.IsNullOrEmpty((string)ViewBag.WuNote))
+                                {
+                                    <dt>@T["payment.wu_note"]</dt><dd>@ViewBag.WuNote</dd>
+                                }
+                            </dl>
+                        </div>
+                    </div>
+
+                    <div class="rw-card">
+                        <h3 class="rw-card-title">@T["wizard.review_title"]</h3>
+                        <div id="rwReview"></div>
+                    </div>
+
+                    <div class="rw-card rw-terms" id="rwTerms">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="AcceptTerms" name="AcceptTerms" value="true" aria-describedby="err-AcceptTerms" />
+                            <label class="form-check-label" for="AcceptTerms">
+                                @(legalDocs.Count > 0 ? T["reservation.terms_accept"] : T["reservation.terms_accept_nolinks"])
+                            </label>
+                        </div>
+                        <ul class="rw-legal-links" id="rwLegalLinks">
+                            @foreach (var d in legalDocs)
+                            {
+                                <li><button type="button" class="rw-link-btn" data-legal="@d.Id">@d.Title</button></li>
+                            }
+                        </ul>
+                        <p class="rw-field-error" id="err-AcceptTerms"></p>
+                        <div class="rw-price-confirm" id="rwPriceConfirm" hidden>
+                            <p id="rwPriceConfirmText"></p>
+                            <label class="form-check">
+                                <input type="checkbox" class="form-check-input" id="rwPriceConfirmCheck" />
+                                <span class="form-check-label">@T["reservation.js_confirm_new_price"]</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <p class="rw-help rw-pending-note"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>@T["wizard.pending_note"]</p>
+
+                    <div class="rw-actions rw-actions-split">
+                        <button type="button" class="btn rw-btn-ghost" data-back="4"><i class="bi bi-arrow-left me-1 icon-flip-rtl" aria-hidden="true"></i>@T["wizard.back"]</button>
+                        <button type="submit" class="btn rw-btn-primary" id="rwSubmit" data-primary="4">
+                            <span class="rw-btn-label">@T["wizard.submit_request"]</span>
+                        </button>
+                    </div>
+                </section>
+            </form>
+        </div>
+
+        <aside class="rw-summary" id="rwSummary" aria-labelledby="rwSummaryTitle">
+            <div class="rw-summary-inner">
+                <div class="rw-summary-head">
+                    <h2 class="rw-summary-title" id="rwSummaryTitle">@T["reservation.summary"]</h2>
+                    <button type="button" class="rw-icon-btn rw-summary-close" id="rwSummaryClose" aria-label="@T["wizard.close"]"><span class="rw-glyph" aria-hidden="true">×</span></button>
+                </div>
+                <div id="rwSummaryBody"></div>
+                <div class="rw-summary-total">
+                    <span>@T["reservation.total_price"]</span>
+                    <strong id="rwSummaryTotal" data-total="">@T["wizard.price_on_select"]</strong>
+                </div>
+                @* Masaüstünde ana eylem yapışkan özette de durur — uzun oda listesinde misafir "Devam"
+                   için sayfanın en altına inmek zorunda kalmaz. Mobilde alt bar aynı işi yapar, bu düğme
+                   yalnız ≥992px'te görünür (etiket/durum ortak koddan). *@
+                <div class="rw-summary-action">
+                    <button type="button" class="btn rw-btn-primary" id="rwSummaryAction"></button>
+                </div>
+                <div id="rwPolicy" class="rw-policy" hidden></div>
+                @if (infoLines.Count > 0)
+                {
+                    <ul class="rw-info-lines">
+                        @foreach (var line in infoLines)
+                        {
+                            <li>@line</li>
+                        }
+                    </ul>
+                }
+            </div>
+        </aside>
+    </div>
+</main>
+
+<div class="rw-mobilebar" id="rwMobileBar">
+    <button type="button" class="rw-mobilebar-total" id="rwMobileSummaryToggle" aria-expanded="false" aria-controls="rwSummary">
+        @* Seçili oda (çok odada oda sayısı) ve güncel toplam; JS özetle birlikte günceller. *@
+        <span class="rw-mobilebar-room" id="rwMobileRoom" hidden></span>
+        <span class="rw-mobilebar-label">@T["reservation.total_price"] <i class="bi bi-chevron-up" aria-hidden="true"></i></span>
+        <strong id="rwMobileTotal">@T["wizard.price_on_select"]</strong>
+    </button>
+    <button type="button" class="btn rw-btn-primary rw-mobilebar-action" id="rwMobileAction"></button>
+</div>
+
+@* Oda ayrıntıları: galeri + oda özeti (≥992px yan yana, telefonda tam ekran). Alt çubukta seçilen tarihler, gece, bu odanın
+   toplamı ve iptal koşulu ile "Bu odayı seç" — listedeki seçimle aynı yol (reservation-wizard.js addRoom/removeRoom); tutar ve
+   koşul sihirbazın fiyat dökümünden ya da /Room/StayQuote'tan (kayıtla aynı hesap). *@
+<dialog class="rw-dialog rw-room-dialog" id="rwRoomDialog" role="dialog" aria-modal="true" aria-labelledby="rwRoomDialogTitle">
+    <div class="rw-dialog-head">
+        <h2 class="rw-dialog-title" id="rwRoomDialogTitle"></h2>
+        <button type="button" class="rw-icon-btn" data-close-dialog aria-label="@T["wizard.close"]"><span class="rw-glyph" aria-hidden="true">×</span></button>
+    </div>
+    <div class="rw-dialog-body rw-room-dialog-body" id="rwRoomDialogBody"></div>
+    <div class="rw-dialog-foot rw-rd-foot" id="rwRoomDialogFoot" role="group" aria-label="@dialogStayLabel" hidden>
+        <div class="rw-rd-stay">
+            <p class="rw-rd-dates" data-rd-dates></p>
+            <p class="rw-rd-price"><strong class="rw-rd-total" data-rd-total aria-live="polite"></strong> <span class="rw-rd-total-note" data-rd-total-note></span></p>
+            <p class="rw-rd-policy" data-rd-policy hidden></p>
+        </div>
+        <div class="rw-rd-actions">
+            <p class="rw-rd-note" data-rd-note role="status" hidden></p>
+            <button type="button" class="btn rw-btn-select rw-rd-select" id="rwRoomDialogSelect" data-modal-select aria-pressed="false">
+                <span class="rw-sel-idle">@selectThisRoom</span><span class="rw-sel-on"><i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>@T["wizard.selected"]</span>
+            </button>
+            <button type="button" class="rw-link-btn rw-rd-remove" id="rwRoomDialogRemove" data-modal-remove hidden>@T["wizard.remove_room"]</button>
+        </div>
+    </div>
+</dialog>
+
+<dialog class="rw-dialog" id="rwLegalDialog" aria-labelledby="rwLegalDialogTitle">
+    <div class="rw-dialog-head">
+        <h2 class="rw-dialog-title" id="rwLegalDialogTitle"></h2>
+        <button type="button" class="rw-icon-btn" data-close-dialog aria-label="@T["wizard.close"]"><span class="rw-glyph" aria-hidden="true">×</span></button>
+    </div>
+    <div class="rw-dialog-body rw-legal-body" id="rwLegalDialogBody"></div>
+    <div class="rw-dialog-foot">
+        <a class="rw-link-btn" id="rwLegalDialogLink" href="#" target="_blank" rel="noopener">@T["wizard.open_in_new_tab"]</a>
+        <button type="button" class="btn rw-btn-primary" data-close-dialog>@T["wizard.close"]</button>
+    </div>
+</dialog>
+
+@* Yasal metinler: CMS/ayar kaynağından, SimpleMarkup ile (ham HTML basılmaz). Koşullar değişirse
+   JS /Reservation/LegalTexts'ten yenisini alıp bu şablonların yerine koyar. *@
+<div id="rwLegalTemplates" hidden>
+    @foreach (var d in legalDocs)
+    {
+        <template data-legal-id="@d.Id" data-legal-title="@d.Title" data-legal-url="@(prefix + d.Path)">
+            @if (d.OnlyTurkish)
+            {
+                <p class="rw-legal-note">@T["legal.only_turkish_note"]</p>
+            }
+            @Html.Raw(IVA.HotelManagement.Core.Helpers.SimpleMarkup.ToHtml(d.Content))
+        </template>
+    }
+</div>
+
+<template id="rwRoomCardTemplate">
+    @await Html.PartialAsync("_RoomCard", new RoomCardViewModel("result"))
+</template>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/room-card.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/room-gallery.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pages/reservation-wizard.css" asp-append-version="true" />
+}
+
+@section Scripts {
+    <script src="~/js/child-ages.js" asp-append-version="true"></script>
+    @* Oda penceresinin galerisi: oda sayfasıyla ortak modül (docs/GUEST_ROOM_CARDS.md §6). *@
+    <script src="~/js/room-gallery.js" asp-append-version="true"></script>
+    <script src="~/js/pages/reservation-wizard.js" asp-append-version="true"></script>
+}

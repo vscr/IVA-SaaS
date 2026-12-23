@@ -1,0 +1,174 @@
+@model IVA.HotelManagement.Core.DTOs.PagedResult<IVA.HotelManagement.Core.DTOs.ExpenseListDto>
+
+@{
+    ViewData["Title"] = "Giderler";
+    ViewData["ActiveMenu"] = "Expenses";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["PanelLists"] = true; // telefonda etiketli kart (panel-lists.css)
+    var filter = ViewBag.Filter as IVA.HotelManagement.Core.DTOs.ExpenseFilterDto;
+    var totalAmount = Model.Items.Sum(e => e.Amount);
+    // Sayfa bağlantısı bütün filtreleri taşır; değerler URL kodlanır (arama metninde &, #, boşluk, Türkçe harf olabilir).
+    string PageUrl(int page)
+    {
+        var query = new List<string> { "Page=" + page };
+        if (filter?.SearchTerm is { Length: > 0 } term) query.Add("SearchTerm=" + Uri.EscapeDataString(term));
+        if (filter?.ExpenseCategoryId is int category) query.Add("ExpenseCategoryId=" + category);
+        if (filter?.DateFrom is DateTime from) query.Add("DateFrom=" + from.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        if (filter?.DateTo is DateTime to) query.Add("DateTo=" + to.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        return "/Admin/Expense?" + string.Join("&", query);
+    }
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h1 class="admin-page-title">Giderler</h1>
+            <p class="admin-page-subtitle">Toplam @Model.TotalCount gider kaydı</p>
+        </div>
+        <a href="/Admin/Expense/Create" class="btn btn-sm btn-admin-primary">
+            <i class="bi bi-plus-lg me-1"></i> Yeni Gider Ekle
+        </a>
+    </div>
+</div>
+
+
+<!-- Filtreler -->
+<div class="filter-card">
+    <form method="get" asp-action="Index">
+        <div class="row g-2 align-items-end">
+            <div class="col-lg-3 col-md-6">
+                <label class="filter-label">Arama</label>
+                <input type="text" name="SearchTerm" value="@filter?.SearchTerm" class="form-control form-control-sm"
+                       placeholder="Açıklama ara..." />
+            </div>
+            <div class="col-lg-3 col-md-6">
+                <label class="filter-label">Kategori</label>
+                <select name="ExpenseCategoryId" class="form-select form-select-sm">
+                    <option value="">Tümü</option>
+                    @foreach (var cat in (List<SelectListItem>)ViewBag.Categories)
+                    {
+                        <option value="@cat.Value" selected="@(filter?.ExpenseCategoryId?.ToString() == cat.Value)">@cat.Text</option>
+                    }
+                </select>
+            </div>
+            <div class="col-lg-2 col-md-3">
+                <label class="filter-label">Başlangıç</label>
+                <input type="date" name="DateFrom" value="@filter?.DateFrom?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+            </div>
+            <div class="col-lg-2 col-md-3">
+                <label class="filter-label">Bitiş</label>
+                <input type="date" name="DateTo" value="@filter?.DateTo?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+            </div>
+            <div class="col-lg-2 col-md-6">
+                <div class="d-flex gap-1">
+                    <button type="submit" class="btn btn-sm btn-admin-primary flex-fill">
+                        <i class="bi bi-search me-1"></i> Göster
+                    </button>
+                    <a href="/Admin/Expense" class="btn btn-sm btn-admin-outline">
+                        <i class="bi bi-x-lg"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Toplam Özet -->
+@if (Model.Items.Any())
+{
+    <div class="row g-3 mb-3">
+        <div class="col-md-4">
+            <div class="stat-card" style="padding:1rem 1.2rem;">
+                <div class="stat-card-label">Sayfa Toplamı</div>
+                <div class="stat-card-value" style="font-size:1.3rem;">₺@MoneyFormat.N2(totalAmount)</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="stat-card" style="padding:1rem 1.2rem;">
+                <div class="stat-card-label">Genel Toplam</div>
+                <div class="stat-card-value" style="font-size:1.3rem;">₺@MoneyFormat.N2((decimal)ViewBag.TotalAmount)</div>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Tablo -->
+<div class="table-card">
+    @if (Model.Items.Any())
+    {
+        <div class="table-responsive">
+            <table class="admin-table panel-list-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Tarih</th>
+                        <th>Açıklama</th>
+                        <th>Kategori</th>
+                        <th>Tutar</th>
+                        <th>Ekleyen</th>
+                        <th>İşlem</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var exp in Model.Items)
+                    {
+                        <tr>
+                            <td><strong>#@exp.Id</strong></td>
+                            <td data-label="Tarih">@exp.Date.ToString("dd.MM.yyyy")</td>
+                            <td class="list-card-title">@exp.Description</td>
+                            <td data-label="Kategori"><span class="category-badge">@exp.Category</span></td>
+                            <td data-label="Tutar"><strong>₺@MoneyFormat.N2(exp.Amount)</strong></td>
+                            <td data-label="Ekleyen"><small class="text-muted">@(exp.CreatedBy ?? "-")</small></td>
+                            <td class="list-card-actions">
+                                <div class="action-buttons">
+                                    <a href="/Admin/Expense/Edit/@exp.Id" class="btn-action" title="Düzenle">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    <form asp-action="Delete" asp-route-id="@exp.Id" method="post" class="d-inline"
+                                          data-confirm="Bu gider kaydını silmek istediğinize emin misiniz?">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn-action" title="Sil" style="color:#c62828;">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        @if (Model.TotalPages > 1)
+        {
+            <nav class="admin-pagination">
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item @(!Model.HasPreviousPage ? "disabled" : "")">
+                        <a class="page-link" href="@PageUrl(Model.Page - 1)">
+                            <i class="bi bi-chevron-left"></i>
+                        </a>
+                    </li>
+                    @for (int i = 1; i <= Model.TotalPages; i++)
+                    {
+                        <li class="page-item @(i == Model.Page ? "active" : "")">
+                            <a class="page-link" href="@PageUrl(i)">@i</a>
+                        </li>
+                    }
+                    <li class="page-item @(!Model.HasNextPage ? "disabled" : "")">
+                        <a class="page-link" href="@PageUrl(Model.Page + 1)">
+                            <i class="bi bi-chevron-right"></i>
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        }
+    }
+    else
+    {
+        <div class="text-center py-4">
+            <i class="bi bi-cash-stack" style="font-size:2.5rem; color:var(--admin-text-muted);"></i>
+            <p class="mt-2 text-muted" style="font-size:0.88rem;">Filtrelere uygun gider kaydı bulunamadı.</p>
+        </div>
+    }
+</div>

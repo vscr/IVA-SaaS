@@ -1,0 +1,7 @@
+/* Same geometry as the reference embed: full width, uncapped 16:9. */
+.home-video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+}

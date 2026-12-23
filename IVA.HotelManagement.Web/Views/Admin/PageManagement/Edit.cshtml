@@ -1,0 +1,325 @@
+@model IVA.HotelManagement.Core.DTOs.PageEditDto
+@using IVA.HotelManagement.Core.Enums
+@using IVA.HotelManagement.Core.Helpers
+@{
+    var isNew = Model.Id == 0;
+    ViewData["Title"] = isNew ? "Yeni Sayfa" : Model.Title;
+    ViewData["ActiveMenu"] = "Pages";
+    Layout = "_AdminLayout";
+
+    var formAction = isNew ? "/Admin/PageManagement/Create" : $"/Admin/PageManagement/Edit/{Model.Id}";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-page-editor.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <h1 class="admin-page-title">@(isNew ? "Yeni Sayfa" : Model.Title)</h1>
+            <p class="admin-page-subtitle">
+                @if (isNew)
+                {
+                    <text>Sayfa taslak olarak başlar; "Yayında" işaretlenene kadar ziyaretçilere görünmez.</text>
+                }
+                else
+                {
+                    <text>Adres: <code>/@Model.Slug</code></text>
+                }
+            </p>
+        </div>
+        <a href="/Admin/PageManagement" class="btn btn-sm btn-admin-outline">
+            <i class="bi bi-arrow-left me-1"></i> Listeye dön
+        </a>
+    </div>
+</div>
+
+
+<form method="post" action="@formAction" id="pageForm">
+    @Html.AntiForgeryToken()
+    <input type="hidden" asp-for="Id" />
+
+    <div class="row g-3">
+        <!-- ===== SOL: İÇERİK ===== -->
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm mb-3" style="border-radius:12px;">
+                <div class="card-body">
+                    <div class="mb-3">
+                        <label class="form-label" asp-for="Title">Başlık <span class="text-danger">*</span></label>
+                        <input asp-for="Title" class="form-control" id="pageTitle" maxlength="200" required />
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" asp-for="Slug">Sayfa adresi</label>
+                        <div class="input-group">
+                            <span class="input-group-text">@("/")</span>
+                            <input asp-for="Slug" class="form-control" id="pageSlug" maxlength="120"
+                                   placeholder="bos-birakilirsa-baslktan-uretilir" />
+                        </div>
+                        <small class="text-muted" id="slugHint">
+                            Boş bırakırsanız başlıktan üretilir. Yalnızca küçük harf, rakam ve tire.
+                        </small>
+                    </div>
+
+                    @* ⚠️ Ham HTML kabul edilmiyor — içerik SimpleMarkup ile basılıyor. *@
+                    @if (Model.LegalDocument != null)
+                    {
+                        <div class="alert alert-info py-2" style="font-size:0.84rem; border-radius:8px;">
+                            <i class="bi bi-shield-check me-1"></i>
+                            Yasal sayfa. İçerik <strong>boş bırakılırsa</strong> misafire şirket/iletişim bilgileri ve
+                            iptal süresi (Site Ayarları) ile doldurulan güncel taslak gösterilir (TR/EN/AR).
+                            Metin girerseniz o metin esas alınır ve ayar değişikliği yansımaz.
+                            Taslak başlangıç metnidir; yayından önce hukukçu kontrolünden geçirin.
+                        </div>
+                    }
+                    <div class="mb-1">
+                        <label class="form-label" asp-for="Content">İçerik</label>
+                        <textarea asp-for="Content" class="form-control markup-editor" rows="14"
+                                  spellcheck="true"></textarea>
+                    </div>
+                    <details class="markup-help" id="page-markup-help">
+                        <summary>Biçimlendirme nasıl yazılır?</summary>
+                        <ul>
+                            <li><code>## Başlık</code> · <code>### Alt başlık</code></li>
+                            <li><code>- madde</code> (liste) · <code>1. madde</code> (numaralı liste)</li>
+                            <li><code>**kalın**</code> · <code>*eğik*</code></li>
+                            <li><code>[bağlantı metni](https://adres)</code> veya site içi <code>[Odalar](/Room)</code></li>
+                            <li><code>---</code> yatay çizgi · boş satır paragrafı ayırır</li>
+                        </ul>
+                        <p class="mb-0 text-muted">
+                            HTML etiketi yazmayın — güvenlik gereği basılmaz, yazdıklarınızın
+                            karşılığı yukarıdaki işaretlemedir.
+                        </p>
+                    </details>
+                </div>
+            </div>
+
+            <!-- ===== DİL SEKMELERİ ===== -->
+            @if (Model.Translations.Count > 0)
+            {
+                <div class="card border-0 shadow-sm mb-3" style="border-radius:12px;">
+                    <div class="card-body">
+                        <h6 class="fw-bold mb-1"><i class="bi bi-translate me-2"></i>Diğer Diller</h6>
+                        <p class="text-muted mb-3" style="font-size:0.82rem;">
+                            Boş bıraktığınız alan için yukarıdaki metin kullanılır — sayfa hiçbir dilde boş kalmaz.
+                        </p>
+
+                        <ul class="nav nav-tabs" role="tablist">
+                            @for (var i = 0; i < Model.Translations.Count; i++)
+                            {
+                                var t = Model.Translations[i];
+                                var filled = !string.IsNullOrWhiteSpace(t.Title) && !string.IsNullOrWhiteSpace(t.Content);
+                                <li class="nav-item">
+                                    <button class="nav-link @(i == 0 ? "active" : "")" type="button"
+                                            data-bs-toggle="tab" data-bs-target="#lang_@t.LanguageCode">
+                                        <span class="text-uppercase">@t.LanguageCode</span>
+                                        <span class="lang-dot @(filled ? "full" : "empty")"
+                                              title="@(filled ? "Çevirisi girilmiş" : "Çeviri eksik")"></span>
+                                    </button>
+                                </li>
+                            }
+                        </ul>
+
+                        <div class="tab-content pt-3">
+                            @for (var i = 0; i < Model.Translations.Count; i++)
+                            {
+                                var t = Model.Translations[i];
+                                <div class="tab-pane fade @(i == 0 ? "show active" : "")" id="lang_@t.LanguageCode">
+                                    <input type="hidden" name="Translations[@i].LanguageCode" value="@t.LanguageCode" />
+                                    <input type="hidden" name="Translations[@i].LanguageName" value="@t.LanguageName" />
+
+                                    <div class="mb-3">
+                                        <label class="form-label">Başlık (@t.LanguageName)</label>
+                                        <input name="Translations[@i].Title" value="@t.Title"
+                                               class="form-control" maxlength="200" />
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">İçerik (@t.LanguageName)</label>
+                                        <textarea name="Translations[@i].Content" rows="10"
+                                                  class="form-control markup-editor">@t.Content</textarea>
+                                    </div>
+                                    <div class="row g-2">
+                                        <div class="col-md-4">
+                                            <label class="form-label">Menü adı</label>
+                                            <input name="Translations[@i].MenuTitle" value="@t.MenuTitle"
+                                                   class="form-control form-control-sm" maxlength="60" />
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label">SEO başlığı</label>
+                                            <input name="Translations[@i].MetaTitle" value="@t.MetaTitle"
+                                                   class="form-control form-control-sm" maxlength="200" />
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label">SEO açıklaması</label>
+                                            <input name="Translations[@i].MetaDescription" value="@t.MetaDescription"
+                                                   class="form-control form-control-sm" maxlength="400" />
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- ===== SAĞ: YAYIN AYARLARI ===== -->
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm mb-3" style="border-radius:12px;">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3"><i class="bi bi-gear me-2"></i>Yayın</h6>
+
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" asp-for="IsPublished" id="isPublished" />
+                        <label class="form-check-label" for="isPublished">Yayında</label>
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" asp-for="ShowInMenu" id="showInMenu" />
+                        <label class="form-check-label" for="showInMenu">Üst menüde göster</label>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" asp-for="ShowInFooter" id="showInFooter" />
+                        <label class="form-check-label" for="showInFooter">Altbilgide göster</label>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" asp-for="PageType">Sayfa türü</label>
+                        <select asp-for="PageType" class="form-select form-select-sm">
+                            <option value="@((int)PageType.Content)">Metin sayfası</option>
+                            <option value="@((int)PageType.Gallery)">Galeri (metin + görseller)</option>
+                        </select>
+                    </div>
+
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label" asp-for="SortOrder">Sıra</label>
+                            <input asp-for="SortOrder" type="number" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label" asp-for="MenuTitle">Menü adı</label>
+                            <input asp-for="MenuTitle" class="form-control form-control-sm" maxlength="60"
+                                   placeholder="Boşsa başlık" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3" style="border-radius:12px;">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3"><i class="bi bi-search me-2"></i>SEO</h6>
+                    <div class="mb-2">
+                        <label class="form-label" asp-for="MetaTitle">Başlık etiketi</label>
+                        <input asp-for="MetaTitle" class="form-control form-control-sm" maxlength="200"
+                               placeholder="Boşsa sayfa başlığı" />
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" asp-for="MetaDescription">Açıklama</label>
+                        <textarea asp-for="MetaDescription" class="form-control form-control-sm" rows="3"
+                                  maxlength="400"></textarea>
+                    </div>
+                    <div>
+                        <label class="form-label" asp-for="CoverImagePath">Kapak görseli yolu</label>
+                        <input asp-for="CoverImagePath" class="form-control form-control-sm" maxlength="500"
+                               placeholder="/uploads/pages/..." />
+                        <small class="text-muted">Yalnız bu otele yüklenmiş bir görsel (/uploads/…). Görsel kartındaki "Kapak yap" ile doldurulabilir.</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="page-save-bar">
+                <button type="submit" class="btn btn-admin-primary w-100">
+                    <i class="bi bi-check-lg me-1"></i> @(isNew ? "Oluştur" : "Kaydet")
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+
+@* ===== GALERİ GÖRSELLERİ — yalnızca kayıtlı sayfada ===== *@
+@if (!isNew)
+{
+    <div class="card border-0 shadow-sm mt-3" style="border-radius:12px;">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <div>
+                    <h6 class="fw-bold mb-0"><i class="bi bi-images me-2"></i>Görseller</h6>
+                    <small class="text-muted">
+                        @(Model.PageType == PageType.Gallery
+                            ? "Galeri sayfasında bu sıraya göre gösterilir. Bu galeri ana sayfa için seçildiğinde ilk 9 görsel ana sayfa galerisinde yer alır. Birden çok dosya seçebilirsiniz."
+                            : "Sayfa türü \"Galeri\" olarak seçilirse bu görseller sayfada gösterilir.")
+                    </small>
+                </div>
+                <form method="post" action="/Admin/PageManagement/UploadImage/@Model.Id"
+                      enctype="multipart/form-data" class="d-flex gap-2 align-items-center"
+                      data-max-upload-bytes="@IVA.HotelManagement.Web.Infrastructure.UploadLimits.MaximumBatchBytes">
+                    @Html.AntiForgeryToken()
+                    <input type="file" name="files" multiple accept="image/*" class="form-control form-control-sm"
+                           style="max-width:260px;" />
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-upload me-1"></i> Yükle
+                    </button>
+                </form>
+                <small class="text-muted d-block mt-1">Dosya başına 10 MB; toplam 80 MB. Fazlasını ayrı gruplar halinde yükleyin.</small>
+            </div>
+
+            @if (Model.Images.Count == 0)
+            {
+                <p class="text-muted mb-0" style="font-size:0.85rem;">Henüz görsel yok.</p>
+            }
+            else
+            {
+                @* Tek form: kaydetme ve silme aynı form üzerinden (iç içe form HTML'de geçersiz).
+                   Silme, düğmenin kendi formaction'ıyla farklı uca gider. *@
+                <form method="post" action="/Admin/PageManagement/UpdateImages/@Model.Id" id="pageImagesForm">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="pageId" value="@Model.Id" />
+
+                    <div class="page-image-grid">
+                        @foreach (var image in Model.Images)
+                        {
+                            <div class="page-image-card">
+                                <img src="@image.FilePath" alt="@image.AltText"
+                                     width="480" height="320" loading="lazy" decoding="async" />
+                                <input type="hidden" name="imageId" value="@image.Id" />
+                                <input name="altText" value="@image.AltText" class="form-control form-control-sm"
+                                       placeholder="Alt metin (SEO)" maxlength="200" />
+                                <input name="caption" value="@image.Caption" class="form-control form-control-sm"
+                                       placeholder="Açıklama" maxlength="300" />
+                                <select name="category" class="form-select form-select-sm" aria-label="Galeri kategorisi">
+                                    @foreach (var cat in new[] { GalleryCategory.None }.Concat(GalleryCategories.Ordered))
+                                    {
+                                        <option value="@((int)cat)" selected="@(image.Category == cat)">@GalleryCategories.PanelName(cat)</option>
+                                    }
+                                </select>
+                                <button type="button" class="btn btn-sm btn-admin-outline" data-cover-path="@image.FilePath">
+                                    <i class="bi bi-image"></i> Kapak yap
+                                </button>
+                                <button type="submit" class="btn btn-sm btn-outline-danger"
+                                        formaction="/Admin/PageManagement/DeleteImage/@image.Id"
+                                        formnovalidate
+                                        data-confirm="Görsel silinecek. Onaylıyor musunuz?">
+                                    <i class="bi bi-trash"></i> Sil
+                                </button>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="d-flex gap-2 mt-3">
+                        <button type="submit" class="btn btn-sm btn-admin-primary">
+                            <i class="bi bi-check-lg me-1"></i> Görselleri Kaydet
+                        </button>
+                        <small class="text-muted align-self-center">
+                            Gösterim sırası kartların soldan sağa dizilişidir. Kategori verilirse galeri
+                            sayfasında Oda / Otel / Çevre filtresi çıkar (kategorisiz görsel yalnız "Tümü"nde).
+                        </small>
+                    </div>
+                </form>
+            }
+        </div>
+    </div>
+}
+
+@section Scripts {
+    <script src="~/js/pages/admin-page-editor.js" asp-append-version="true"></script>
+}

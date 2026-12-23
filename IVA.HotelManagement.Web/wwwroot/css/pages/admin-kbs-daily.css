@@ -1,0 +1,675 @@
+/* ===================================
+   Günlük KBS ekranı (24.07.2026; bekleyen işler ve kart akışı 14.11.2026)
+   Mobil-öncelikli: taban stiller dar ekran içindir,
+   geniş ekran iyileştirmeleri media query ile eklenir.
+   =================================== */
+
+.kbs-daily-page {
+    --kbs-stay: #1B2A4A;
+    --kbs-arrival: #2e7d32;
+    --kbs-departure: #b26a00;
+    --kbs-gap: .75rem;
+}
+
+.kbs-daily-page .admin-page-subtitle {
+    text-transform: capitalize;
+}
+
+.kbs-alert {
+    font-size: .85rem;
+    padding: .6rem .8rem;
+    border-radius: var(--admin-radius);
+}
+
+/* Gizli öğe her zaman gizli (bazı sınıflar display verir) */
+.kbs-daily-page [hidden] { display: none !important; }
+
+/* Onay penceresi: toplu bildirim önizlemesi satır satır */
+.pd-dialog .pd-message { white-space: pre-line; }
+
+/* ===== KBS KAPALI ===== */
+.kbs-off {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem;
+    padding: .7rem .85rem;
+    margin-bottom: .9rem;
+    border: 1px solid #f0c36d;
+    border-left: 4px solid #b26a00;
+    border-radius: var(--admin-radius);
+    background: #fff8e8;
+    font-size: .84rem;
+    color: #5f4100;
+}
+
+.kbs-off-text { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: .15rem; }
+.kbs-off-link { flex: 0 0 auto; min-height: 36px; }
+.kbs-off-note { flex: 0 0 auto; font-size: .78rem; font-weight: 600; }
+
+/* ===== BEKLEYEN İŞLER ===== */
+.kbs-todo {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+    padding: .8rem;
+    margin-bottom: 1.25rem;
+}
+
+.kbs-todo-title {
+    font-size: .95rem;
+    font-weight: 700;
+    margin: 0 0 .55rem;
+}
+
+.kbs-todo-done {
+    font-size: .84rem;
+    color: #1e6b32;
+    margin: 0 0 .55rem;
+}
+
+.kbs-counts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .5rem;
+}
+
+.kbs-count {
+    display: flex;
+    flex-direction: column;
+    gap: .1rem;
+    min-width: 0;
+    padding: .6rem .65rem;
+    border: 1px solid var(--admin-border);
+    border-top: 3px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-bg);
+    color: inherit;
+    text-decoration: none;
+}
+
+.kbs-count.has-work.kbs-count--missing { border-top-color: #b26a00; }
+.kbs-count.has-work.kbs-count--entry { border-top-color: var(--kbs-arrival); }
+.kbs-count.has-work.kbs-count--exit { border-top-color: var(--kbs-departure); }
+.kbs-count.has-work.kbs-count--failed { border-top-color: #b3261e; background: #fdf3f2; }
+.kbs-count.is-zero { opacity: .75; }
+.kbs-count:hover { border-color: var(--admin-primary); }
+.kbs-count.is-active { outline: 2px solid var(--admin-primary); outline-offset: 1px; background: var(--admin-white); opacity: 1; }
+
+.kbs-count-label {
+    font-size: .74rem;
+    font-weight: 600;
+    color: var(--admin-text-light);
+    line-height: 1.25;
+}
+
+.kbs-count-num {
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--admin-primary);
+}
+
+.kbs-count-num small { font-size: .72rem; font-weight: 600; color: var(--admin-text-light); }
+.kbs-count--failed.has-work .kbs-count-num { color: #b3261e; }
+.kbs-count-sub { font-size: .72rem; color: var(--admin-text-muted); }
+
+.kbs-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem .8rem;
+    align-items: center;
+    margin-top: .6rem;
+    font-size: .8rem;
+}
+
+.kbs-batches {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    margin-top: .75rem;
+    padding-top: .75rem;
+    border-top: 1px dashed var(--admin-border);
+}
+
+.kbs-batch { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+.kbs-batch .btn { min-height: 40px; white-space: normal; text-align: left; }
+.kbs-batch-rooms { font-size: .74rem; color: var(--admin-text-light); word-break: break-word; }
+
+/* ===== BÖLÜM ===== */
+.kbs-section {
+    margin-bottom: 1.5rem;
+    scroll-margin-top: calc(var(--admin-topbar-height) + 10px);
+}
+
+.kbs-section-title {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    font-size: .95rem;
+    font-weight: 700;
+    color: var(--admin-text);
+    margin-bottom: .6rem;
+    padding-left: .55rem;
+    border-left: 4px solid var(--kbs-stay);
+}
+
+.kbs-section--arrival .kbs-section-title { border-left-color: var(--kbs-arrival); }
+.kbs-section--departure .kbs-section-title { border-left-color: var(--kbs-departure); }
+.kbs-section--add .kbs-section-title { border-left-color: var(--admin-accent); }
+
+.kbs-section-count {
+    font-size: .72rem;
+    font-weight: 700;
+    min-width: 1.4rem;
+    text-align: center;
+    padding: .1rem .4rem;
+    border-radius: 999px;
+    background: var(--admin-bg);
+    color: var(--admin-text-light);
+    border: 1px solid var(--admin-border);
+}
+
+.kbs-section-empty {
+    font-size: .82rem;
+    color: var(--admin-text-muted);
+    background: var(--admin-white);
+    border: 1px dashed var(--admin-border);
+    border-radius: var(--admin-radius);
+    padding: .85rem 1rem;
+}
+
+.kbs-room-group + .kbs-room-group { margin-top: .25rem; }
+
+.kbs-room-group-title {
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--admin-text-light);
+    margin: .35rem 0 .3rem .15rem;
+}
+
+/* ===== REZERVASYON KARTI ===== */
+.kbs-card {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-left: 4px solid var(--kbs-stay);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+    padding: .8rem;
+    margin-bottom: .6rem;
+}
+
+.kbs-card--arrival { border-left-color: var(--kbs-arrival); }
+.kbs-card { scroll-margin-top: calc(var(--admin-topbar-height) + 12px); }
+.kbs-card:focus { outline: none; }
+.kbs-card:focus-visible { outline: 2px solid var(--admin-primary); outline-offset: 2px; }
+.kbs-card.has-fail { border-color: #f1b5b0; }
+.kbs-card-wrap { min-width: 0; }
+.kbs-card--departure { border-left-color: var(--kbs-departure); }
+
+.kbs-card-head {
+    display: flex;
+    align-items: flex-start;
+    gap: .6rem;
+}
+
+/* Oda kodu — karttaki birincil görsel çapa */
+.kbs-room {
+    flex: 0 0 auto;
+    min-width: 2.6rem;
+    padding: .3rem .45rem;
+    text-align: center;
+    font-weight: 700;
+    font-size: .9rem;
+    line-height: 1.2;
+    color: var(--admin-white);
+    background: var(--kbs-stay);
+    border-radius: 8px;
+}
+
+.kbs-card--arrival .kbs-room { background: var(--kbs-arrival); }
+.kbs-card--departure .kbs-room { background: var(--kbs-departure); }
+
+.kbs-card-main { flex: 1 1 auto; min-width: 0; }
+
+.kbs-guest-title {
+    font-weight: 700;
+    font-size: .92rem;
+    line-height: 1.3;
+    word-break: break-word;
+}
+
+.kbs-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem .5rem;
+    font-size: .76rem;
+    color: var(--admin-text-light);
+    margin-top: .15rem;
+}
+
+.kbs-card-meta > span + span::before {
+    content: "·";
+    margin-right: .5rem;
+    color: var(--admin-border);
+}
+
+.kbs-progress { font-weight: 600; color: var(--kbs-departure); }
+.kbs-progress.is-done { color: var(--kbs-arrival); }
+
+.kbs-detail-link {
+    flex: 0 0 auto;
+    color: var(--admin-text-muted);
+    font-size: 1rem;
+    padding: .15rem .25rem;
+    text-decoration: none;
+}
+
+.kbs-detail-link:hover { color: var(--admin-primary); }
+
+.kbs-empty-note {
+    font-size: .76rem;
+    color: var(--admin-text-light);
+    background: var(--admin-bg);
+    border-radius: 6px;
+    padding: .45rem .6rem;
+    margin-top: .55rem;
+}
+
+/* Kart durumu: kimlik bilgisi ve son KBS bildirimi */
+.kbs-card-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin-top: .55rem;
+}
+
+.kbs-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    max-width: 100%;
+    font-size: .74rem;
+    font-weight: 600;
+    padding: .2rem .55rem;
+    border-radius: 999px;
+    background: var(--admin-bg);
+    color: var(--admin-text-light);
+    word-break: break-word;
+}
+
+.kbs-chip.is-ok { background: #e6f4ea; color: #1e6b32; }
+.kbs-chip.is-wait { background: #fff4e0; color: #8a5a00; }
+.kbs-chip.is-fail { background: #fdecea; color: #b3261e; }
+
+/* Sıradaki işlem */
+.kbs-next {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    margin-top: .6rem;
+}
+
+.kbs-next form { display: contents; }
+.kbs-next .btn { min-height: 38px; white-space: normal; }
+.kbs-add-more { padding-left: .25rem; padding-right: .25rem; }
+.kbs-hint { flex: 1 1 100%; margin: 0; font-size: .76rem; color: var(--admin-text-light); }
+
+/* ===== KONAKLAYAN LİSTESİ ===== */
+.kbs-guest-list {
+    list-style: none;
+    margin: .6rem 0 0;
+    padding: 0;
+    border-top: 1px solid var(--admin-border);
+}
+
+.kbs-guest-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+    padding: .55rem 0;
+    border-bottom: 1px solid var(--admin-border);
+}
+
+.kbs-guest-row:last-child { border-bottom: 0; padding-bottom: 0; }
+
+.kbs-guest-info {
+    flex: 1 1 60%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.kbs-guest-name {
+    font-size: .84rem;
+    font-weight: 600;
+    word-break: break-word;
+}
+
+.kbs-guest-sub {
+    font-size: .72rem;
+    color: var(--admin-text-light);
+    word-break: break-word;
+}
+
+.kbs-status {
+    flex: 0 0 auto;
+    font-size: .68rem;
+    font-weight: 600;
+    padding: .18rem .45rem;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.kbs-status.is-ok { background: #e6f4ea; color: #1e6b32; }
+.kbs-status.is-fail { background: #fdecea; color: #b3261e; }
+.kbs-status.is-pending { background: #fff4e0; color: #9a6400; }
+.kbs-status.is-none { background: var(--admin-bg); color: var(--admin-text-light); }
+.kbs-status.is-wait { background: #fff4e0; color: #8a5a00; }
+
+/* Giriş ve çıkış bildirimi ayrı */
+.kbs-steps { display: flex; flex-wrap: wrap; gap: .25rem; flex: 0 1 auto; }
+
+.kbs-guest-row.is-failed { background: #fff9f8; }
+
+.kbs-guest-error {
+    flex: 1 1 100%;
+    font-size: .78rem;
+    color: #7a1c15;
+    background: #fdecea;
+    border-radius: 6px;
+    padding: .45rem .6rem;
+    word-break: break-word;
+}
+
+.kbs-next-step {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem;
+    margin-top: .25rem;
+    color: var(--admin-text);
+}
+
+.kbs-next-step > span { flex: 1 1 12rem; min-width: 0; }
+.kbs-next-step a { font-weight: 600; }
+
+.kbs-guest-actions {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem;
+}
+
+.kbs-guest-actions form { display: contents; }
+
+/* Dokunma hedefi: mobilde butonlar en az 34px yüksek */
+.kbs-guest-actions .btn,
+.kbs-bulk .btn {
+    min-height: 34px;
+    font-size: .76rem;
+    padding: .25rem .6rem;
+}
+
+.kbs-bulk {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    margin-top: .6rem;
+    padding-top: .6rem;
+    border-top: 1px dashed var(--admin-border);
+}
+
+/* ===== EKLEME FORMU (oda kartının altında açılır) ===== */
+.kbs-add-panel {
+    margin: -.35rem 0 .8rem;
+    border: 2px solid var(--admin-accent);
+    border-top-width: 0;
+    border-radius: 0 0 var(--admin-radius) var(--admin-radius);
+    background: var(--admin-white);
+    box-shadow: var(--admin-shadow);
+    padding: .8rem;
+    scroll-margin-top: calc(var(--admin-topbar-height) + 12px);
+}
+
+.kbs-add-head {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+    margin-bottom: .7rem;
+}
+
+.kbs-add-head-text { flex: 1 1 auto; min-width: 0; }
+.kbs-add-title { font-size: .92rem; font-weight: 700; margin: 0; word-break: break-word; }
+.kbs-add-progress { font-size: .76rem; color: var(--admin-text-light); margin-top: .1rem; }
+.kbs-add-close { flex: 0 0 auto; min-width: 38px; min-height: 38px; }
+
+.kbs-review-summary { font-size: .84rem; font-weight: 600; margin: 0 0 .5rem; }
+.kbs-review-group + .kbs-review-group { margin-top: .6rem; }
+
+.kbs-review-group-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .25rem .4rem;
+    font-size: .8rem;
+    font-weight: 700;
+    margin: 0 0 .35rem;
+}
+
+.kbs-review-group-title small { flex: 1 1 100%; font-size: .72rem; font-weight: 500; color: var(--admin-text-light); }
+.kbs-review-group-title.is-fail { color: #b3261e; }
+.kbs-review-group-title.is-warn { color: #9a6400; }
+.kbs-review-group-title.is-ok { color: #1e6b32; }
+
+.kbs-add-box {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+    padding: .9rem;
+}
+
+.kbs-field { display: flex; flex-direction: column; min-width: 0; }
+
+.kbs-field .form-label {
+    font-size: .76rem;
+    font-weight: 600;
+    color: var(--admin-text-light);
+    margin-bottom: .2rem;
+}
+
+/* Oda seçimi bölümün en belirgin kontrolü */
+.kbs-field--room { margin-bottom: .9rem; }
+
+.kbs-field--room .form-select {
+    font-size: .95rem;
+    font-weight: 600;
+    min-height: 44px;
+    border-color: var(--admin-accent);
+}
+
+.kbs-field-hint {
+    font-size: .72rem;
+    color: var(--admin-text-muted);
+    margin-top: .2rem;
+}
+
+.kbs-field-error { font-size: .72rem; color: #b3261e; margin-top: .2rem; }
+
+.kbs-ocr { margin-bottom: .9rem; }
+
+.kbs-ocr-row {
+    display: flex;
+    gap: .4rem;
+    align-items: stretch;
+}
+
+.kbs-ocr-row .form-control { min-width: 0; }
+.kbs-ocr-row .btn { flex: 0 0 auto; white-space: nowrap; }
+
+.kbs-pp-status { display: block; margin-top: .25rem; }
+
+/* OCR onay listesi — mobilde tablo yerine kart */
+.kbs-review-wrap {
+    margin-top: .7rem;
+    padding-top: .7rem;
+    border-top: 1px dashed var(--admin-border);
+}
+
+.kbs-review-item {
+    border: 1px solid var(--admin-border);
+    border-radius: 8px;
+    padding: .6rem;
+    margin-bottom: .5rem;
+    background: var(--admin-bg);
+}
+
+.kbs-review-head {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    margin-bottom: .45rem;
+}
+
+.kbs-review-file {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: .72rem;
+    color: var(--admin-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kbs-review-state {
+    flex: 0 1 auto;
+    min-width: 0;
+    word-break: break-word;
+    font-size: .7rem;
+    font-weight: 600;
+    padding: .15rem .4rem;
+    border-radius: 999px;
+}
+
+.kbs-review-state.is-ok { background: #e6f4ea; color: #1e6b32; }
+.kbs-review-state.is-warn { background: #fff4e0; color: #9a6400; }
+.kbs-review-state.is-fail { background: #fdecea; color: #b3261e; }
+
+.kbs-review-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .4rem;
+}
+
+.kbs-review-grid label {
+    display: flex;
+    flex-direction: column;
+    font-size: .7rem;
+    font-weight: 600;
+    color: var(--admin-text-light);
+    gap: .15rem;
+    min-width: 0;
+}
+
+.kbs-review-grid .form-control { font-size: .82rem; }
+
+.kbs-review-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+}
+
+.kbs-add-divider {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    margin: .9rem 0;
+    font-size: .72rem;
+    color: var(--admin-text-muted);
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+.kbs-add-divider::before,
+.kbs-add-divider::after {
+    content: "";
+    flex: 1 1 auto;
+    height: 1px;
+    background: var(--admin-border);
+}
+
+.kbs-form-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: .6rem;
+}
+
+.kbs-submit {
+    margin-top: .8rem;
+    width: 100%;
+    min-height: 44px;
+}
+
+/* iOS Safari 16px altı font'ta input'a odaklanınca sayfayı zoomluyor */
+.kbs-add-box .form-control,
+.kbs-add-box .form-select,
+.kbs-add-panel .form-control,
+.kbs-add-panel .form-select {
+    font-size: 16px;
+    min-height: 40px;
+}
+
+.kbs-add-panel .kbs-field .form-label { font-size: .76rem; font-weight: 600; color: var(--admin-text-light); margin-bottom: .2rem; }
+
+.kbs-review-grid .form-control { font-size: 16px; }
+
+/* ===== TABLET / MASAÜSTÜ ===== */
+@media (min-width: 576px) {
+    .kbs-form-grid { grid-template-columns: repeat(2, 1fr); }
+    .kbs-review-grid { grid-template-columns: repeat(3, 1fr); }
+    .kbs-submit { width: auto; padding-left: 1.5rem; padding-right: 1.5rem; }
+}
+
+@media (min-width: 768px) {
+    .kbs-daily-page { --kbs-gap: 1rem; }
+
+    .kbs-counts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .kbs-todo { padding: 1rem; }
+    .kbs-batches { flex-direction: row; flex-wrap: wrap; }
+    .kbs-batch { flex: 1 1 280px; }
+    .kbs-add-panel { padding: 1.1rem; }
+
+    .kbs-card { padding: 1rem; }
+
+    /* Geniş ekranda satır tek hizada: bilgi | durum | aksiyonlar */
+    .kbs-guest-row { flex-wrap: wrap; }
+    .kbs-guest-info { flex: 1 1 220px; }
+
+    .kbs-guest-actions {
+        flex: 0 0 auto;
+        justify-content: flex-end;
+    }
+
+    .kbs-add-box { padding: 1.25rem; }
+    .kbs-field--room { max-width: 460px; }
+    .kbs-form-grid { grid-template-columns: repeat(3, 1fr); }
+    .kbs-review-grid { grid-template-columns: repeat(5, 1fr); }
+    .kbs-ocr-row { max-width: 560px; }
+
+    /* Masaüstünde zoom sorunu yok, daha kompakt görünsün */
+    .kbs-add-box .form-control,
+    .kbs-add-box .form-select,
+    .kbs-add-panel .form-control,
+    .kbs-add-panel .form-select,
+    .kbs-review-grid .form-control { font-size: .85rem; }
+
+    .kbs-field--room .form-select { font-size: .95rem; }
+}
+
+@media (min-width: 1200px) {
+    .kbs-form-grid { grid-template-columns: repeat(4, 1fr); }
+}

@@ -1,0 +1,1261 @@
+@model IVA.HotelManagement.Core.DTOs.ReservationConfirmDto
+@using IVA.HotelManagement.Core.Enums
+
+@{
+    ViewData["ActiveMenu"] = "Reservations";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    // ===== WhatsApp: telefon numarasını wa.me formatına çevir =====
+    static string CleanPhoneForWhatsApp(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone)) return "";
+        var digits = new string(phone.Where(char.IsDigit).ToArray());
+        if (digits.StartsWith("00")) digits = digits.Substring(2);
+        else if (digits.StartsWith("0") && digits.Length == 11) digits = "90" + digits.Substring(1);
+        return digits;
+    }
+
+    var trc = new System.Globalization.CultureInfo("tr-TR");
+    var isStaff = IVA.HotelManagement.Web.Infrastructure.StaffAccess.IsStaffOnly(User);
+    // Heritage Faz 6.8b: misafir rozetleri ve misafir kartı (profil ön büroya verilmez; controller null bırakır).
+    var guestBadge = ViewBag.GuestBadge as IVA.HotelManagement.Core.DTOs.GuestBadge? ?? default;
+    var guestProfile = ViewBag.GuestProfile as IVA.HotelManagement.Core.DTOs.GuestProfileDto;
+    var returnUrl = ViewBag.ReturnUrl as string ?? "/Admin/ReservationManagement";
+    var waPhone = CleanPhoneForWhatsApp(Model.GuestPhone);
+    var siteBaseUrl = ((string?)ViewBag.SiteBaseUrl ?? $"{Context.Request.Scheme}://{Context.Request.Host}").TrimEnd('/');
+    var resCode = IVA.HotelManagement.Core.Helpers.ReservationCode.Format((string?)ViewBag.ReservationCodePrefix, Model.ReservationId);
+    ViewData["Title"] = $"Rezervasyon {resCode}";
+    var accessQuery = IVA.HotelManagement.Infrastructure.Services.GuestAccessTokens.Query(Model.AccessToken);
+    var pdfEnabled = (ViewBag.PdfConfirmationEnabled as bool?) ?? false;
+    var paidAmount = Math.Max(0, Model.PaidAmount);
+    var remainingAmount = Model.StatusRaw == "NoShow" ? 0 : Math.Max(0, Model.TotalPrice - paidAmount);
+    var symbol = CurrencyDisplay.Symbol(Model.Currency);
+    var payments = ViewBag.Payments as IReadOnlyList<IVA.HotelManagement.Core.DTOs.PaymentRecordDto>
+        ?? Array.Empty<IVA.HotelManagement.Core.DTOs.PaymentRecordDto>();
+    var refundHistory = ViewBag.RefundHistory as IReadOnlyList<IVA.HotelManagement.Core.DTOs.PaymentRefundListDto>
+        ?? Array.Empty<IVA.HotelManagement.Core.DTOs.PaymentRefundListDto>();
+    var history = ViewBag.History as IReadOnlyList<IVA.HotelManagement.Core.DTOs.ReservationHistoryItemDto>
+        ?? Array.Empty<IVA.HotelManagement.Core.DTOs.ReservationHistoryItemDto>();
+    var canRefundPayments = (ViewBag.CanRefundPayments as bool?) ?? false;
+    var groupInfo = ViewBag.GroupInfo as IVA.HotelManagement.Core.DTOs.ReservationGroupInfo
+        ?? new IVA.HotelManagement.Core.DTOs.ReservationGroupInfo(null, [], 0);
+
+    // Misafire gösterilen anlar (koşul onayı, iptal talebi) otelin saat diliminde.
+    var tenancy = Context.RequestServices.GetService(typeof(IVA.HotelManagement.Core.Interfaces.ITenantContext)) as IVA.HotelManagement.Core.Interfaces.ITenantContext;
+    var hotelZone = IVA.HotelManagement.Infrastructure.Services.Tenancy.TenantTimeZone.Resolve(tenancy?.IsResolved == true ? tenancy.Tenant.TimeZoneId : null);
+    DateTime HotelTime(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), hotelZone);
+
+    // Her dil için PDF linkini içeren hazır WhatsApp mesajları
+    var waMessages = new Dictionary<string, (string Flag, string Text)>
+    {
+        ["tr"] = ("🇹🇷", $"Merhaba, {resCode} numaralı rezervasyonunuzun onay belgesi:\n{siteBaseUrl}/tr/Reservation/ConfirmationPdf/{Model.ReservationId}{accessQuery}"),
+        ["en"] = ("🇬🇧", $"Hello, here is the confirmation document for your reservation {resCode}:\n{siteBaseUrl}/en/Reservation/ConfirmationPdf/{Model.ReservationId}{accessQuery}"),
+        ["ar"] = ("🇸🇦", $"مرحبًا، هذا هو مستند تأكيد حجزك رقم {resCode}:\n{siteBaseUrl}/ar/Reservation/ConfirmationPdf/{Model.ReservationId}{accessQuery}")
+    };
+
+    // ===== Notlar: URL ve rezervasyon kodunu ayıkla =====
+    // Airbnb sync notu örn: "Airbnb üzerinden otomatik senkronize edildi. Rezervasyon: https://www.airbnb.com/hosting/reservations/details/HMTM2T5ZWT"
+    string? syncUrl = null;
+    string cleanNote = Model.Notes ?? "";
+    string syncPlatform = "";
+    string? syncResCode = null;  // Airbnb rezervasyon kodu: HMTM2T5ZWT
+
+    if (!string.IsNullOrEmpty(Model.Notes))
+    {
+        var urlMatch = System.Text.RegularExpressions.Regex.Match(
+            Model.Notes, @"https?://\S+");
+
+        if (urlMatch.Success)
+        {
+            syncUrl = urlMatch.Value.TrimEnd('.', ',', ')', ']');
+
+            cleanNote = System.Text.RegularExpressions.Regex.Replace(
+                Model.Notes.Replace(urlMatch.Value, ""),
+                @"\s*\w+:\s*$",   // satır sonundaki "Kelime:" kalıntısını temizle
+                ""
+            ).Trim();
+
+            // Airbnb URL'inden rezervasyon kodunu çıkar
+            // .../details/HMTM2T5ZWT → HMTM2T5ZWT
+            var codeMatch = System.Text.RegularExpressions.Regex.Match(
+                syncUrl, @"/details/([A-Z0-9]+)$");
+            if (codeMatch.Success)
+                syncResCode = codeMatch.Groups[1].Value;
+        }
+
+        syncPlatform = syncUrl != null
+            ? (syncUrl.Contains("airbnb.com", StringComparison.OrdinalIgnoreCase) ? "airbnb"
+             : syncUrl.Contains("booking.com", StringComparison.OrdinalIgnoreCase) ? "booking"
+             : "other")
+            : "";
+    }
+
+    var isOpen = Model.StatusRaw is not ("Cancelled" or "CheckedOut" or "NoShow");
+    var canMarkNoShow = !isStaff && Model.StatusRaw is ("Pending" or "Confirmed")
+        && Model.CheckInDate.Date <= TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, hotelZone).Date;
+}
+
+@* Yerinde kayıt (13.11.2026): durum, fatura, tahsilat, iade ve misafir notu formları sayfa yenilenmeden gönderilir
+   (partial-submit.js); dönen sayfadan #resDetail değiştirilir, işlemin yapıldığı bölüm ekranda aynı yerde kalır; sonuç
+   kısa bildirimdir (toast). Ödeme bağlantısı formu kendi fetch akışıyla çalışır. Bu bölümdeki
+   betikler olay devretme ile bağlanır (içerik değişince yeniden bağlamak gerekmez). *@
+<div id="resDetail" data-partial-page="reservation-detail:@Model.ReservationId">
+<!-- ===== SAYFA BAŞLIĞI ===== -->
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="admin-page-title">
+                Rezervasyon @resCode
+                @if (guestBadge.IsReturning)
+                {
+                    <span class="returning-guest-badge" title="@guestBadge.PriorStays önceki konaklama"><i class="bi bi-star-fill" aria-hidden="true"></i> Eski Misafir</span>
+                }
+                @if (guestBadge.IsBlacklisted)
+                {
+                    <span class="guest-blacklist-badge" title="Misafir kara listede"><i class="bi bi-slash-circle" aria-hidden="true"></i> Kara liste</span>
+                }
+            </h1>
+            <p class="admin-page-subtitle">@Model.GuestName — @Model.RoomName</p>
+        </div>
+        <div class="d-flex gap-2">
+            @if (!isStaff)
+            {
+                <a href="/Admin/ReservationManagement/Edit/@Model.ReservationId?returnUrl=@Uri.EscapeDataString(returnUrl)" class="btn btn-sm btn-admin-primary">
+                    <i class="bi bi-pencil me-1"></i> Düzenle
+                </a>
+            }
+            <a href="@returnUrl" class="btn btn-sm btn-admin-outline">
+                <i class="bi bi-arrow-left me-1"></i> @(returnUrl.StartsWith("/Admin/Dashboard?", StringComparison.OrdinalIgnoreCase) ? "Bugün’e dön" : "Listeye Dön")
+            </a>
+        </div>
+    </div>
+</div>
+
+
+<div id="statusNotices" data-flash-section>
+@if (Model.StatusRaw == "NoShow")
+{
+    <div class="alert alert-secondary" role="status" id="noShowNotice">
+        <strong>Gelmedi:</strong> Oda geceleri satışa açıldı. Alınan tutar korundu; gerekirse Tahsilatlar veya Ödeme İşlem Geçmişi'nden ayrıca iade edin.
+        @if (!isStaff)
+        {
+            <div class="d-flex gap-2 mt-2">
+                <form data-partial-submit data-partial-targets="#resDetail" asp-controller="ReservationManagement" asp-action="UpdateStatus" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.ReservationId" />
+                    <input type="hidden" name="newStatus" value="@((int)ReservationStatus.Confirmed)" />
+                    <button type="submit" class="btn btn-sm btn-admin-outline">Gelmedi'yi geri al</button>
+                </form>
+                <form data-partial-submit data-partial-targets="#resDetail" asp-controller="ReservationManagement" asp-action="UpdateStatus" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.ReservationId" />
+                    <input type="hidden" name="newStatus" value="@((int)ReservationStatus.CheckedIn)" />
+                    <button type="submit" class="btn btn-sm btn-admin-primary">Giriş Yap</button>
+                </form>
+            </div>
+        }
+    </div>
+}
+
+@* Tasarım T2c/T3a: misafirin takip sayfasından bıraktığı iptal talebi. Rezervasyonu iptal etmez; karar otelde.
+   Açık rezervasyonda sayfanın başında uyarı olarak durur (Heritage "Gelmedi" uyarısıyla aynı kalıp). *@
+@if (Model.CancellationRequestedAt is DateTime requestedUtc && isOpen)
+{
+    <div class="alert alert-warning d-flex gap-2 align-items-start cancel-request-notice" id="cancellationRequestNotice" role="status">
+        <i class="bi bi-envelope-exclamation mt-1" aria-hidden="true"></i>
+        <div>
+            <strong>Misafir iptal talebi gönderdi</strong>
+            <span class="text-muted">· @HotelTime(requestedUtc).ToString("dd.MM.yyyy HH:mm", trc)</span>
+            @if (!string.IsNullOrWhiteSpace(Model.CancellationRequestMessage))
+            {
+                <div class="cancel-request-message" dir="auto">@Model.CancellationRequestMessage</div>
+            }
+            <div class="cancel-request-hint">
+                Talep rezervasyonu iptal etmez. Misafirle görüşüp gerekiyorsa sayfanın altındaki "Rezervasyonu İptal Et" ile iptal edin;
+                kartla alınan ödemenin iadesi Ödeme İşlem Geçmişi'nden ayrıca yapılır.
+            </div>
+        </div>
+    </div>
+}
+
+</div>
+
+<div class="row g-3">
+
+    <!-- ===== SOL SÜTUN (col-lg-8): Rezervasyon Detayları ===== -->
+    <div class="col-lg-8">
+        <div class="table-card" style="padding: 2rem;">
+            <h6 style="font-weight:600; margin-bottom:1.2rem;">Rezervasyon Detayları</h6>
+            <div class="detail-grid">
+
+                <div class="dg-row">
+                    <span class="dg-label">Oda/Room</span>
+                    <span class="dg-value">@Model.RoomName (Oda @Model.RoomCode)</span>
+                </div>
+
+                <div class="dg-row">
+                    <span class="dg-label">Giriş Tarihi</span>
+                    <span class="dg-value">@Model.CheckInDate.ToString("dd MMMM yyyy, dddd", trc)</span>
+                </div>
+
+                <div class="dg-row">
+                    <span class="dg-label">Çıkış Tarihi</span>
+                    <span class="dg-value">@Model.CheckOutDate.ToString("dd MMMM yyyy, dddd", trc)</span>
+                </div>
+
+                <div class="dg-row">
+                    <span class="dg-label">Konaklama</span>
+                    <span class="dg-value">@Model.NightCount Gece</span>
+                </div>
+
+                <div class="dg-row">
+                    <span class="dg-label">Kişi Sayısı</span>
+                    <span class="dg-value">
+                        @Model.GuestCount Kişi@(Model.ChildCount > 0 ? $" + {Model.ChildCount} Çocuk" + (Model.ChildAges is { Count: > 0 } ages ? $" ({string.Join(", ", ages)} yaş)" : "") : "")
+                    </span>
+                </div>
+
+                @* Fiyat planı (15.11.2026): rezervasyon anında dondurulan plan + pansiyon, her zaman görünür
+                   (ReservationPlanText; listedeki açılır detayın "Rezervasyon" kartıyla aynı metin). *@
+                <div class="dg-row" id="ratePlanRow">
+                    <span class="dg-label">@ReservationPlanText.Label</span>
+                    <span class="dg-value">
+                        <span data-rate-plan-line>@ReservationPlanText.Line(Model.RatePlanName, Model.BoardType, Model.BreakfastIncluded, Model.PriceOrigin)</span>
+                        @if (Model.NonRefundable)
+                        {
+                            <span class="badge rate-plan-nonrefundable" style="background:var(--admin-danger-bg); color:var(--admin-danger);">İade edilmez</span>
+                        }
+                        @if (ReservationPlanText.BoardDescription(Model.BoardType) is { } boardDescription)
+                        {
+                            <small class="d-block text-muted">@boardDescription</small>
+                        }
+                    </span>
+                </div>
+
+                <div class="dg-row">
+                    <span class="dg-label">Durum</span>
+                    <span class="dg-value"><strong>@Model.Status</strong><partial name="_CardPaymentBadge" model="Model.CardPaymentState" /></span>
+                </div>
+
+                <div class="dg-row">
+                    <span class="dg-label">Kaynak</span>
+                    <span class="dg-value">@Model.Source</span>
+                </div>
+
+                <div class="dg-row">
+                    <span class="dg-label">Ödeme</span>
+                    <span class="dg-value">@Model.PaymentMethod</span>
+                </div>
+
+                <div class="dg-row" id="reservationExtras">
+                    <span class="dg-label">Ek Hizmetler</span>
+                    <span class="dg-value">
+                        @if (Model.ExtraServices.Count == 0)
+                        {
+                            <span class="text-muted">Ek hizmet seçilmedi.</span>
+                        }
+                        else
+                        {
+                            <ul class="res-extras">
+                                @foreach (var extra in Model.ExtraServices)
+                                {
+                                    var pricing = extra.PricingType switch
+                                    {
+                                        ExtraServicePricingType.PerPersonPerNight => "Yetişkin başı / gece",
+                                        ExtraServicePricingType.FixedPerReservation => "Sabit (tek seferlik)",
+                                        _ => "Kayıtlı fiyatlama"
+                                    };
+                                    <li>
+                                        <span>@(string.IsNullOrWhiteSpace(extra.Name) ? "Ek hizmet" : extra.Name)
+                                            <small class="d-block text-muted">@pricing · @symbol@extra.UnitPrice.ToString("N2", trc)</small>
+                                        </span>
+                                        <span class="res-extras-amount">@symbol@extra.TotalAmount.ToString("N2", trc)</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </span>
+                </div>
+
+                <div class="dg-row">
+                    <span class="dg-label">Toplam Tutar</span>
+                    <span class="dg-value"
+                          style="font-size:1.1rem; font-weight:700; color:var(--admin-primary);">
+                        @symbol@Model.TotalPrice.ToString("N2", trc)
+                        @if (Model.ExtrasTotal > 0)
+                        {
+                            <small class="d-block text-muted" style="font-size:0.78rem; font-weight:400;">
+                                Konaklama @symbol@((Model.TotalPrice - Model.ExtrasTotal).ToString("N2", trc)) + ek hizmet @symbol@Model.ExtrasTotal.ToString("N2", trc)
+                            </small>
+                        }
+                    </span>
+                </div>
+
+                <div class="dg-row">
+                    <span class="dg-label">Ödenen Tutar</span>
+                    <span class="dg-value" style="font-weight:700; color:#198754;">
+                        @symbol@paidAmount.ToString("N2", trc)
+                    </span>
+                </div>
+
+                <div class="dg-row">
+                    <span class="dg-label">Kalan Tutar</span>
+                    <span class="dg-value" style="font-weight:700; color:@(remainingAmount > 0 ? "#dc3545" : "#198754");">
+                        @symbol@remainingAmount.ToString("N2", trc)
+                    </span>
+                </div>
+
+                <div class="dg-row" id="invoiceRow" data-flash-section>
+                    <span class="dg-label">Fatura</span>
+                    <span class="dg-value d-flex align-items-center gap-2 flex-wrap">
+                        <span class="badge @(Model.InvoiceIssued ? "bg-success" : "bg-secondary")">@(Model.InvoiceIssued ? "Fatura kesildi" : "Kesilmedi")</span>
+                        @if (!isStaff)
+                        {
+                            <form data-partial-submit data-partial-targets="#resDetail" asp-action="SetInvoice" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@Model.ReservationId" />
+                                <input type="hidden" name="issued" value="@(Model.InvoiceIssued ? "false" : "true")" />
+                                <button type="submit" class="btn btn-sm @(Model.InvoiceIssued ? "btn-outline-secondary" : "btn-admin-primary")"
+                                        data-confirm="@(Model.InvoiceIssued ? "Fatura işareti kaldırılsın mı?" : "Bu rezervasyon için fatura kesildi olarak işaretlensin mi?")">
+                                    @(Model.InvoiceIssued ? "Geri al" : "Fatura Kesildi")
+                                </button>
+                            </form>
+                        }
+                    </span>
+                </div>
+
+                @* ===== İPTAL / ÖN ÖDEME KOŞULU (Heritage) =====
+                   Rezervasyon anında DONDURULMUŞ hal. Otel koşulları sonradan değiştirse de burası değişmez.
+                   Metin misafirin dilinde kaydedildiği için tarih/gece/tutar ayrıca yapısal olarak gösteriliyor. *@
+                @if (Model.FreeCancellationUntil.HasValue || Model.PrepaymentNights > 0
+                     || !string.IsNullOrWhiteSpace(Model.CancellationPolicyText) || Model.NonRefundable)
+                {
+                    <div class="dg-row">
+                        <span class="dg-label">İptal / Ön Ödeme</span>
+                        <span class="dg-value">
+                            <div>
+                                @if (!string.IsNullOrWhiteSpace(Model.CancellationPolicyName))
+                                {
+                                    <strong>@Model.CancellationPolicyName</strong><text> — </text>
+                                }
+                                @if (Model.NonRefundable)
+                                {
+                                    <span class="badge" id="nonRefundableBadge" style="background:var(--admin-danger-bg); color:var(--admin-danger);">İade edilmez</span><text> — ücretsiz iptal yok</text>
+                                }
+                                else if (Model.FreeCancellationUntil is DateTime freeUntil)
+                                {
+                                    @if (freeUntil.Date < Model.CreatedAt.Date)
+                                    {
+                                        <text>ücretsiz iptal süresi rezervasyon anında geçmişti</text>
+                                    }
+                                    else
+                                    {
+                                        <text>ücretsiz iptal son gün: </text>
+                                        <strong>@freeUntil.ToString("dd.MM.yyyy")</strong>
+                                    }
+                                }
+                                else
+                                {
+                                    <text>ücretsiz iptal tarihi kaydedilmemiş</text>
+                                }
+                            </div>
+                            @if (Model.PrepaymentNights > 0)
+                            {
+                                <div style="font-size:0.85rem;">
+                                    Ön ödeme: <strong>@Model.PrepaymentNights gece</strong>
+                                    @if (Model.PrepaymentAmount > 0)
+                                    {
+                                        <text> — <strong>@MoneyFormat.N2(Model.PrepaymentAmount) TL</strong></text>
+                                    }
+                                </div>
+                            }
+                            @if (ViewBag.DepositShortfall is decimal depositShortfall && depositShortfall > 0
+                                 && ViewBag.DepositPaid is decimal depositPaid && depositPaid > 0)
+                            {
+                                @* B4: ön ödeme tamamlanana kadar online tahsilat rezervasyonu onaylamaz; elle onay her zaman açık. *@
+                                <div class="mt-1" id="depositShortfallNotice" style="font-size:0.85rem; color:var(--admin-danger);">
+                                    <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>
+                                    Ön ödeme eksik: ödenen <strong>₺@depositPaid.ToString("N2", trc)</strong>, kalan ön ödeme
+                                    <strong>₺@depositShortfall.ToString("N2", trc)</strong>. Ön ödeme tamamlanınca kart ödemesi rezervasyonu
+                                    otomatik onaylar; isterseniz şimdi elle onaylayabilirsiniz.
+                                </div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(Model.CancellationPolicyText))
+                            {
+                                <details class="mt-1" id="reservation-accepted-terms" style="font-size:0.82rem;">
+                                    <summary style="cursor:pointer;">Misafire gösterilen metin</summary>
+                                    <div dir="auto" style="white-space:pre-wrap; color:#555; margin-top:0.35rem;">@Model.CancellationPolicyText</div>
+                                </details>
+                            }
+                        </span>
+                    </div>
+                }
+
+                @* Koşul onayı (Heritage): misafir sitedeki formda yasal metinleri onayladı mı, hangi sürümü.
+                   An otelin saat diliminde. Panelden/kanaldan gelen rezervasyonlarda boştur. *@
+                <div class="dg-row" id="termsConsentRow">
+                    <span class="dg-label">Koşul Onayı</span>
+                    <span class="dg-value">
+                        @if (Model.TermsAcceptedAt is DateTime acceptedUtc)
+                        {
+                            <text>@HotelTime(acceptedUtc).ToString("dd.MM.yyyy HH:mm", trc)</text>
+                            <span class="text-muted" style="font-size:0.8rem;">
+                                @if (!string.IsNullOrWhiteSpace(Model.TermsLanguage))
+                                {
+                                    <text>· @Model.TermsLanguage.ToUpperInvariant() </text>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(Model.TermsVersion))
+                                {
+                                    <text>· </text><code>@Model.TermsVersion</code>
+                                }
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">Yok (panelden ya da kanaldan girilmiş)</span>
+                        }
+                    </span>
+                </div>
+
+                @* Misafirin takip sayfasından bıraktığı iptal talebi (tasarım T2c); açık kayıtta ayrıca sayfa başında uyarı. *@
+                @if (Model.CancellationRequestedAt is DateTime requestedRowUtc)
+                {
+                    <div class="dg-row" id="cancellationRequestRow">
+                        <span class="dg-label">Misafir İptal Talebi</span>
+                        <span class="dg-value">
+                            <span class="badge" style="background:var(--admin-warning-bg); color:var(--admin-warning);">
+                                <i class="bi bi-envelope-exclamation me-1" aria-hidden="true"></i>@HotelTime(requestedRowUtc).ToString("dd.MM.yyyy HH:mm", trc)
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(Model.CancellationRequestMessage))
+                            {
+                                <div class="cancel-request-message" dir="auto">@Model.CancellationRequestMessage</div>
+                            }
+                        </span>
+                    </div>
+                }
+
+                <!-- ===== NOTLAR =====
+                     - Düz metin notu göster
+                     - Airbnb sync notu ise: rezervasyon kodu + "Airbnb'de Göster" butonu
+                     - Booking sync notu ise: "Booking.com'da Göster" butonu -->
+                @if (!string.IsNullOrEmpty(Model.Notes))
+                {
+                    <div class="dg-row">
+                        <span class="dg-label">Notlar</span>
+                        <span class="dg-value">
+
+                            <div>@cleanNote</div>
+
+                            @if (syncResCode != null)
+                            {
+                                <div class="mt-1" style="font-size:0.85rem;">
+                                    Rezervasyon No: <strong>@syncResCode</strong>
+                                </div>
+                            }
+
+                            @if (syncUrl != null)
+                            {
+                                <a href="@syncUrl"
+                                   target="_blank"
+                                   class="btn btn-sm btn-admin-outline mt-2"
+                                   style="font-size:0.78rem;">
+                                    <i class="bi bi-box-arrow-up-right me-1"></i>
+                                    @(syncPlatform == "airbnb" ? "Airbnb'de Göster" :
+                                      syncPlatform == "booking" ? "Booking.com'da Göster" :
+                                                                  "Bağlantıyı Aç")
+                                </a>
+                            }
+
+                        </span>
+                    </div>
+                }
+
+            </div>
+
+            @* ===== HIZLI İŞLEMLER (Heritage: Giriş Yap / WhatsApp / Çıkış Yap / Tahsilat Al) =====
+               Aynı UpdateStatus uç noktası; işlem sonrası Referer'e (bu sayfaya) dönülür. Ön büro (personel)
+               yalnız onaylı rezervasyonda giriş, girişi yapılmışta çıkış yapabilir (sunucu da denetler). *@
+            @{
+                var canCheckIn = Model.StatusRaw == "Confirmed" || (!isStaff && Model.StatusRaw == "Pending");
+                var canCheckOut = Model.StatusRaw == "CheckedIn";
+                var ledgerForActions = ViewBag.PaymentLedger as IVA.HotelManagement.Core.DTOs.PaymentLedgerDto;
+                var canMarkPaid = ledgerForActions?.CanCollect == true && ((ViewBag.CanEditPayments as bool?) ?? false);
+                var canWhatsApp = !string.IsNullOrEmpty(waPhone);
+            }
+            <div id="statusArea" data-flash-section>
+            @if (canCheckIn || canCheckOut || canMarkPaid || canWhatsApp)
+            {
+                <div class="mt-4 pt-3" style="border-top:1px solid #eee;">
+                    <div class="d-flex align-items-center gap-2 flex-wrap" id="quickActions">
+                        <span class="text-muted" style="font-size:0.85rem;">Hızlı işlemler:</span>
+                        @if (canCheckIn)
+                        {
+                            <form data-partial-submit data-partial-targets="#resDetail" asp-controller="ReservationManagement" asp-action="UpdateStatus" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@Model.ReservationId" />
+                                <input type="hidden" name="newStatus" value="@((int)ReservationStatus.CheckedIn)" />
+                                <button type="submit" class="btn btn-sm btn-success"
+                                        data-confirm="Bu rezervasyon için GİRİŞ yapıldı olarak işaretlensin mi?">
+                                    <i class="bi bi-door-open me-1"></i> Giriş Yap
+                                </button>
+                            </form>
+                        }
+                        @* WhatsApp: rezervasyonda numara kayıtlıysa aktif (wa.me sohbetine yönlendirir), değilse pasif. *@
+                        @if (canWhatsApp)
+                        {
+                            <a href="https://wa.me/@waPhone" target="_blank" rel="noopener"
+                               class="btn btn-sm text-white" style="background:#25D366;" title="WhatsApp'tan mesaj gönder">
+                                <i class="bi bi-whatsapp me-1"></i> WhatsApp
+                            </a>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-secondary" disabled
+                                    title="Bu rezervasyonda telefon numarası kayıtlı değil">
+                                <i class="bi bi-whatsapp me-1"></i> WhatsApp
+                            </button>
+                        }
+                        @if (canCheckOut)
+                        {
+                            <form data-partial-submit data-partial-targets="#resDetail" asp-controller="ReservationManagement" asp-action="UpdateStatus" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@Model.ReservationId" />
+                                <input type="hidden" name="newStatus" value="@((int)ReservationStatus.CheckedOut)" />
+                                <button type="submit" class="btn btn-sm text-white" style="background:#7c3aed;"
+                                        data-confirm="Bu rezervasyon için ÇIKIŞ yapıldı olarak işaretlensin mi?">
+                                    <i class="bi bi-door-closed me-1"></i> Çıkış Yap
+                                </button>
+                            </form>
+                        }
+                        @if (canMarkPaid)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-success" data-collect-open>
+                                <i class="bi bi-cash-coin me-1"></i> Tahsilat Al
+                            </button>
+                        }
+                    </div>
+                </div>
+            }
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== SAĞ SÜTUN (col-lg-4) ===== -->
+    <div class="col-lg-4">
+
+        <!-- ----- Kart 1: Misafir Bilgileri ----- -->
+        <div class="table-card" style="padding: 1.5rem;" id="misafir" data-flash-section>
+            <h6 style="font-weight:600; margin-bottom:1rem;">Misafir Bilgileri</h6>
+
+            <div class="dg-row">
+                <span class="dg-label"><i class="bi bi-person me-1"></i> Ad Soyad</span>
+                <span class="dg-value">@Model.GuestName</span>
+            </div>
+
+            @if (!string.IsNullOrEmpty(Model.GuestPhone))
+            {
+                <div class="dg-row">
+                    <span class="dg-label"><i class="bi bi-telephone me-1"></i> Telefon</span>
+                    <span class="dg-value">@Model.GuestPhone</span>
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(Model.GuestEmail))
+            {
+                <div class="dg-row">
+                    <span class="dg-label"><i class="bi bi-envelope me-1"></i> E-posta</span>
+                    <span class="dg-value">@Model.GuestEmail</span>
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(Model.PassportNumber))
+            {
+                @* Heritage: türe göre etiket; numara şifreli saklanır. SaaS: ön büro (Staff) yalnız son 4 haneyi görür. *@
+                <div class="dg-row">
+                    <span class="dg-label"><i class="bi bi-card-text me-1"></i> @IVA.HotelManagement.Core.Helpers.GuestIdentity.Label(Model.IdentityDocumentType)</span>
+                    <span class="dg-value" dir="ltr">@(isStaff ? "•••• " + Model.PassportNumber[^Math.Min(4, Model.PassportNumber.Length)..] : Model.PassportNumber)</span>
+                </div>
+            }
+
+            <div class="dg-row">
+                <span class="dg-label"><i class="bi bi-clock me-1"></i> Oluşturulma</span>
+                <span class="dg-value">@HotelTime(Model.CreatedAt).ToString("dd.MM.yyyy HH:mm", trc)</span>
+            </div>
+
+            @* Heritage Faz 6.8b: misafir profili — diğer konaklamalar, not, kara liste. *@
+            @if (guestProfile is { HasKey: true, IsAgency: false })
+            {
+                <div class="guest-card-profile" id="guestProfileCard">
+                    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-2">
+                        <span style="font-size:0.85rem;">
+                            @if (guestProfile.OtherStayCount > 0)
+                            {
+                                <strong>@guestProfile.OtherStayCount</strong> <text>başka konaklama</text>
+                            }
+                            else
+                            {
+                                <span class="text-muted">İlk konaklaması</span>
+                            }
+                            @if (guestProfile.CancelledCount > 0)
+                            {
+                                <small class="text-muted">· @guestProfile.CancelledCount iptal</small>
+                            }
+                        </span>
+                        <a href="/Admin/Guest/@Model.ReservationId" class="btn btn-sm btn-admin-outline"><i class="bi bi-person-lines-fill me-1"></i> Profil</a>
+                    </div>
+                    <partial name="~/Views/Admin/Guests/_GuestNoteForm.cshtml" model="guestProfile" view-data="@(new ViewDataDictionary(ViewData) { ["CanEdit"] = ViewBag.CanEditPayments as bool? == true, ["ReturnTo"] = "detail" })" />
+                </div>
+            }
+        </div>
+
+        <!-- ----- Kart 2: Onay Belgesi / WhatsApp -----
+             Onaylı ya da girişi yapılmış + PDF modülü açıksa:
+               A) waPhone varsa TR/EN/AR "PDF Linkini Gönder" butonları (wa.me, mesaj otomatik dolu)
+               B) TR/EN/AR PDF indirme butonları
+             Aksi halde: uyarı + varsa "WhatsApp Sohbetini Aç" -->
+        <div class="table-card" style="padding: 1.5rem; margin-top: 1rem;">
+            <h6 style="font-weight:600; margin-bottom:1rem;">
+                <i class="bi bi-whatsapp me-1"></i> Onay Belgesi / WhatsApp
+            </h6>
+
+            @if (pdfEnabled && (Model.StatusRaw == "Confirmed" || Model.StatusRaw == "CheckedIn"))
+            {
+                @if (!string.IsNullOrEmpty(waPhone))
+                {
+                    <p class="text-muted mb-2" style="font-size:0.78rem;">
+                        Misafire onay belgesi linkini WhatsApp'tan gönder
+                        (mesaj otomatik dolar, sadece "Gönder"e basın):
+                    </p>
+                    <div class="d-flex flex-column gap-2 mb-3">
+                        @foreach (var lang in waMessages.Keys)
+                        {
+                            var waUrl = $"https://wa.me/{waPhone}?text={Uri.EscapeDataString(waMessages[lang].Text)}";
+                            <a href="@waUrl" target="_blank" rel="noopener"
+                               class="btn btn-sm w-100"
+                               style="background:#25D366; color:white; border:none;">
+                                <i class="bi bi-whatsapp me-1"></i>
+                                @waMessages[lang].Flag PDF Linkini Gönder
+                            </a>
+                        }
+                    </div>
+                    <hr style="margin:0.75rem 0;" />
+                }
+
+                <p class="text-muted mb-2" style="font-size:0.78rem;">
+                    Ya da PDF'i indirin (arşiv / manuel gönderim için):
+                </p>
+                <div class="d-flex gap-2 mb-2">
+                    <a href="/tr/Reservation/ConfirmationPdf/@Model.ReservationId@accessQuery"
+                       target="_blank" class="btn btn-sm btn-admin-outline flex-fill">
+                        🇹🇷 TR
+                    </a>
+                    <a href="/en/Reservation/ConfirmationPdf/@Model.ReservationId@accessQuery"
+                       target="_blank" class="btn btn-sm btn-admin-outline flex-fill">
+                        🇬🇧 EN
+                    </a>
+                    <a href="/ar/Reservation/ConfirmationPdf/@Model.ReservationId@accessQuery"
+                       target="_blank" class="btn btn-sm btn-admin-outline flex-fill">
+                        🇸🇦 AR
+                    </a>
+                </div>
+            }
+            else
+            {
+                @* "Onaylandı"ya geçince PDF açılır uyarısı yalnız onay bekleyen rezervasyonda; iptal/gelmedi/çıkış yapılmışta
+                   yanıltıcı olacağı için gösterilmez. *@
+                @if (!pdfEnabled || Model.StatusRaw == "Pending")
+                {
+                    <div class="alert alert-warning"
+                         style="font-size:0.8rem; padding:0.5rem 0.75rem; border-radius:8px;">
+                        <i class="bi bi-info-circle me-1"></i>
+                        @(pdfEnabled
+                            ? "PDF, rezervasyon \"Onaylandı\" durumuna geçtikten sonra oluşturulabilir."
+                            : "PDF onay belgesi modülü bu otelde kapalı.")
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(waPhone))
+                {
+                    <a href="https://wa.me/@waPhone" target="_blank" rel="noopener"
+                       class="btn btn-sm w-100 mt-2"
+                       style="background:#25D366; color:white; border:none;">
+                        <i class="bi bi-whatsapp me-1"></i> WhatsApp Sohbetini Aç
+                    </a>
+                }
+            }
+
+            @if (string.IsNullOrEmpty(waPhone))
+            {
+                <p class="text-muted mt-2 mb-0" style="font-size:0.75rem;">
+                    Misafirin telefon numarası kayıtlı değil.
+                </p>
+            }
+        </div>
+
+    </div>
+</div>
+
+@* ===== TAHSİLATLAR (Heritage) =====
+   Rezervasyona giren/çıkan her para bir satır. Elle girilen satır silinmez, "Geri al" eksi satır yazar.
+   Online kart ödemesi ve iadesi burada da görünür (Online); iadesi aşağıdaki Ödeme İşlem Geçmişi'nden.
+   SaaS farkı: Heritage "Tahsilat al" penceresi (payment-collect.js) yerine kartın içinde açılan form. *@
+@if ((ViewBag.CanEditPayments as bool?) == true && (ViewBag.OnlinePaymentEnabled as bool?) == true
+    && Model.AccessToken is { Length: > 0 } && (Model.Currency is "TL" or "TRY") && remainingAmount >= 1)
+{
+    <div class="table-card mt-3 pay-history-card" id="paymentLinkCard">
+        <h6 class="pay-history-title"><i class="bi bi-link-45deg me-1"></i> Ödeme Linki</h6>
+        @{ var depositLinkAmount = (ViewBag.DepositLinkAmount as decimal?) ?? 0; }
+        <p class="text-muted small">Misafire kalanın tamamı@(depositLinkAmount > 0 ? " ya da ön ödeme" : "") için bağlantı gönderin. Online ödeme parça parça alınmaz; tutar ödeme anında yeniden hesaplanır.</p>
+        @if ((ViewBag.UsdPaymentReady as bool?) == true || (ViewBag.EurPaymentReady as bool?) == true)
+        {
+            <p class="text-muted small">USD/EUR tahsilatı sağlayıcı hesabının ve kartın döviz desteğine bağlıdır. Tutar seçilen para birimindedir; TL kuru ödeme oturumu açılırken sabitlenir.</p>
+        }
+        <form asp-controller="ReservationManagement" asp-action="PaymentLinkToken" method="post" id="paymentLinkForm" class="d-flex flex-wrap gap-2 align-items-end">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="reservationId" value="@Model.ReservationId" />
+            <div>
+                <label class="form-label" for="paymentLinkMode">Ödeme türü</label>
+                <select class="form-select" name="mode" id="paymentLinkMode">
+                    <option value="full" selected>Kalanın tamamı@(groupInfo.OpenIds.Count > 1 ? " (tüm grup)" : $" (₺{remainingAmount.ToString("N2", trc)})")</option>
+                    @if (depositLinkAmount > 0)
+                    {
+                        <option value="deposit">Ön ödeme (₺@depositLinkAmount.ToString("N2", trc))</option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="form-label" for="paymentLinkCurrency">Para birimi</label>
+                <select class="form-select" name="currency" id="paymentLinkCurrency">
+                    <option value="TRY">₺ TRY</option>
+                    @if ((ViewBag.UsdPaymentReady as bool?) == true) { <option value="USD">$ USD</option> }
+                    @if ((ViewBag.EurPaymentReady as bool?) == true) { <option value="EUR">€ EUR</option> }
+                </select>
+            </div>
+            <button class="btn btn-admin-primary" type="submit">Link Oluştur</button>
+        </form>
+        <div id="paymentLinkResult" class="mt-2" role="status" aria-live="polite"></div>
+    </div>
+}
+@{
+    var ledger = ViewBag.PaymentLedger as IVA.HotelManagement.Core.DTOs.PaymentLedgerDto;
+    var canEditPayments = (ViewBag.CanEditPayments as bool?) ?? false;
+}
+@if (ledger != null)
+{
+    var paidPercent = ledger.TotalPrice > 0 ? (int)Math.Round(Math.Clamp(ledger.PaidAmount / ledger.TotalPrice, 0m, 1m) * 100) : 0;
+    <div class="table-card mt-3 pay-history-card ledger-card" id="paymentLedger" data-flash-section>
+        <div class="ledger-head">
+            <h6 class="pay-history-title mb-0"><i class="bi bi-cash-stack me-1"></i> Tahsilatlar</h6>
+            @if (canEditPayments && ledger.CanCollect)
+            {
+                <button type="button" class="btn btn-sm btn-admin-primary" data-collect-open>
+                    <i class="bi bi-plus-lg me-1"></i> Tahsilat Al
+                </button>
+            }
+        </div>
+
+        <div class="ledger-summary">
+            <div><span>Toplam</span><strong>₺@ledger.TotalPrice.ToString("N2", trc)</strong></div>
+            <div><span>Alınan</span><strong class="text-success">₺@ledger.PaidAmount.ToString("N2", trc)</strong></div>
+            <div><span>Kalan</span><strong class="@(ledger.Remaining > 0 ? "text-danger" : "text-success")">₺@ledger.Remaining.ToString("N2", trc)</strong></div>
+        </div>
+        <div class="ledger-bar" role="img" aria-label="Alınan oran %@paidPercent"><span style="width:@(paidPercent)%"></span></div>
+
+        @if (canEditPayments && ledger.CanCollect)
+        {
+            <form data-partial-submit data-partial-targets="#resDetail" asp-controller="ReservationManagement" asp-action="CollectPayment" method="post"
+                  class="collapse ledger-collect" id="collectPaymentForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="reservationId" value="@ledger.ReservationId" />
+                <div class="row g-2 align-items-end">
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="collectAmount">Tutar (₺)</label>
+                        <input type="text" inputmode="decimal" id="collectAmount" name="amountText" required
+                               class="form-control ledger-collect-amount" value="@ledger.Remaining.ToString("N2", trc)" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="collectMethod">Nasıl ödendi?</label>
+                        <select id="collectMethod" name="method" class="form-select">
+                            @foreach (var method in ledger.Methods)
+                            {
+                                <option value="@method.Code" selected="@(method.Code == ledger.DefaultMethod)">@method.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="collectDate">Ödeme günü</label>
+                        <input type="date" id="collectDate" name="date" class="form-control"
+                               value="@DateTime.Today.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label" for="collectNote">Not (isteğe bağlı)</label>
+                        <input type="text" id="collectNote" name="note" maxlength="@IVA.HotelManagement.Core.Entities.PaymentEntry.NoteMaxLength"
+                               class="form-control" placeholder="ör. dekont no, kim getirdi" />
+                    </div>
+                </div>
+                <div class="form-text">Kalanın tamamı yazılı. Kısmi ödemede tutarı değiştirin.</div>
+                <div class="d-flex gap-2 mt-2">
+                    <button type="submit" class="btn btn-sm btn-admin-primary"><i class="bi bi-check-lg me-1"></i> Tahsil et</button>
+                    <button type="button" class="btn btn-sm btn-light" data-bs-toggle="collapse" data-bs-target="#collectPaymentForm">Vazgeç</button>
+                </div>
+            </form>
+        }
+
+        @if (ledger.Entries.Count == 0)
+        {
+            <p class="text-muted mb-0 mt-3" style="font-size:0.85rem;">Henüz tahsilat yok.</p>
+        }
+        else
+        {
+            <ul class="pay-list ledger-list">
+                @foreach (var e in ledger.Entries)
+                {
+                    var negative = e.Amount < 0;
+                    <li class="ledger-item pay-item @(e.IsReversed || e.Kind == PaymentEntryKind.Reversal ? "is-muted" : "")">
+                        <div class="pay-item-head">
+                            <span class="pay-item-amount @(negative ? "text-danger" : "")">@(negative ? "−" : "+")₺@Math.Abs(e.Amount).ToString("N2", trc)</span>
+                            <span class="ledger-tags">
+                                <span class="badge bg-light text-dark border">@e.MethodName</span>
+                                @if (e.IsOnline) { <span class="badge bg-info text-dark">Online</span> }
+                                @if (e.IsReversed) { <span class="badge bg-secondary">Geri alındı</span> }
+                            </span>
+                        </div>
+                        <div class="pay-item-meta">
+                            <span><i class="bi bi-calendar3" aria-hidden="true"></i> @e.Date.ToString("dd.MM.yyyy", trc)</span>
+                            <span>@e.KindName</span>
+                            @if (!string.IsNullOrEmpty(e.CreatedBy))
+                            {
+                                <span><i class="bi bi-person" aria-hidden="true"></i> @e.CreatedBy</span>
+                            }
+                        </div>
+                        @if (!string.IsNullOrEmpty(e.Note))
+                        {
+                            <div class="pay-item-note">@e.Note</div>
+                        }
+                        @if (e.CanReverse && canEditPayments)
+                        {
+                            <form data-partial-submit data-partial-targets="#resDetail" asp-controller="ReservationManagement" asp-action="ReversePaymentEntry" method="post" class="pay-item-action">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="entryId" value="@e.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger"
+                                        data-confirm="₺@e.Amount.ToString("N2", trc) tutarındaki tahsilat geri alınsın mı? Satır silinmez; eksi bir satır yazılır ve kalan bakiye artar.">
+                                    <i class="bi bi-arrow-counterclockwise"></i> Geri al
+                                </button>
+                            </form>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+}
+
+@* ===== ÖDEME İŞLEM GEÇMİŞİ & İPTAL (Heritage) =====
+   Kart listesi: tutar + durum, tarih + sağlayıcı, iade; iade formu "İade et" ile açılır.
+   SaaS farkı: iade kayıtları (sonucu bilinmeyen iade kararı dahil) ödemenin altında ayrı satırlar. *@
+@if (history.Count > 0)
+{
+    <div class="table-card mt-3 history-card" id="gecmis">
+        <h6 class="pay-history-title mb-2"><i class="bi bi-clock-history me-1"></i> Geçmiş</h6>
+        <ol class="history-list">
+            @for (var i = 0; i < history.Count; i++)
+            {
+                var item = history[i];
+                var icon = item.Kind switch { "created" => "bi-plus-circle", "payment" => "bi-cash-coin", _ => "bi-pencil" };
+                <li class="history-item is-@item.Kind" hidden="@(i >= 10)">
+                    <i class="bi @icon history-icon" aria-hidden="true"></i>
+                    <div class="history-body">
+                        <div class="history-meta">
+                            <time datetime="@item.At.ToString("yyyy-MM-ddTHH:mm")">@item.At.ToString("d MMM yyyy HH:mm", trc)</time>
+                            @if (!string.IsNullOrEmpty(item.Actor)) { <span>· @item.Actor</span> }
+                        </div>
+                        @foreach (var line in item.Lines) { <div class="history-line">@line</div> }
+                    </div>
+                </li>
+            }
+        </ol>
+        @if (history.Count > 10)
+        {
+            <button type="button" class="btn btn-sm btn-admin-outline mt-2" id="historyMore">Tümünü göster (@history.Count)</button>
+        }
+    </div>
+}
+
+<div class="table-card mt-3 pay-history-card" id="paymentHistory" data-flash-section>
+    <h6 class="pay-history-title">
+        <i class="bi bi-credit-card me-1"></i> Ödeme İşlem Geçmişi
+    </h6>
+    <p class="pay-history-lead">
+        Online (kart) ödeme denemeleri ve iadeler. İade, tutarı misafirin kartına ödemenin alındığı sağlayıcı üzerinden geri gönderir — <strong>geri alınamaz</strong>.
+    </p>
+
+    @if (!payments.Any())
+    {
+        <p class="text-muted mb-0" style="font-size:0.85rem;">
+            Bu rezervasyon için online ödeme kaydı yok.
+        </p>
+    }
+    else
+    {
+        <ul class="pay-list">
+            @foreach (var p in payments)
+            {
+                var (statusLabel, statusCss, statusTitle) = p.Status switch
+                {
+                    "Success" when p.RefundedAmount > 0 && p.RefundableAmount > 0 => ("Kısmi iade", "bg-warning text-dark", ""),
+                    "Success" when p.RefundedAmount > 0 => ("İade edildi", "bg-secondary", ""),
+                    "Success" => ("Başarılı", "bg-success", ""),
+                    "Refunded" => ("İade edildi", "bg-secondary", ""),
+                    "Pending" when IVA.HotelManagement.Core.Helpers.CardPaymentSession.IsAbandoned(p.Status, p.CreatedAt, DateTime.UtcNow)
+                        => ("Süresi doldu", "bg-secondary", "Misafir ödeme sayfasını 30 dakika içinde tamamlamadı; tahsilat yok. Sağlayıcıdan geç onay gelirse yine işlenir."),
+                    "Pending" => ("Ödeme bekleniyor", "bg-info text-dark", ""),
+                    "ReviewRequired" => ("İnceleme gerekli", "bg-warning text-dark", ""),
+                    "ReviewRefunded" => ("İnceleme sonrası iade edildi", "bg-secondary", ""),
+                    "RefundUnknown" => ("İade sonucu bilinmiyor", "bg-warning text-dark", "İade isteği sağlayıcıya gitti ama yanıt alınamadı."),
+                    "Refunding" => ("İade işleniyor", "bg-warning text-dark", "İade sonucu henüz kaydedilmedi."),
+                    "Cancelled" => ("İptal edildi", "bg-secondary", ""),
+                    "Failed" => ("Başarısız", "bg-danger", ""),
+                    _ => ("Durum bilinmiyor", "bg-warning text-dark", "Sağlayıcı panelinden işlem durumunu kontrol edin.")
+                };
+                var providerLabel = p.Provider switch
+                {
+                    "Iyzico" => "iyzico",
+                    "NestPay" => "Banka sanal POS",
+                    "" or null => "",
+                    var other => other
+                };
+                var muted = p.Status is "Failed" or "Cancelled"
+                    || IVA.HotelManagement.Core.Helpers.CardPaymentSession.IsAbandoned(p.Status, p.CreatedAt, DateTime.UtcNow);
+                var refundId = $"refundAmount{p.Id}";
+                var canRefundThisPayment = canRefundPayments && p.Status == "Success" && p.RefundableAmount > 0;
+                var paymentRefunds = refundHistory.Where(r => r.PaymentId == p.Id).ToList();
+                var defaultRoomScope = p.IsGroupPayment && p.RoomRefundableAmount > 0;
+                var defaultRefundMax = defaultRoomScope ? p.RoomRefundableAmount : p.RefundableAmount;
+                <li class="pay-item @(muted ? "is-muted" : "")">
+                    <div class="pay-item-head">
+                        <span class="pay-item-amount">@CurrencyDisplay.Symbol(p.Currency)@p.Amount.ToString("N2", trc) @p.Currency</span>
+                        <span class="badge @statusCss" title="@(string.IsNullOrEmpty(statusTitle) ? null : statusTitle)">@statusLabel</span>
+                    </div>
+                    <div class="pay-item-meta">
+                        <span><i class="bi bi-clock" aria-hidden="true"></i> @HotelTime(p.CreatedAt).ToString("dd.MM.yyyy HH:mm", trc)</span>
+                        @if (!string.IsNullOrEmpty(providerLabel))
+                        {
+                            <span><i class="bi bi-bank" aria-hidden="true"></i> @providerLabel</span>
+                        }
+                        @if (!string.IsNullOrEmpty(p.ProviderTransactionId))
+                        {
+                            <span title="Sağlayıcı işlem no" style="overflow-wrap:anywhere;"><i class="bi bi-hash" aria-hidden="true"></i>@p.ProviderTransactionId</span>
+                        }
+                    </div>
+                    @if (p.RefundedAmount > 0)
+                    {
+                        <div class="pay-item-refunded">
+                            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
+                            İade edilen <strong>@CurrencyDisplay.Symbol(p.Currency)@p.RefundedAmount.ToString("N2", trc) @p.Currency</strong>
+                        </div>
+                    }
+
+                    @if (p.RequiresManualRefund && canRefundPayments && p.RefundableAmount > 0 && (p.Status == "Success" || p.Status == "ReviewRequired"))
+                    {
+                        <p class="pay-unknown-text" data-nestpay-manual>Bu iadeyi bankanızın üye işyeri panelinden yapın, sonra burada 'iade yapıldı' diye işaretleyin. Önce aşağıdan tutar ve kapsam için elle iade kaydı açın; bankaya istek gönderilmez.</p>
+                    }
+                    @if (p.Status == "ReviewRequired")
+                    {
+                        <div class="pay-unknown">
+                            <p class="pay-unknown-text">@(p.Provider == "NestPay" ? "Bu ödemenin banka sonucu inceleme bekliyor; rezervasyona tahsilat işlenmedi." : "Bu tahsilat doğrulandı fakat rezervasyona işlenmedi.") Sağlayıcı panelinde işlemi kontrol edin. Karta iade kararı verirseniz rezervasyonun ödenen tutarı değişmez.</p>
+                            @if (canRefundPayments && p.CanReconcileReview)
+                            {
+                                <p class="pay-unknown-text">@(p.Provider == "NestPay" ? "NestPay" : "iyzico") sağlayıcısından güncel durumu sorgulayabilirsiniz. Kayıt ve kullanılabilir rezervasyon bakiyesi uygunsa tahsilat bir kez işlenir; yeni ödeme veya iade başlatılmaz.</p>
+                                <form data-partial-submit data-partial-targets="#resDetail" action="/Admin/ReservationManagement/ReconcilePayment" method="post" class="mb-2">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="reservationId" value="@Model.ReservationId" />
+                                    <input type="hidden" name="paymentId" value="@p.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-warning" >@(p.Provider == "NestPay" ? "NestPay'den doğrula" : "iyzico'dan doğrula")</button>
+                                </form>
+                            }
+                            @if (canRefundPayments && p.RefundableAmount > 0)
+                            {
+                                <form data-partial-submit data-partial-targets="#resDetail" action="/Admin/ReservationManagement/RefundPayment" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="ReservationId" value="@Model.ReservationId" />
+                                    <input type="hidden" name="PaymentId" value="@p.Id" />
+                                    <input type="hidden" name="Type" value="ReviewRefund" />
+                                    <input type="hidden" name="Reason" value="OTHER" />
+                                    <input type="hidden" name="AmountText" value="@p.RefundableAmount.ToString("N2", trc)" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"
+                                            data-confirm="@(p.RequiresManualRefund ? "Bankaya istek gönderilmeden inceleme iadesi için elle kayıt açılacak. Devam edilsin mi?" : $"Sağlayıcıda doğrulanan fakat rezervasyona işlenmeyen {CurrencyDisplay.Symbol(p.Currency)}{MoneyFormat.N2(p.RefundableAmount)} {p.Currency} karta iade edilecek. Bu işlem geri alınamaz. Devam edilsin mi?")">
+                                        @(p.RequiresManualRefund ? "İncelenen tahsilat için elle iade kaydı aç" : "İncelenen tahsilatı karta iade et")
+                                    </button>
+                                </form>
+                            }
+                        </div>
+                    }
+
+                    @foreach (var item in paymentRefunds)
+                    {
+                        <div class="pay-item-note pay-refund-record">
+                            <strong>@(item.Type == "Cancel" ? "Ödeme iptali" : "İade") @CurrencyDisplay.Symbol(item.Currency)@item.Amount.ToString("N2", trc) @item.Currency</strong>
+                            @if (p.IsGroupPayment)
+                            {
+                                <text> · @(item.Type == "RoomRefund" ? $"Yalnız oda #{item.ReservationId}" : item.Type == "ReviewRefund" ? "Rezervasyona işlenmemiş tahsilat" : "Grup ödemesi")</text>
+                            }
+                            · @(item.Status switch { "Success" => "başarılı", "Pending" => "bekliyor", "Unknown" => "sonuç bilinmiyor", _ => "başarısız" })
+                            · @HotelTime(item.CreatedAt).ToString("dd.MM.yyyy HH:mm", trc)
+                            @if (!string.IsNullOrWhiteSpace(item.CreatedBy))
+                            {
+                                <text> · @item.CreatedBy</text>
+                            }
+                            @if (item.ResolvedAt.HasValue)
+                            {
+                                <text> · karar: @HotelTime(item.ResolvedAt.Value).ToString("dd.MM.yyyy HH:mm", trc) @item.ResolvedBy</text>
+                            }
+                            @if (item.ProviderReference != "manual" && !string.IsNullOrWhiteSpace(item.ErrorMessage))
+                            {
+                                <div class="@(item.Status == "Success" ? "" : "text-danger")">@item.ErrorMessage</div>
+                            }
+                        </div>
+                        @* Sonucu bilinmeyen / yarıda kalmış iade (Heritage, satış 5c): yeniden iade denenmez; yönetici
+                           sağlayıcı ya da banka panelinden bakıp karar verir. "Gerçekleşti" bakiyeyi düşer, "Gerçekleşmedi" kilidi açar. *@
+                        @if (item.AwaitingDecision)
+                        {
+                            <div class="pay-unknown" data-unknown-refund>
+                                @if (item.ProviderReference == "manual")
+                                {
+                                    <p class="pay-unknown-text">Bu kayıt bankaya istek göndermedi. @MoneyFormat.N2(item.Amount) @item.Currency tutarındaki iadeyi bankanızın üye işyeri panelinde yapın, sonra aşağıdan sonucu işaretleyin.</p>
+                                }
+                                else
+                                {
+                                <p class="pay-unknown-text">
+                                    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                                    <strong>@CurrencyDisplay.Symbol(item.Currency)@item.Amount.ToString("N2", trc) @item.Currency</strong> iade isteği
+                                    @HotelTime(item.CreatedAt).ToString("dd.MM.yyyy HH:mm", trc) tarihinde
+                                    @(item.Status == "Pending"
+                                        ? "başlatıldı ama işlem sonucu kaydedilmeden yarıda kaldı; istek sağlayıcıya gitmiş olabilir."
+                                        : "sağlayıcıya gönderildi, yanıt alınamadı.")
+                                    Para geri ödenmiş olabilir. <strong>Yeniden iade denemeyin</strong>;
+                                    @(p.Provider == "NestPay" ? "banka sanal POS panelinde" : "sağlayıcı panelinde") işlemi kontrol edip sonucu seçin.
+                                </p>
+                                }
+                                @if (canRefundPayments)
+                                {
+                                    <div class="pay-unknown-actions">
+                                        <form data-partial-submit data-partial-targets="#resDetail" asp-controller="ReservationManagement" asp-action="ResolveRefund" method="post" data-resolve-refund>
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="reservationId" value="@Model.ReservationId" />
+                                            <input type="hidden" name="refundId" value="@item.Id" />
+                                            <input type="hidden" name="applied" value="true" />
+                                            <button type="submit" class="btn btn-sm btn-outline-success"
+                                                    data-confirm="İade @CurrencyDisplay.Symbol(item.Currency)@item.Amount.ToString("N2", trc) @item.Currency olarak GERÇEKLEŞMİŞ kaydedilecek ve ödenen tutar düşecek. Sağlayıcı panelinde iadeyi gördünüz mü?">
+                                                <i class="bi bi-check2-circle"></i> @(item.ProviderReference == "manual" ? "İade yapıldı" : "İade gerçekleşti")
+                                            </button>
+                                        </form>
+                                        <form data-partial-submit data-partial-targets="#resDetail" asp-controller="ReservationManagement" asp-action="ResolveRefund" method="post" data-resolve-refund>
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="reservationId" value="@Model.ReservationId" />
+                                            <input type="hidden" name="refundId" value="@item.Id" />
+                                            <input type="hidden" name="applied" value="false" />
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary"
+                                                    data-confirm="İade GERÇEKLEŞMEMİŞ kaydedilecek ve ödeme yeniden iade edilebilir hale gelecek. Sağlayıcı panelinde iade olmadığını doğruladınız mı?">
+                                                <i class="bi bi-x-circle"></i> İade gerçekleşmedi
+                                            </button>
+                                        </form>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    }
+
+                    @if (canRefundThisPayment)
+                    {
+                        <details class="pay-refund" id="payment-refund-@p.Id">
+                            <summary class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-arrow-counterclockwise"></i> @(p.RequiresManualRefund ? "Elle iade kaydı aç" : "İade et")
+                            </summary>
+                            <form data-partial-submit data-partial-targets="#resDetail" action="/Admin/ReservationManagement/RefundPayment" method="post" class="refund-form pay-refund-form"
+                                  data-max="@defaultRefundMax.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)"
+                                  data-room-max="@p.RoomRefundableAmount.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)"
+                                  data-group-max="@p.RefundableAmount.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)"
+                                  data-currency="@p.Currency">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="ReservationId" value="@Model.ReservationId" />
+                                <input type="hidden" name="PaymentId" value="@p.Id" />
+                                <input type="hidden" name="Type" value="Refund" />
+                                <input type="hidden" name="Reason" value="OTHER" />
+                                @if (p.IsGroupPayment)
+                                {
+                                    <fieldset class="mb-2">
+                                        <legend class="form-label">İade kapsamı</legend>
+                                        <div class="form-check">
+                                            <input type="radio" name="Scope" value="room" id="@(refundId)Room" class="form-check-input" checked="@defaultRoomScope" disabled="@(p.RoomRefundableAmount <= 0)" />
+                                            <label for="@(refundId)Room" class="form-check-label">Yalnız bu odanın payından (en fazla @CurrencyDisplay.Symbol(p.Currency)@p.RoomRefundableAmount.ToString("N2", trc) @p.Currency)</label>
+                                        </div>
+                                        <div class="form-check">
+                                            <input type="radio" name="Scope" value="group" id="@(refundId)Group" class="form-check-input" checked="@(!defaultRoomScope)" />
+                                            <label for="@(refundId)Group" class="form-check-label">Grubun odalarına bu kart ödemesinin kalan payları oranında</label>
+                                        </div>
+                                        <div class="form-text">Nakit ve başka kart işlemlerinin payları bu iadeye dahil edilmez.</div>
+                                    </fieldset>
+                                }
+                                <label class="form-label" for="@refundId">İade tutarı</label>
+                                <div class="input-group">
+                                    <span class="input-group-text">@CurrencyDisplay.Symbol(p.Currency)</span>
+                                    <input type="text" id="@refundId" name="AmountText" inputmode="decimal"
+                                           value="@defaultRefundMax.ToString("N2", trc)"
+                                           class="form-control pay-refund-input" required />
+                                    <button type="button" class="btn btn-outline-secondary" data-refund-full>Seçilen kapsamın tamamı</button>
+                                </div>
+                                <div class="form-text" data-refund-limit role="status" aria-live="polite">En fazla @CurrencyDisplay.Symbol(p.Currency)@defaultRefundMax.ToString("N2", trc) @p.Currency iade edilebilir. Örnek biçim: 1.250,00</div>
+                                <label class="form-label mt-2" for="@(refundId)Note">Açıklama</label>
+                                <textarea id="@(refundId)Note" name="Description" class="form-control form-control-sm" rows="2" maxlength="500"></textarea>
+                                <button type="submit" class="btn btn-danger pay-refund-submit"
+                                        data-confirm="@(p.RequiresManualRefund ? "Bankaya istek gönderilmeden elle iade kaydı açılacak. Devam edilsin mi?" : "Tutar misafirin kartına iade edilecek. Bu işlem geri alınamaz. Devam edilsin mi?")">
+                                    <i class="bi bi-arrow-counterclockwise"></i>
+                                    @if (p.RequiresManualRefund) { <span>Elle iade kaydı aç</span> }
+                                    else { <span data-refund-label>@MoneyFormat.N2(defaultRefundMax) @p.Currency iade et</span> }
+                                </button>
+                            </form>
+                        </details>
+                        @if (p.RefundedAmount <= 0 && !p.RequiresManualRefund)
+                        {
+                            @* Aynı gün ödeme iptali (sağlayıcıda gün sonu öncesi): tamamı geri döner. *@
+                            <form data-partial-submit data-partial-targets="#resDetail" action="/Admin/ReservationManagement/RefundPayment" method="post" class="pay-item-action">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="ReservationId" value="@Model.ReservationId" />
+                                <input type="hidden" name="PaymentId" value="@p.Id" />
+                                    <input type="hidden" name="Type" value="Cancel" />
+                                    @if (p.IsGroupPayment) { <input type="hidden" name="Scope" value="group" /> }
+                                <input type="hidden" name="Reason" value="OTHER" />
+                                <input type="hidden" name="AmountText" value="@p.RefundableAmount.ToString("N2", trc)" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary"
+                                        data-confirm="Aynı gün ödeme iptali denenir; bu kart işleminin tamamı karta geri döner ve gruptaki ilgili odaların payları düşer. Devam edilsin mi?">
+                                    <i class="bi bi-x-circle"></i> Ödemeyi iptal et (aynı gün)
+                                </button>
+                            </form>
+                        }
+                    }
+                    else if (p.Status == "Success" && p.RefundableAmount > 0 && !canRefundPayments)
+                    {
+                        <div class="pay-item-note">İade/iptal yetkisi yok.</div>
+                    }
+                </li>
+            }
+        </ul>
+    }
+
+    <div id="cancelArea" data-flash-section>
+    @if (canMarkNoShow)
+    {
+        <div class="mt-3">
+            <form data-partial-submit data-partial-targets="#resDetail" asp-controller="ReservationManagement" asp-action="UpdateStatus" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.ReservationId" />
+                <input type="hidden" name="newStatus" value="@((int)ReservationStatus.NoShow)" />
+                <button type="submit" class="btn btn-sm btn-admin-outline"
+                        data-confirm="Misafir Gelmedi olarak işaretlenecek; oda geceleri satışa açılacak. Alınan tutar korunur. Devam edilsin mi?">Gelmedi</button>
+            </form>
+        </div>
+    }
+
+    @if (isOpen && !isStaff)
+    {
+        var cardPaid = Math.Min(paidAmount, groupInfo.RoomCardPaid);
+        var refundAdvice = IVA.HotelManagement.Core.Helpers.CancellationRefundAdvices.Resolve(
+            Model.NonRefundable, Model.FreeCancellationUntil, HotelTime(DateTime.UtcNow));
+        // İptal penceresinin ilk satırı: dondurulmuş koşulun hatırlatması (fiyat testi H3); hesap yok, davranış aynı.
+        var cancelTerms = IVA.HotelManagement.Core.Helpers.CancellationTermsReminder.Panel(
+            Model.NonRefundable, Model.FreeCancellationUntil, Model.PrepaymentAmount, HotelTime(DateTime.UtcNow));
+        <hr style="margin:1rem 0;" />
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="text-muted" style="font-size:0.82rem;">
+                @if (cardPaid > 0)
+                {
+                    <span>Bu odanın kartla ödenmiş payı <strong>₺@cardPaid.ToString("N2", trc)</strong>.@(groupInfo.OpenIds.Count > 1 ? " İptalde yalnız bu oda veya tüm grup için iade seçebilirsiniz." : "")</span>
+                    @if (refundAdvice == IVA.HotelManagement.Core.Helpers.CancellationRefundAdvice.NonRefundable)
+                    {
+                        <span class="d-block">İade edilmez plan: koşula göre iptalde iade yapılmaz.</span>
+                    }
+                }
+                else
+                {
+                    <span>Bu rezervasyonu iptal edebilirsiniz.</span>
+                }
+            </div>
+            <form data-partial-submit data-partial-targets="#resDetail" asp-controller="ReservationManagement" asp-action="UpdateStatus" method="post" id="detailCancelForm">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.ReservationId" />
+                <input type="hidden" name="newStatus" value="@((int)ReservationStatus.Cancelled)" />
+                <input type="hidden" name="refundCardPayments" value="false" />
+                <input type="hidden" name="cancelWholeGroup" value="false" />
+                <button type="submit" class="btn btn-sm btn-outline-danger"
+                        data-room-paid="@cardPaid.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                        data-group-open="@groupInfo.OpenIds.Count"
+                        data-group-paid="@groupInfo.GroupCardPaid.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                        data-can-refund="@(canRefundPayments ? "true" : "false")"
+                        data-refund-advice="@refundAdvice"
+                        data-free-until="@(Model.FreeCancellationUntil?.ToString("dd.MM.yyyy", trc))"
+                        data-terms="@cancelTerms">
+                    <i class="bi bi-x-circle me-1"></i> Rezervasyonu İptal Et
+                </button>
+            </form>
+        </div>
+    }
+    </div>
+</div>
+</div>
+
+<script>
+    // Olay devretme: #resDetail yerinde kayıttan sonra yenilense de düğmeler çalışır.
+    document.addEventListener('click', function (event) {
+        var more = event.target.closest('#historyMore');
+        if (more) {
+            document.querySelectorAll('#gecmis .history-item[hidden]').forEach(function (item) { item.hidden = false; });
+            more.remove();
+            return;
+        }
+        // "Tahsilat Al" (hızlı işlem ve kart başlığı): kartın içindeki formu açar, kaydırır, tutarı seçer.
+        if (event.target.closest('[data-collect-open]')) {
+            var form = document.getElementById('collectPaymentForm');
+            if (!form) return;
+            bootstrap.Collapse.getOrCreateInstance(form).show();
+            form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            var amount = document.getElementById('collectAmount');
+            setTimeout(function () { amount.focus({ preventScroll: true }); amount.select(); }, 250);
+        }
+    });
+    // Ödeme bağlantısı: kendi fetch akışı (JSON); kısmi kayıtla gönderilmez.
+    document.addEventListener('change', function (event) {
+        if (event.target.matches('#paymentLinkMode, #paymentLinkCurrency'))
+            document.getElementById('paymentLinkResult')?.replaceChildren();
+    });
+    document.addEventListener('submit', async function (event) {
+        var linkForm = event.target;
+        if (!(linkForm instanceof HTMLFormElement) || linkForm.getAttribute('id') !== 'paymentLinkForm') return;
+        event.preventDefault();
+        const result = document.getElementById('paymentLinkResult');
+        result.textContent = 'Bağlantı oluşturuluyor...';
+        try {
+            const response = await fetch(linkForm.action, { method: 'POST', body: new FormData(linkForm), credentials: 'same-origin' });
+            const data = await response.json();
+            result.replaceChildren();
+            // Sonuç kısa bildirimdir; oluşturulan bağlantı kopyalanmak üzere alanda kalır.
+            if (!response.ok || !data.url) { Toast.error(data.error || 'Bağlantı oluşturulamadı.'); return; }
+            Toast.success('Ödeme bağlantısı oluşturuldu.');
+            const input = document.createElement('input');
+            input.className = 'form-control';
+            input.type = 'text';
+            input.readOnly = true;
+            input.value = data.url;
+            input.setAttribute('aria-label', 'Misafire gönderilecek ödeme bağlantısı');
+            result.appendChild(input);
+            input.select();
+        } catch { result.replaceChildren(); Toast.error('Bağlantı oluşturulamadı.'); }
+    });
+
+</script>
+
+<script src="~/js/reservation-refund.js" asp-append-version="true"></script>
+<script src="~/js/reservation-cancel.js" asp-append-version="true"></script>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-reservation-detail.css" asp-append-version="true" />
+}

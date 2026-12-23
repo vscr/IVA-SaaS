@@ -1,0 +1,76 @@
+@model IVA.HotelManagement.Core.Helpers.PublishReadinessResult
+@using IVA.HotelManagement.Core.Helpers
+@* Yayın kontrol listesi: sihirbazın özet adımı ve paneldeki Site yayını sayfası aynı görünümü kullanır. *@
+<div class="row g-3 publish-checklist">
+    <div class="col-lg-4">
+        <h3 class="h6 fw-bold mb-2">Yayın için gerekli</h3>
+        <ul class="list-unstyled mb-0" data-level="required">
+            @foreach (var item in Model.Required)
+            {
+                <li class="d-flex gap-2 mb-2" data-key="@item.Key" data-ok="@item.Ok.ToString().ToLowerInvariant()">
+                    <i class="bi @(item.Ok ? "bi-check-circle-fill text-success" : "bi-x-circle-fill text-danger")" aria-hidden="true"></i>
+                    <div>
+                        <span class="visually-hidden">@(item.Ok ? "Tamam:" : "Eksik:")</span>
+                        <strong>@item.Label</strong>
+                        @if (!item.Ok && item.Detail != null)
+                        {
+                            <div class="small text-muted">@item.Detail</div>
+                        }
+                        @if (!item.Ok && item.Link != null)
+                        {
+                            <a class="small" href="@item.Link">Tamamla</a>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    </div>
+    <div class="col-lg-4">
+        <h3 class="h6 fw-bold mb-2">Önerilen</h3>
+        <ul class="list-unstyled mb-0" data-level="recommended">
+            @foreach (var item in Model.Recommended)
+            {
+                <li class="d-flex gap-2 mb-2" data-key="@item.Key" data-ok="@item.Ok.ToString().ToLowerInvariant()">
+                    <i class="bi @(item.Ok ? "bi-check-circle-fill text-success" : "bi-exclamation-triangle-fill text-warning")" aria-hidden="true"></i>
+                    <div>
+                        <span class="visually-hidden">@(item.Ok ? "Tamam:" : "Öneri:")</span>
+                        <strong>@item.Label</strong>
+                        @if (!item.Ok && item.Detail != null)
+                        {
+                            <div class="small text-muted">@item.Detail</div>
+                        }
+                        @if (!item.Ok && item.Link != null)
+                        {
+                            <a class="small" href="@item.Link">Aç</a>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    </div>
+    <div class="col-lg-4">
+        <h3 class="h6 fw-bold mb-2">Sonra panelde</h3>
+        <ul class="list-unstyled mb-0 small" data-level="later">
+            @foreach (var item in Model.Later)
+            {
+                var premium = item.Key.StartsWith("premium-", StringComparison.Ordinal);
+                <li class="mb-2" data-key="@item.Key">
+                    <i class="bi @(premium && !item.Ok ? "bi-lock" : "bi-dot")" aria-hidden="true"></i>
+                    @if (item.Link != null && (!premium || item.Ok))
+                    {
+                        <a href="@item.Link">@item.Label</a>
+                    }
+                    else
+                    {
+                        <span>@item.Label</span>
+                    }
+                    @if (premium)
+                    {
+                        <span class="badge text-bg-light border">Premium</span>
+                        <div class="text-muted ms-3">@item.Detail</div>
+                    }
+                </li>
+            }
+        </ul>
+    </div>
+</div>

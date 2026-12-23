@@ -1,0 +1,110 @@
+/* Oda formu (Yeni Oda / Oda Düzenle) Fiyat bölümü (_RoomPrice.cshtml, 22.11.2026 fiyat sadeleştirme 1. aşama).
+   Tipli odada fiyat salt okunur liste + "Fiyatı değiştir"; tipsiz odada düzenlenebilir kutular. Telefon önce. */
+.room-price {
+    margin: 0 0 var(--admin-space-4);
+    padding: var(--admin-space-3) var(--admin-space-4) var(--admin-space-4);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+}
+
+.room-price [hidden] { display: none !important; }
+
+.room-price-title {
+    margin: 0 0 var(--admin-space-2);
+    font-size: var(--admin-fs-md);
+    font-weight: 600;
+    color: var(--admin-text);
+}
+
+.room-price-source {
+    margin: 0 0 var(--admin-space-3);
+    font-size: var(--admin-fs-sm);
+    color: var(--admin-text-light);
+}
+
+.room-price-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin: 0 0 var(--admin-space-3);
+}
+
+.room-price-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--admin-space-3);
+    padding: 8px 0;
+    border-bottom: 1px solid var(--admin-border);
+}
+
+    .room-price-row:last-child { border-bottom: 0; }
+
+    .room-price-row dt {
+        font-weight: 400;
+        font-size: var(--admin-fs-sm);
+        color: var(--admin-text-light);
+    }
+
+    .room-price-row dd {
+        margin: 0;
+        font-weight: 600;
+        text-align: right;
+        color: var(--admin-text);
+        overflow-wrap: anywhere;
+    }
+
+/* Düzenleme (23.11.2026): fiyat tek satır; değişiklik Fiyatlar sayfasında. */
+.room-price-line {
+    margin: 0 0 var(--admin-space-2);
+    font-size: var(--admin-fs-base);
+    font-weight: 600;
+    color: var(--admin-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.room-price-pending {
+    margin: 0 0 var(--admin-space-2);
+    font-size: var(--admin-fs-sm);
+    color: var(--admin-warning);
+}
+
+.room-price-view .room-price-make-type { margin-top: var(--admin-space-3); }
+
+.room-price-change {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+}
+
+.room-price-check { display: flex; align-items: center; }
+
+.room-price-breakfast { margin-top: var(--admin-space-3); }
+
+/* Tipsiz odada "Bu oda için oda tipi oluştur" (2. aşama). */
+.room-price-make-type {
+    margin: 0 0 var(--admin-space-3);
+    padding: var(--admin-space-3);
+    border: 1px dashed var(--admin-border);
+    border-radius: 8px;
+}
+
+    .room-price-make-type .btn {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        white-space: normal;
+        text-align: left;
+    }
+
+    .room-price-make-type .form-text { margin: var(--admin-space-2) 0 0; }
+
+.room-price-channel-note {
+    margin: var(--admin-space-2) 0 0;
+    font-size: var(--admin-fs-sm);
+    color: var(--admin-text);
+}
+
+@media (min-width: 768px) {
+    .room-price-list { max-width: 32rem; }
+}

@@ -1,0 +1,13 @@
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService Settings
+@{
+    var childPolicy = await IVA.HotelManagement.Core.Helpers.ChildPolicy.LoadAsync(Settings);
+    var config = new
+    {
+        maxAge = childPolicy.MaxChildAge,
+        ageLabel = "{0}. çocuğun yaşı",
+        agePlaceholder = "Yaş seçin",
+        ageOption = "{0} yaş"
+    };
+}
+<script src="~/js/child-ages.js" asp-append-version="true"></script>
+<script>window.ChildAgesConfig = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(config));</script>

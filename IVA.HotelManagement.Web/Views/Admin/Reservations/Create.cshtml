@@ -1,0 +1,343 @@
+@model IVA.HotelManagement.Core.DTOs.ReservationEditDto
+@using System.Globalization
+@using IVA.HotelManagement.Core.DTOs
+@using IVA.HotelManagement.Web.Models
+
+@{
+    ViewData["Title"] = "Yeni Rezervasyon";
+    ViewData["ActiveMenu"] = "Reservations";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var maximumChildCount = (int?)ViewBag.MaximumChildCount ?? 4;
+    var childMaxAge = (int?)ViewBag.ChildMaxAge ?? 12;
+    // Listeden açıldıysa filtreli liste adresi (sunucuda yalnız yerel adres kabul edilir); kayıttan sonra oraya dönülür.
+    var returnUrl = ViewBag.ReturnUrl as string ?? "/Admin/ReservationManagement";
+    // 14.11.2026 (Panel sadeleştirme #5): az kullanılan alanlar katlanır; sunucu hatası olan bölüm açık gelir.
+    bool HasError(params string[] keys) => keys.Any(k => ViewData.ModelState.TryGetValue(k, out var entry) && entry.Errors.Count > 0);
+    string? Error(string key) => ViewData.ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0
+        ? entry.Errors[0].ErrorMessage : null;
+    // Sunucu hatasında yazılan değer (biçimsiz olsa da) aynen geri gelir.
+    string Posted(string key, string fallback) => ViewData.ModelState.TryGetValue(key, out var entry) && entry.AttemptedValue != null
+        ? entry.AttemptedValue : fallback;
+    var paymentOpen = HasError("PaymentMethod", "Currency", "PaidAmount");
+    var planOpen = HasError("RatePlanId");
+    var statusOpen = HasError("Status", "Source");
+    var notesOpen = HasError("Notes");
+    var isPost = Context.Request.Method == "POST";
+
+    // 14.11.2026 çok odalı: ilk kart formun eski alanları (RoomId, GuestCount, ChildCount, ChildAges, TotalPrice), sonrakiler
+    // ExtraRooms[i]. Hata sonrası bütün kartlar girilen değerlerle geri çizilir; bu otelde olmayan oda kart olmaz (hata özette).
+    var activeRooms = (ViewBag.ActiveRooms as List<RoomListDto>) ?? new List<RoomListDto>();
+    var roomsById = activeRooms.ToDictionary(r => r.Id);
+    var posted = new List<(string Prefix, ReservationCreateRoomInput Input)>();
+    if (Model.RoomId > 0 || HasError("RoomId"))
+        posted.Add(("", new ReservationCreateRoomInput { RoomId = Model.RoomId, GuestCount = Model.GuestCount, ChildCount = Model.ChildCount,
+            ChildAges = Model.ChildAges, TotalPrice = Model.TotalPrice }));
+    var extraRooms = (ViewBag.ExtraRooms as List<ReservationCreateRoomInput>) ?? new List<ReservationCreateRoomInput>();
+    posted.AddRange(extraRooms.Select((r, i) => ($"ExtraRooms[{i}].", r)));
+    var cards = posted.Where(p => roomsById.ContainsKey(p.Input.RoomId)).ToList();
+    var selectedIds = cards.Select(c => c.Input.RoomId).ToHashSet();
+    // Kart yokken oda hatası (ör. "Oda seçimi zorunludur.") bölüm başında yazılır.
+    var roomlessErrors = posted.Where(p => !roomsById.ContainsKey(p.Input.RoomId)).Select(p => Error(p.Prefix + "RoomId"))
+        .Where(e => e != null).Distinct().ToList();
+    int ChildLimit(RoomListDto room) => Math.Min(room.MaxChildren, maximumChildCount);
+    string Invariant(decimal value) => value.ToString(CultureInfo.InvariantCulture);
+}
+
+@{
+    // Tek bir oda kartı. prefix: alan adı öneki ("" ilk kart, "ExtraRooms[0]." ...); source: hata ve yazılan değerin
+    // gönderildiği önek (kart çıkarıldıysa sıra kayar); manual: girilen tutar korunur (sunucu hatasından sonra).
+    async Task RoomCard(int index, string prefix, string source, ReservationCreateRoomInput input, RoomListDto room, bool manual)
+    {
+        var guestValue = Posted(source + "GuestCount", input.GuestCount.ToString(CultureInfo.InvariantCulture));
+        var childValue = Posted(source + "ChildCount", input.ChildCount.ToString(CultureInfo.InvariantCulture));
+        int.TryParse(childValue, out var childNumber);
+        int.TryParse(guestValue, out var guestNumber);
+        var guestMax = Math.Max(Math.Clamp(room.Capacity, 1, 8), guestNumber);
+        var childMax = Math.Max(ChildLimit(room), childNumber);
+        var roomError = Error(source + "RoomId");
+        <article class="rc-room@(roomError != null ? " has-error" : "")" data-room-card data-room-id="@room.Id"
+                 data-capacity="@room.Capacity" data-max-children="@ChildLimit(room)" data-manual="@(manual ? "true" : "false")">
+            <input type="hidden" data-field="RoomId" name="@(prefix)RoomId" value="@room.Id" />
+            <div class="rc-room-head">
+                <span class="rc-room-name" data-room-name>@room.Name</span>
+                <button type="button" class="rc-room-remove" data-remove-room aria-label="@room.Name odasını çıkar" title="Odayı çıkar">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
+            </div>
+            <span class="field-error" data-error-for="RoomId">@roomError</span>
+            <div class="rc-room-people">
+                <div class="rc-field">
+                    <label class="form-label" for="rcGuests@(index)">Yetişkin</label>
+                    <select class="form-select" id="rcGuests@(index)" data-field="GuestCount" name="@(prefix)GuestCount">
+                        @for (var i = 1; i <= guestMax; i++)
+                        {
+                            <option value="@i" selected="@(guestValue == i.ToString(CultureInfo.InvariantCulture))">@i</option>
+                        }
+                    </select>
+                    <span class="field-error">@Error(source + "GuestCount")</span>
+                </div>
+                <div class="rc-field">
+                    <label class="form-label" for="rcChildren@(index)">Çocuk <span class="rc-hint">(0-@childMaxAge yaş)</span></label>
+                    <select class="form-select" id="rcChildren@(index)" data-field="ChildCount" name="@(prefix)ChildCount">
+                        @for (var i = 0; i <= childMax; i++)
+                        {
+                            <option value="@i" selected="@(childValue == i.ToString(CultureInfo.InvariantCulture))">@i</option>
+                        }
+                    </select>
+                    <span class="field-error">@Error(source + "ChildCount")</span>
+                </div>
+            </div>
+            <div class="row g-2 mx-0 rc-ages" id="rcAges@(index)" data-child-ages-area
+                 data-child-ages="@System.Text.Json.JsonSerializer.Serialize(input.ChildAges ?? new List<int>())" hidden></div>
+            <span class="field-error">@Error(source + "ChildAges")</span>
+            <div class="rc-room-status" data-room-status role="status" aria-live="polite">
+                <i class="bi bi-calendar-check" aria-hidden="true"></i> <span>Tarih seçin</span>
+            </div>
+            <div class="rc-room-price">
+                <label class="form-label" for="rcPrice@(index)">Tutar</label>
+                <input class="form-control" id="rcPrice@(index)" data-field="TotalPrice" name="@(prefix)TotalPrice" type="number"
+                       step="0.01" min="0" inputmode="decimal" value="@Posted(source + "TotalPrice", Invariant(input.TotalPrice))" />
+                <button type="button" class="btn btn-sm btn-admin-outline" data-use-suggested hidden>Önerilen fiyatı kullan</button>
+            </div>
+            <span class="field-error">@Error(source + "TotalPrice")</span>
+            <p class="rc-message" data-room-message role="status" aria-live="polite"></p>
+            <details class="rc-breakdown" id="rcBreakdown@(index)" data-room-breakdown hidden>
+                <summary>Fiyat dökümü</summary>
+                <div data-room-summary></div>
+            </details>
+        </article>
+    }
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-reservation-create.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center gap-2">
+        <div>
+            <h1 class="admin-page-title">Yeni Rezervasyon</h1>
+            <p class="admin-page-subtitle">Tarih, oda ve misafir. Gerisi isteğe bağlı.</p>
+        </div>
+        <a href="@returnUrl" class="btn btn-sm btn-admin-outline">
+            <i class="bi bi-arrow-left me-1"></i> Listeye Dön
+        </a>
+    </div>
+</div>
+
+<form asp-action="Create" method="post" id="createForm" class="rc-form"
+      data-preserve-price="@(isPost ? "true" : "false")">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="returnUrl" value="@returnUrl" />
+
+    <div class="rc-layout">
+        <div class="rc-main">
+            <div asp-validation-summary="All" class="alert alert-danger rc-alert" style="display:@(ViewData.ModelState.ErrorCount > 0 ? "block" : "none");"></div>
+            <partial name="~/Views/Admin/Reservations/_StayRuleConfirm.cshtml" />
+
+            <!-- 1. Tarihler: bütün odalar için ortak -->
+            <section class="rc-step" data-step="dates" aria-labelledby="rcDatesTitle">
+                <h2 class="rc-step-title" id="rcDatesTitle"><span class="rc-step-no">1 ·</span> Tarihler</h2>
+                <div class="rc-dates">
+                    <div class="rc-field">
+                        <label asp-for="CheckInDate" class="form-label">Giriş Tarihi *</label>
+                        <input asp-for="CheckInDate" type="date" class="form-control" id="checkInDate" />
+                        <span asp-validation-for="CheckInDate" class="field-error"></span>
+                    </div>
+                    <div class="rc-field">
+                        <label asp-for="CheckOutDate" class="form-label">Çıkış Tarihi *</label>
+                        <input asp-for="CheckOutDate" type="date" class="form-control" id="checkOutDate" aria-describedby="checkOutError" />
+                        <span asp-validation-for="CheckOutDate" class="field-error" id="checkOutError" role="alert"></span>
+                    </div>
+                </div>
+                <p class="rc-nights" id="nightsText" aria-live="polite"></p>
+                <p class="rc-hint mb-0">Odalar aynı tarihlerde kalır. Farklı tarih için ayrı rezervasyon oluşturun.</p>
+            </section>
+
+            <!-- 2. Odalar: kart başına kişi, durum ve tutar; altta eklenebilir odalar -->
+            <section class="rc-step" data-step="rooms" aria-labelledby="rcRoomsTitle">
+                <div class="rc-step-head">
+                    <h2 class="rc-step-title" id="rcRoomsTitle"><span class="rc-step-no">2 ·</span> Odalar</h2>
+                    <span class="rc-availability" id="roomsAvailability" role="status" aria-live="polite"></span>
+                </div>
+                <span class="field-error" id="roomsError" role="alert">@string.Join(" ", roomlessErrors)</span>
+                <div class="rc-rooms" id="roomCards">
+                    @for (var i = 0; i < cards.Count; i++)
+                    {
+                        await RoomCard(i, i == 0 ? "" : $"ExtraRooms[{i - 1}].", cards[i].Prefix, cards[i].Input, roomsById[cards[i].Input.RoomId], isPost);
+                    }
+                </div>
+                <p class="rc-empty" id="roomsEmpty" @(cards.Count > 0 ? "hidden" : null)>Aşağıdan oda seçin.</p>
+                <div class="rc-chips" id="roomChips" aria-label="Eklenebilir odalar">
+                    @foreach (var room in activeRooms)
+                    {
+                        <button type="button" class="rc-chip" data-add-room="@room.Id" data-name="@room.Name" data-capacity="@room.Capacity"
+                                data-max-children="@ChildLimit(room)" @(selectedIds.Contains(room.Id) ? "hidden" : null)>
+                            <i class="bi bi-plus-lg" aria-hidden="true"></i> <span data-chip-text>@room.Name</span>
+                        </button>
+                    }
+                </div>
+                @if (activeRooms.Count == 0)
+                {
+                    <p class="rc-empty">Etkin oda yok. Önce Odalar sayfasından oda ekleyin.</p>
+                }
+                <template id="roomCardTemplate">
+                    @{ await RoomCard(99, "Template.", "-",new ReservationCreateRoomInput(), new RoomListDto { Id = 0, Name = "", Capacity = 1 }, false); }
+                </template>
+            </section>
+
+            <!-- 3. Misafir: bütün odalar için bir misafir -->
+            <section class="rc-step" data-step="guest" aria-labelledby="rcGuestTitle">
+                <h2 class="rc-step-title" id="rcGuestTitle"><span class="rc-step-no">3 ·</span> Misafir</h2>
+                <div class="row g-2 g-md-3">
+                    <div class="col-12 col-md-4">
+                        <label asp-for="GuestName" class="form-label">Ad Soyad *</label>
+                        <input asp-for="GuestName" class="form-control" placeholder="Misafir adı soyadı" autocomplete="off" />
+                        <span asp-validation-for="GuestName" class="field-error"></span>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label asp-for="GuestPhone" class="form-label">Telefon</label>
+                        <input asp-for="GuestPhone" type="tel" inputmode="tel" class="form-control" placeholder="05XX XXX XXXX" autocomplete="off" />
+                        <span asp-validation-for="GuestPhone" class="field-error"></span>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label asp-for="GuestEmail" class="form-label">E-posta</label>
+                        <input asp-for="GuestEmail" type="email" inputmode="email" class="form-control" placeholder="isteğe bağlı" autocomplete="off" />
+                        <span asp-validation-for="GuestEmail" class="field-error"></span>
+                        <div class="form-text">Yazılırsa (e-posta gönderimi açıksa) misafire onay e-postası gider; birden çok odada tek e-posta.</div>
+                    </div>
+                    @* Heritage Faz 6.8b: tanınan / kara listedeki misafir uyarısı (js/guest-lookup.js). *@
+                    <div class="col-12"><div data-guest-lookup role="status" hidden></div></div>
+                </div>
+            </section>
+
+            <!-- 4. Ayrıntılar: katlı; özet satırı seçili değeri gösterir -->
+            <section class="rc-step rc-more" data-step="more" aria-labelledby="rcMoreTitle">
+                <h2 class="rc-step-title" id="rcMoreTitle"><span class="rc-step-no">4 ·</span> Ayrıntılar <span class="rc-hint">(isteğe bağlı)</span></h2>
+
+                <details class="rc-section" id="reservation-create-payment" data-section="payment" @(paymentOpen ? "open" : null)>
+                    <summary><span class="rc-section-name"><i class="bi bi-credit-card" aria-hidden="true"></i> Ödeme</span> <span class="rc-section-value" data-section-value></span></summary>
+                    <div class="row g-2 g-md-3 rc-section-body">
+                        <div class="col-6 col-md-4">
+                            <label asp-for="PaymentMethod" class="form-label">Ödeme Yöntemi</label>
+                            <select asp-for="PaymentMethod" asp-items="@ViewBag.PaymentMethods" class="form-select"></select>
+                            <span asp-validation-for="PaymentMethod" class="field-error"></span>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label asp-for="Currency" class="form-label">Para Birimi</label>
+                            <select asp-for="Currency" class="form-select">
+                                <option value="TL">TL</option>
+                                <option value="USD">USD</option>
+                                <option value="EUR">EUR</option>
+                                <option value="GBP">GBP</option>
+                            </select>
+                            <span asp-validation-for="Currency" class="field-error"></span>
+                        </div>
+                        <div class="col-12 col-md-4">
+                            @* Heritage: tahsilat defterine ilk satır olarak, seçilen ödeme yöntemiyle yazılır. *@
+                            <label asp-for="PaidAmount" class="form-label">Alınan ön ödeme</label>
+                            <input asp-for="PaidAmount" type="number" step="0.01" min="0" inputmode="decimal" class="form-control" id="paidAmount" />
+                            <span asp-validation-for="PaidAmount" class="field-error"></span>
+                        </div>
+                        <div class="col-12 form-text mt-1" id="paidSplit" hidden></div>
+                        <div class="col-12 form-text mt-1">Oda tutarı, oda ve tarih seçilince önerilen fiyatla dolar; kartta elle değiştirebilirsiniz. Ödeme alınmadıysa ön ödemeyi 0 bırakın; sonra rezervasyon detayındaki Tahsilatlar bölümünden eklenir.</div>
+                    </div>
+                </details>
+
+                <details class="rc-section" id="reservation-create-plan" data-section="plan" @(planOpen ? "open" : null)>
+                    <summary><span class="rc-section-name"><i class="bi bi-tags" aria-hidden="true"></i> Fiyat planı</span> <span class="rc-section-value" data-section-value></span></summary>
+                    <div class="rc-section-body">
+                        <label for="ratePlanSelect" class="form-label">Fiyat planı <span class="rc-hint">(bütün odalar)</span></label>
+                        @{
+                            // Standart'ın pansiyonu seçili odaların kahvaltı kutusundan; oda değişince reservation-create.js günceller.
+                            var breakfastRoomIds = (ViewBag.BreakfastRoomIds as List<int>) ?? new List<int>();
+                            string StandardLabel(int roomId) => roomId <= 0 ? "Standart"
+                                : "Standart · " + IVA.HotelManagement.Core.Helpers.BoardTypes.TurkishName(
+                                    IVA.HotelManagement.Core.Helpers.BoardTypes.Standard(breakfastRoomIds.Contains(roomId)));
+                        }
+                        <select asp-for="RatePlanId" id="ratePlanSelect" class="form-select"
+                                data-breakfast-rooms="@string.Join(",", breakfastRoomIds)">
+                            <option value="" data-standard-option>@StandardLabel(Model.RoomId)</option>
+                            @foreach (var plan in (List<IVA.HotelManagement.Core.DTOs.ActiveRatePlan>)ViewBag.RatePlans)
+                            {
+                                var adjustment = plan.AdjustmentPercent < 0 ? $" — %{-plan.AdjustmentPercent:0.##} indirim"
+                                    : plan.AdjustmentPercent > 0 ? $" — %{plan.AdjustmentPercent:0.##} ek ücret" : "";
+                                // Pansiyon adı plan adıyla aynıysa tekrar yazılmaz; tipi boş plan "Standart'la aynı" öğünü sunar.
+                                var boardName = plan.Board is { } board ? IVA.HotelManagement.Core.Helpers.BoardTypes.TurkishName(board) : null;
+                                var boardSuffix = boardName == null || string.Equals(boardName, plan.Name.Trim(), StringComparison.CurrentCultureIgnoreCase)
+                                    ? "" : " · " + boardName;
+                                <option value="@plan.Id">@plan.Name@adjustment@boardSuffix@(plan.NonRefundable ? " (iade edilmez)" : "")</option>
+                            }
+                        </select>
+                        <span asp-validation-for="RatePlanId" class="field-error"></span>
+                        <div class="form-text">Plan TL tarifesinden fiyat önerir; oda tutarını elle değiştirebilirsiniz. Seçilen planın iptal ve ön ödeme koşulları kayda alınır. Alınan ön ödeme ayrıca girilir.</div>
+                    </div>
+                </details>
+
+                <details class="rc-section" id="reservation-create-status" data-section="status" @(statusOpen ? "open" : null)>
+                    <summary><span class="rc-section-name"><i class="bi bi-flag" aria-hidden="true"></i> Durum</span> <span class="rc-section-value" data-section-value></span></summary>
+                    <div class="row g-2 g-md-3 rc-section-body">
+                        <div class="col-6 col-md-4">
+                            <label asp-for="Status" class="form-label">Durum *</label>
+                            <select asp-for="Status" asp-items="@ViewBag.Statuses" class="form-select"></select>
+                            <span asp-validation-for="Status" class="field-error"></span>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label asp-for="Source" class="form-label">Kaynak</label>
+                            <select asp-for="Source" asp-items="@ViewBag.Sources" class="form-select"></select>
+                            <span asp-validation-for="Source" class="field-error"></span>
+                        </div>
+                    </div>
+                </details>
+
+                <details class="rc-section" id="reservation-create-notes" data-section="notes" @(notesOpen ? "open" : null)>
+                    <summary><span class="rc-section-name"><i class="bi bi-chat-left-text" aria-hidden="true"></i> Not</span> <span class="rc-section-value" data-section-value></span></summary>
+                    <div class="rc-section-body">
+                        <label asp-for="Notes" class="form-label">Notlar</label>
+                        <textarea asp-for="Notes" class="form-control" rows="2"
+                                  placeholder="Ek bilgiler, özel istekler..."></textarea>
+                        <span asp-validation-for="Notes" class="field-error"></span>
+                    </div>
+                </details>
+            </section>
+
+            <div class="rc-cancel">
+                <a href="@returnUrl" class="btn btn-sm btn-admin-outline">Vazgeç</a>
+            </div>
+        </div>
+
+        @* Masaüstünde (≥ 992 px) sağda özet kartı; telefonda yerine alttaki sabit çubuk. *@
+        <aside class="rc-side" aria-label="Rezervasyon özeti">
+            <div class="rc-side-card">
+                <h2 class="rc-side-title">Özet</h2>
+                <p class="rc-side-stay" data-side-stay>Tarih ve oda seçin</p>
+                <ul class="rc-side-rooms" data-side-rooms></ul>
+                <div class="rc-side-total"><span>Toplam</span> <strong data-side-total></strong></div>
+                <p class="rc-side-paid" data-side-paid></p>
+                <button type="submit" class="btn btn-admin-primary rc-side-submit" id="submitBtnSide">
+                    <i class="bi bi-check-lg me-1" aria-hidden="true"></i> Rezervasyonu oluştur
+                </button>
+            </div>
+        </aside>
+    </div>
+
+    @* Telefonda da hep görünen özet + kayıt düğmesi (ekranın altında sabit). *@
+    <div class="rc-bar" id="createBar">
+        <div class="rc-bar-inner">
+            <div class="rc-bar-text" id="createBarText">
+                <span class="rc-bar-line" data-bar-stay>Tarih ve oda seçin</span>
+                <span class="rc-bar-total" data-bar-total></span>
+            </div>
+            <button type="submit" class="btn btn-admin-primary rc-bar-submit" id="submitBtn">
+                <i class="bi bi-check-lg me-1" aria-hidden="true"></i> Rezervasyonu oluştur
+            </button>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ChildAgesConfig" />
+    <script src="~/js/guest-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/stay-dates.js" asp-append-version="true"></script>
+    <script src="~/js/reservation-create.js" asp-append-version="true"></script>
+}

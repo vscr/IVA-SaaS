@@ -1,0 +1,80 @@
+@model IVA.HotelManagement.Core.DTOs.DashboardApprovalDto
+@*
+    26.11.2026: Doluluk Takvimi'nin gün bilgi penceresi de bu görünümü kullanır (CalendarController.ReservationSheet,
+    ViewBag.SheetContext = "calendar"): onay düğmesi yok, her odada Paket satırı ve tıklanan rezervasyonun takvim düğmeleri.
+*@
+@{
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+    var pending = Model.Rooms.Count(r => r.StatusRaw == "Pending");
+    var showFinance = ViewBag.ShowFinance == true;
+    var calendar = ViewBag.SheetContext as string == "calendar";
+    var guestBadges = ViewBag.GuestBadges as IReadOnlyDictionary<int, IVA.HotelManagement.Core.DTOs.GuestBadge>;
+    string Status(string value) => value switch
+    {
+        "Pending" => "Onay bekliyor", "Confirmed" => "Onaylı", "CheckedIn" => "Konaklıyor",
+        "CheckedOut" => "Çıkış yaptı", _ => "İptal"
+    };
+}
+<div class="rp" data-reservation-id="@Model.Id">
+    <div class="rp-head">
+        <div class="rp-head-main">
+            <h2 class="rp-guest" id="resPreviewTitle">@Model.Rooms[0].GuestName</h2>
+            @if (calendar && pending == 0)
+            {
+                <p>Grup rezervasyonu · @Model.Rooms.Count oda</p>
+            }
+            else
+            {
+                <p>@Model.Rooms.Count oda · @pending oda onay bekliyor</p>
+            }
+        </div>
+    </div>
+    @foreach (var room in Model.Rooms)
+    {
+        var guestBadge = guestBadges?.GetValueOrDefault(room.ReservationId) ?? default;
+        <section class="rp-note" data-group-room="@room.ReservationId">
+            <h3><a href="@Url.Action("Detail", "ReservationManagement", new { id = room.ReservationId })">@room.RoomCode · @room.RoomName</a></h3>
+            <p>@room.GuestName · @Status(room.StatusRaw)</p>
+            @if (guestBadge.IsReturning)
+            {
+                <span class="rp-chip" data-prior-stays="@guestBadge.PriorStays" title="Önceki konaklama sayısı"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Tekrar gelen · @guestBadge.PriorStays</span>
+            }
+            <p>@room.CheckInDate.ToString("d MMM yyyy", tr) → @room.CheckOutDate.ToString("d MMM yyyy", tr) · @room.NightCount gece</p>
+            <p>@room.GuestCount yetişkin + @room.ChildCount çocuk · @room.PaymentMethod</p>
+            @if (calendar)
+            {
+                <p data-sheet-package>@ReservationPlanText.PackageLabel: @ReservationPlanText.Package(room.RatePlanName, room.BoardType, room.BreakfastIncluded, room.PriceOrigin)</p>
+            }
+            @if (!calendar && room.CheckInDate.Date < DateTime.Today && room.StatusRaw == "Pending")
+            {
+                <p class="rp-warning">Giriş tarihi geçmiş; onaylamadan önce kontrol edin.</p>
+            }
+            @if (showFinance)
+            {
+                <p>Tutar: ₺@MoneyFormat.N2(room.TotalPrice) · Ödenen: ₺@MoneyFormat.N2(room.PaidAmount) · Kalan: ₺@MoneyFormat.N2(Math.Max(0, room.TotalPrice - room.PaidAmount))</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(room.Notes)) { <p>@room.Notes</p> }
+        </section>
+    }
+    @if (showFinance)
+    {
+        <dl class="rp-facts">
+            <div><dt>Toplam</dt><dd>₺@(MoneyFormat.N2(Model.Rooms.Sum(r => r.TotalPrice)))</dd></div>
+            <div><dt>Ödenen</dt><dd>₺@(MoneyFormat.N2(Model.Rooms.Sum(r => r.PaidAmount)))</dd></div>
+            <div><dt>Kalan</dt><dd>₺@(MoneyFormat.N2(Model.Rooms.Sum(r => Math.Max(0, r.TotalPrice - r.PaidAmount))))</dd></div>
+        </dl>
+    }
+    @if (calendar)
+    {
+        <partial name="~/Views/Admin/Calendar/_ReservationSheetActions.cshtml" model="(Model.Id, Model.Rooms.FirstOrDefault(r => r.ReservationId == Model.Id)?.GuestName ?? Model.Rooms[0].GuestName)" />
+    }
+    else if (ViewBag.CanApprove == true && pending > 0)
+    {
+        <div class="rp-actions">
+            <button type="button" class="btn rp-btn rp-btn-approve" data-approve="@Model.Id" data-version="@Model.Version">
+                <span class="rp-btn-idle"><i class="bi bi-check2-circle"></i> Grubu onayla (@pending oda)</span>
+                <span class="rp-btn-busy"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Onaylanıyor…</span>
+            </button>
+        </div>
+    }
+</div>

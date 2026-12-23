@@ -1,0 +1,145 @@
+@model IVA.HotelManagement.Web.Models.Setup.SetupRulesModel
+@using IVA.HotelManagement.Core.Helpers
+@{
+    Layout = "_SetupLayout";
+    // "Diğer kurallar" kapalı gelir; içindeki bir alanda hata varsa açık gelir ki sahip hatayı görsün.
+    bool HasError(string key) => ViewData.ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0;
+    var moreOpen = HasError(nameof(Model.NoShowMaxNights)) || HasError(nameof(Model.CancellationNote)) || HasError(nameof(Model.IdentityRequired));
+}
+<form method="post" action="/Setup/Step/4">
+    @Html.AntiForgeryToken()
+
+    @* Önce temel saatler: her otelin girmesi gereken iki bilgi. *@
+    <div class="card setup-card" id="setup-basic-times">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-1">Giriş ve çıkış saati</h3>
+            <p class="hint">Misafir odaya bu saatten sonra girer, ayrılış günü bu saate kadar çıkar.</p>
+            <div class="row g-3">
+                <div class="col-6 col-md-3">
+                    <label class="form-label required" for="checkin">Giriş saati</label>
+                    <input class="form-control" id="checkin" name="CheckInTime" type="time" value="@Model.CheckInTime" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label required" for="checkout">Çıkış saati</label>
+                    <input class="form-control" id="checkout" name="CheckOutTime" type="time" value="@Model.CheckOutTime" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-3">Ev kuralları</h3>
+            <div class="row g-3">
+                <div class="col-6 col-md-3">
+                    <label class="form-label required" for="pets">Evcil hayvan</label>
+                    <select class="form-select" id="pets" name="PetsPolicy">
+                        <option value="">Seçin</option>
+                        <option value="@StayPolicy.Allowed" selected="@(Model.PetsPolicy == StayPolicy.Allowed)">Kabul edilir</option>
+                        <option value="@StayPolicy.NotAllowed" selected="@(Model.PetsPolicy == StayPolicy.NotAllowed)">Kabul edilmez</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label required" for="smoking">Sigara</label>
+                    <select class="form-select" id="smoking" name="SmokingPolicy">
+                        <option value="">Seçin</option>
+                        <option value="@StayPolicy.Allowed" selected="@(Model.SmokingPolicy == StayPolicy.Allowed)">İçilebilir</option>
+                        <option value="@StayPolicy.NotAllowed" selected="@(Model.SmokingPolicy == StayPolicy.NotAllowed)">İçilmez</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-1">Vergiler</h3>
+            <p class="hint">Fiyatlarınız vergiler dahildir. Oranlar öneri olarak doldurulmuştur; mali müşavirinizle kontrol edin.</p>
+            <div class="row g-3">
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="vat">KDV (%)</label>
+                    <input class="form-control" id="vat" name="VatRate" inputmode="decimal" value="@Model.VatRate" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="accommodation">Konaklama vergisi (%)</label>
+                    <input class="form-control" id="accommodation" name="AccommodationRate" inputmode="decimal" value="@Model.AccommodationRate" />
+                </div>
+                <div class="col-md-6 d-flex align-items-end">
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="tax-breakdown" name="TaxBreakdownEnabled" value="true" checked="@Model.TaxBreakdownEnabled" />
+                        <label class="form-check-label" for="tax-breakdown">Misafire vergi dökümünü göster</label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="rates-confirmed" name="RatesConfirmed" value="true" checked="@Model.RatesConfirmed" />
+                        <label class="form-check-label required" for="rates-confirmed">Vergi oranlarını kontrol ettim</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-3">İptal ve ön ödeme</h3>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="free-days">Ücretsiz iptal (girişten kaç gün öncesine kadar)</label>
+                    <input class="form-control" id="free-days" name="FreeCancellationDays" type="number" min="0" max="365" value="@Model.FreeCancellationDays" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="prepayment">Ön ödeme (gece)</label>
+                    <input class="form-control" id="prepayment" name="PrepaymentNights" type="number" min="0" max="30" value="@Model.PrepaymentNights" />
+                </div>
+                <div class="col-12">
+                    <div class="alert alert-light border mb-0" id="cancellation-preview">
+                        <span class="hint d-block mb-1">Misafirin göreceği:</span>
+                        @IVA.HotelManagement.Web.Controllers.SetupController.CancellationPreview(Model.FreeCancellationDays, Model.PrepaymentNights)
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @* Daha az kullanılanlar: değerler kayıtlı/varsayılan gelir, kapalı bölümde de formla birlikte gönderilir. *@
+    <details class="card setup-card setup-more" id="setup-more-rules" open="@moreOpen">
+        <summary class="card-body p-4">
+            <span>Diğer kurallar</span>
+            <span class="hint">kimlik, gelmeyen misafir, iptal notu, çocuk yaşları</span>
+        </summary>
+        <div class="card-body px-4 pb-4 pt-0">
+            <div class="row g-3">
+                <div class="col-12">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="identity" name="IdentityRequired" value="true" checked="@Model.IdentityRequired" />
+                        <label class="form-check-label" for="identity">Rezervasyonda misafirden kimlik bilgisi iste</label>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="noshow">Gelmeyen misafirden en fazla (gece)</label>
+                    <input class="form-control" id="noshow" name="NoShowMaxNights" type="number" min="0" max="30" value="@Model.NoShowMaxNights" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="cancel-note">Ek iptal notu (isteğe bağlı)</label>
+                    <textarea class="form-control" id="cancel-note" name="CancellationNote" rows="2" maxlength="1000">@Model.CancellationNote</textarea>
+                </div>
+                @if (Model.ChildBands.Count > 0)
+                {
+                    <div class="col-12" id="setup-child-bands">
+                        <div class="fw-semibold mb-1">Çocuk yaş bantları</div>
+                        <ul class="mb-1">
+                            @foreach (var band in Model.ChildBands)
+                            {
+                                <li>@band</li>
+                            }
+                        </ul>
+                        <div class="hint">Bantları kurulumdan sonra panelde Tesis ve Yönetim → Konaklama ve Rezervasyon Kuralları'ndan değiştirebilirsiniz.</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </details>
+
+    <partial name="_SetupActions" />
+</form>

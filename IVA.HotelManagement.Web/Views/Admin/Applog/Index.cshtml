@@ -1,0 +1,283 @@
+@model IVA.HotelManagement.Core.DTOs.PagedResult<IVA.HotelManagement.Core.DTOs.AppLogListDto>
+
+@{
+    ViewData["Title"] = "Sistem Logları";
+    ViewData["ActiveMenu"] = "AppLogs";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    var filter = ViewBag.Filter as IVA.HotelManagement.Core.DTOs.AppLogFilterDto ?? new IVA.HotelManagement.Core.DTOs.AppLogFilterDto();
+    var levels = ViewBag.Levels as List<string> ?? new List<string>();
+
+    string QueryString(int page) =>
+        $"?Page={page}&PageSize={filter.PageSize}" +
+        $"&Level={Uri.EscapeDataString(filter.Level ?? "")}" +
+        $"&Search={Uri.EscapeDataString(filter.Search ?? "")}" +
+        $"&ConversationId={Uri.EscapeDataString(filter.ConversationId ?? "")}" +
+        $"&DateFrom={filter.DateFrom?.ToString("yyyy-MM-dd")}" +
+        $"&DateTo={filter.DateTo?.ToString("yyyy-MM-dd")}";
+
+    string LevelColor(string level) => level switch
+    {
+        "Fatal" => "#7b1fa2",
+        "Error" => "#c62828",
+        "Warning" => "#b8860b",
+        "Information" => "#1565c0",
+        "Debug" => "#555",
+        "Verbose" => "#888",
+        _ => "#888"
+    };
+
+    string LevelBg(string level) => level switch
+    {
+        "Fatal" => "#f3e5f5",
+        "Error" => "#fdecea",
+        "Warning" => "#fff8e1",
+        "Information" => "#e3f2fd",
+        "Debug" => "#f0f0f0",
+        "Verbose" => "#f5f5f5",
+        _ => "#f5f5f5"
+    };
+}
+
+<div class="admin-page-header">
+    <h1 class="admin-page-title">Sistem Logları</h1>
+    <p class="admin-page-subtitle">Toplam @Model.TotalCount kayıt (uygulama log tablosu — AppLogs)</p>
+</div>
+
+@if (ViewBag.SqlLoggingEnabled != true)
+{
+    <div class="alert alert-warning" style="font-size:0.88rem; border-radius:8px;">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        Veritabanı loglama özelliği kapalı. Production ayarlarında SQL loglama etkinleştirildiğinde kayıtlar burada görüntülenir.
+    </div>
+}
+else if (ViewBag.LogLoadError != null)
+{
+    <div class="alert alert-warning" style="font-size:0.88rem; border-radius:8px;">
+        <i class="bi bi-arrow-clockwise me-1"></i> @ViewBag.LogLoadError
+    </div>
+}
+
+
+<!-- Filtreler -->
+<div class="filter-card">
+    <form method="get" asp-action="Index">
+        <div class="row g-2 align-items-end">
+            <div class="col-lg-2 col-md-6">
+                <label class="filter-label">Seviye</label>
+                <select name="Level" class="form-select form-select-sm">
+                    <option value="">Tümü</option>
+                    @foreach (var lvl in levels)
+                    {
+                        <option value="@lvl" selected="@(filter.Level == lvl)">@lvl</option>
+                    }
+                </select>
+            </div>
+            <div class="col-lg-3 col-md-6">
+                <label class="filter-label">Arama (mesaj/exception)</label>
+                <input type="text" name="Search" value="@filter.Search" class="form-control form-control-sm"
+                       placeholder="Hata mesajı, anahtar kelime..." />
+            </div>
+            <div class="col-lg-2 col-md-6">
+                <label class="filter-label">Conversation Id</label>
+                <input type="text" name="ConversationId" value="@filter.ConversationId" class="form-control form-control-sm"
+                       placeholder="RES-123-..." />
+            </div>
+            <div class="col-lg-2 col-md-3">
+                <label class="filter-label">Başlangıç</label>
+                <input type="date" name="DateFrom" value="@filter.DateFrom?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+            </div>
+            <div class="col-lg-2 col-md-3">
+                <label class="filter-label">Bitiş</label>
+                <input type="date" name="DateTo" value="@filter.DateTo?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+            </div>
+            <div class="col-lg-1 col-md-6">
+                <div class="d-flex gap-1">
+                    <button type="submit" class="btn btn-sm btn-admin-primary flex-fill" title="Filtrele">
+                        <i class="bi bi-search"></i>
+                    </button>
+                    <a href="/Admin/AppLog" class="btn btn-sm btn-admin-outline" title="Temizle">
+                        <i class="bi bi-x-lg"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="row g-2 mt-2">
+            <div class="col-lg-2 col-md-4">
+                <label class="filter-label">Sayfa Boyutu</label>
+                <select name="PageSize" class="form-select form-select-sm" onchange="this.form.submit()">
+                    @foreach (var size in new[] { 25, 50, 100, 200 })
+                    {
+                        <option value="@size" selected="@(filter.PageSize == size)">@size</option>
+                    }
+                </select>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Toplu işlemler -->
+<div class="table-card">
+    @if (Model.Items.Any())
+    {
+        <form id="bulkForm" method="post" asp-action="DeleteSelected" asp-route-Page="@filter.Page" asp-route-PageSize="@filter.PageSize"
+              asp-route-Level="@filter.Level" asp-route-Search="@filter.Search" asp-route-ConversationId="@filter.ConversationId"
+              asp-route-DateFrom="@filter.DateFrom?.ToString("yyyy-MM-dd")" asp-route-DateTo="@filter.DateTo?.ToString("yyyy-MM-dd")">
+            @Html.AntiForgeryToken()
+
+            <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <button type="submit" class="btn btn-sm btn-outline-danger"
+                            data-confirm="Seçili log kayıtlarını silmek istediğinize emin misiniz?">
+                        <i class="bi bi-trash me-1"></i> Seçilenleri Sil
+                    </button>
+                    <span class="text-muted" style="font-size:0.8rem;" id="selectedCount">0 seçili</span>
+                </div>
+
+                <button type="submit" form="deleteAllForm" class="btn btn-sm btn-outline-danger"
+                        data-confirm="Bu filtreye uyan TÜM log kayıtları (sayfalama olmadan, tüm sonuçlar) silinecek. Onaylıyor musunuz?">
+                    <i class="bi bi-trash3 me-1"></i> Filtreye Uyan Tümünü Sil
+                </button>
+            </div>
+
+            <div class="table-responsive">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th style="width:30px;"><input type="checkbox" id="selectAll" /></th>
+                            <th>#</th>
+                            <th>Tarih</th>
+                            <th>Seviye</th>
+                            <th>Mesaj</th>
+                            <th>Conversation Id</th>
+                            <th style="width:60px;">İşlem</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var log in Model.Items)
+                        {
+                            <tr>
+                                <td><input type="checkbox" name="ids" value="@log.Id" class="row-check" /></td>
+                                <td><strong>#@log.Id</strong></td>
+                                <td><small>@log.TimeStamp.ToString("dd.MM.yyyy HH:mm:ss")</small></td>
+                                <td>
+                                    <span style="display:inline-block; padding:2px 10px; border-radius:12px; font-size:11px; font-weight:600; color:@LevelColor(log.Level); background:@LevelBg(log.Level);">
+                                        @log.Level
+                                    </span>
+                                </td>
+                                <td style="max-width:480px;">
+                                    <details id="app-log-@log.Id">
+                                        <summary style="cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:460px; display:inline-block; vertical-align:bottom;">
+                                            @log.Message
+                                        </summary>
+                                        <div style="margin-top:6px; font-size:12px; color:#666; white-space:pre-wrap; word-break:break-all;">
+                                            @if (!string.IsNullOrEmpty(log.MessageTemplate) && log.MessageTemplate != log.Message)
+                                            {
+                                                <div class="mb-1"><strong>Template:</strong> @log.MessageTemplate</div>
+                                            }
+                                            @if (!string.IsNullOrEmpty(log.Exception))
+                                            {
+                                                <div class="mb-1" style="color:#c62828;"><strong>Exception:</strong><br />@log.Exception</div>
+                                            }
+                                            @if (!string.IsNullOrEmpty(log.Properties))
+                                            {
+                                                <div><strong>Properties:</strong><br />@log.Properties</div>
+                                            }
+                                        </div>
+                                    </details>
+                                </td>
+                                <td><small class="text-muted">@(log.ConversationId ?? "-")</small></td>
+                                <td>
+                                    <button type="submit" form="singleDelete-@log.Id" class="btn-action" title="Sil" style="color:#c62828;"
+                                            data-confirm="Bu log kaydını silmek istediğinize emin misiniz?">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </form>
+
+        @foreach (var log in Model.Items)
+        {
+            <form id="singleDelete-@log.Id" method="post" asp-action="Delete" asp-route-id="@log.Id"
+                  asp-route-Page="@filter.Page" asp-route-PageSize="@filter.PageSize"
+                  asp-route-Level="@filter.Level" asp-route-Search="@filter.Search" asp-route-ConversationId="@filter.ConversationId"
+                  asp-route-DateFrom="@filter.DateFrom?.ToString("yyyy-MM-dd")" asp-route-DateTo="@filter.DateTo?.ToString("yyyy-MM-dd")">
+                @Html.AntiForgeryToken()
+            </form>
+        }
+
+        <form id="deleteAllForm" method="post" asp-action="DeleteAllFiltered"
+              asp-route-Level="@filter.Level" asp-route-Search="@filter.Search" asp-route-ConversationId="@filter.ConversationId"
+              asp-route-DateFrom="@filter.DateFrom?.ToString("yyyy-MM-dd")" asp-route-DateTo="@filter.DateTo?.ToString("yyyy-MM-dd")">
+            @Html.AntiForgeryToken()
+        </form>
+
+        <!-- Pagination -->
+        @if (Model.TotalPages > 1)
+        {
+            <nav class="admin-pagination">
+                <ul class="pagination pagination-sm mb-0">
+                    <li class="page-item @(!Model.HasPreviousPage ? "disabled" : "")">
+                        <a class="page-link" href="@QueryString(Model.Page - 1)">
+                            <i class="bi bi-chevron-left"></i>
+                        </a>
+                    </li>
+                    @{
+                        var startPage = Math.Max(1, Model.Page - 3);
+                        var endPage = Math.Min(Model.TotalPages, Model.Page + 3);
+                    }
+                    @for (int i = startPage; i <= endPage; i++)
+                    {
+                        <li class="page-item @(i == Model.Page ? "active" : "")">
+                            <a class="page-link" href="@QueryString(i)">@i</a>
+                        </li>
+                    }
+                    <li class="page-item @(!Model.HasNextPage ? "disabled" : "")">
+                        <a class="page-link" href="@QueryString(Model.Page + 1)">
+                            <i class="bi bi-chevron-right"></i>
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+        }
+    }
+    else
+    {
+        <div class="text-center py-4">
+            <i class="bi bi-journal-text" style="font-size:2.5rem; color:var(--admin-text-muted);"></i>
+            <p class="mt-2 text-muted" style="font-size:0.88rem;">Filtrelere uygun log kaydı bulunamadı.</p>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            var selectAll = document.getElementById('selectAll');
+            var checkboxes = document.querySelectorAll('.row-check');
+            var countLabel = document.getElementById('selectedCount');
+
+            function updateCount() {
+                var checked = document.querySelectorAll('.row-check:checked').length;
+                if (countLabel) countLabel.textContent = checked + ' seçili';
+            }
+
+            if (selectAll) {
+                selectAll.addEventListener('change', function () {
+                    checkboxes.forEach(function (cb) { cb.checked = selectAll.checked; });
+                    updateCount();
+                });
+            }
+
+            checkboxes.forEach(function (cb) {
+                cb.addEventListener('change', updateCount);
+            });
+
+            updateCount();
+        })();
+    </script>
+}

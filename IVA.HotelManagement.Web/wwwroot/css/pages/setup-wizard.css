@@ -1,0 +1,28 @@
+/* İlk kurulum sihirbazı: oda adımı (giriş biçimi seçimi, birim satırları) ve kurallar adımı. */
+
+/* ---------- 2. adım: giriş biçimi */
+.setup-mode legend { float: none; width: auto; font-size: 1rem; }
+.setup-mode-options { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.setup-mode-option { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid #eadfd1; border-radius: 14px; cursor: pointer; background: #fff; min-width: 0; }
+.setup-mode-option .form-check-input { flex: 0 0 auto; margin-top: .2rem; }
+.setup-mode-option:has(.form-check-input:checked) { border-color: #7c5c3e; background: #fbf7f2; box-shadow: 0 0 0 1px #7c5c3e inset; }
+
+/* Seçili olmayan bölüm gizlenir. :has destekleyen tarayıcıda JS'siz de çalışır; JS varsa data-mode ile. */
+.setup-rooms:has(#mode-units:checked) [data-mode-section="types"],
+.setup-rooms:has(#mode-types:checked) [data-mode-section="units"],
+.setup-rooms.js-ready[data-mode="units"] [data-mode-section="types"],
+.setup-rooms.js-ready[data-mode="types"] [data-mode-section="units"] { display: none; }
+
+/* ---------- 2. adım: birim satırları */
+.setup-unit { margin-bottom: 10px; }
+.setup-unit .form-label { font-size: .88rem; margin-bottom: .25rem; white-space: nowrap; }
+.setup-unit-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.setup-unit-fill { width: auto; flex: 0 1 260px; min-width: 0; }
+.setup-unit-fill .form-control { max-width: 80px; }
+
+/* ---------- 4. adım: diğer kurallar */
+.setup-more > summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 700; }
+.setup-more > summary::-webkit-details-marker { display: none; }
+.setup-more > summary::before { content: "\F285"; font-family: "bootstrap-icons"; font-weight: 400; transition: transform .15s; }
+.setup-more[open] > summary::before { transform: rotate(90deg); }
+.setup-more > summary .hint { font-weight: 400; }

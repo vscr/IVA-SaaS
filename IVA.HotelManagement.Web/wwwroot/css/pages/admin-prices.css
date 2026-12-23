@@ -1,0 +1,436 @@
+/* Fiyatlar (/Admin/Prices, 23.11.2026): numaralı bölümler (Gecelik fiyat, Sezonlar, Seçenekler) ve yan kolonda "Fiyatı dene".
+   Az renk: lacivert ana renk, nötr yüzeyler; tutarlar sağa yaslı. Telefonda (≤575 px) tablo satırları karta dönüşür, yatay
+   kaydırma yok, dokunma hedefleri en az 40 px. Değerler admin.css :root'tan. */
+
+.prices-page { min-width: 0; overflow-wrap: anywhere; }
+
+/* --- Başlık ve hesap sırası cümlesi --- */
+.prices-head { margin-bottom: var(--admin-space-4); }
+.prices-flow {
+    margin: var(--admin-space-2) 0 0;
+    padding: 10px 14px;
+    font-size: var(--admin-fs-base);
+    line-height: 1.6;
+    color: var(--admin-text-light);
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-left: 3px solid var(--admin-accent);
+    border-radius: var(--admin-radius-sm);
+}
+.prices-flow-label { font-weight: 600; color: var(--admin-text); margin-right: 0.25em; }
+.prices-flow a { color: var(--admin-primary); text-decoration: underline; text-underline-offset: 2px; }
+.prices-flow-arrow { margin: 0 0.3em; color: var(--admin-text-muted); }
+
+/* --- Düzen: geniş ekranda yan sütun; yalnız bu sayfanın kaydırma ataları clip olur. --- */
+.prices-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--admin-space-4); }
+.prices-main { display: flex; flex-direction: column; gap: var(--admin-space-4); min-width: 0; }
+.prices-aside { min-width: 0; }
+@media (min-width: 1200px) {
+    /* hidden, overflow-y:auto üreterek sticky'yi kaymayan ataya bağlar. clip taşmayı keser, kaydırma kutusu oluşturmaz. */
+    body:has(.prices-page),
+    body:has(.prices-page) .admin-main { overflow-x: clip; }
+    .prices-page .prices-aside {
+        position: sticky;
+        top: calc(var(--admin-topbar-height) + var(--admin-space-3));
+        max-height: calc(100vh - var(--admin-topbar-height) - 2 * var(--admin-space-3));
+        max-height: calc(100dvh - var(--admin-topbar-height) - 2 * var(--admin-space-3));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .prices-layout.has-aside { grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+    .prices-aside .price-check-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .prices-aside .price-check-wide, .prices-aside .price-check-submit { grid-column: 1 / -1; }
+}
+
+/* --- Bölüm kartı --- */
+.prices-section {
+    padding: var(--admin-space-5);
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+    scroll-margin-top: calc(var(--admin-topbar-height) + var(--admin-space-3));
+}
+.prices-section-head { display: flex; align-items: flex-start; gap: var(--admin-space-3); margin-bottom: var(--admin-space-4); }
+.prices-step {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--admin-primary);
+    color: var(--admin-white);
+    font-weight: 700;
+    font-size: var(--admin-fs-base);
+}
+.prices-step-icon { background: var(--admin-primary-soft); color: var(--admin-primary); }
+.prices-section-title { margin: 2px 0 2px; font-size: var(--admin-fs-lg); font-weight: 700; color: var(--admin-text); }
+.prices-section-hint { margin: 0; font-size: var(--admin-fs-sm); color: var(--admin-text-light); max-width: 760px; }
+
+.prices-muted { font-size: var(--admin-fs-sm); color: var(--admin-text-muted); font-weight: 400; }
+.prices-danger { color: var(--admin-danger); }
+.prices-danger:hover { color: var(--admin-danger); }
+.prices-errors { font-size: var(--admin-fs-sm); border-radius: var(--admin-radius-sm); }
+.prices-readonly { margin: var(--admin-space-3) 0 0; }
+
+.prices-empty {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--admin-space-3);
+    padding: var(--admin-space-4);
+    border: 1px dashed var(--admin-border-strong);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-surface-muted);
+    color: var(--admin-text-light);
+    font-size: var(--admin-fs-base);
+}
+.prices-empty > i { font-size: 1.4rem; color: var(--admin-primary); line-height: 1; }
+.prices-empty p { margin: 0; }
+
+.prices-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-2) var(--admin-space-3); margin-top: var(--admin-space-4); }
+.prices-actions .btn { min-height: 40px; }
+.prices-actions .prices-muted { font-size: var(--admin-fs-xs); }
+
+.prices-field { display: flex; flex-direction: column; gap: var(--admin-space-1); margin: 0; font-size: var(--admin-fs-sm); min-width: 0; }
+.prices-field > span:first-child { font-weight: 500; color: var(--admin-text); }
+.prices-field .form-control, .prices-field .form-select { min-height: 40px; }
+
+/* Tutar kutusu: rakam sağa yaslı, birim yanında. */
+.prices-money { display: inline-flex; align-items: center; gap: var(--admin-space-1); max-width: 100%; }
+.prices-money .form-control { width: 140px; max-width: 100%; text-align: right; font-variant-numeric: tabular-nums; min-height: 40px; }
+.prices-money-unit { color: var(--admin-text-muted); font-size: var(--admin-fs-sm); }
+
+.prices-switch { display: inline-flex; align-items: center; gap: var(--admin-space-2); min-height: 40px; margin: 0; padding-left: 0; cursor: pointer; }
+.prices-switch .form-check-input { width: 2.4em; height: 1.3em; margin: 0; cursor: pointer; }
+.prices-switch-text { font-size: var(--admin-fs-sm); color: var(--admin-text-light); }
+
+.field-error + .field-error { margin-top: 0; }
+
+/* --- 1. Gecelik fiyat tablosu --- */
+.prices-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--admin-fs-base); }
+.prices-table thead th {
+    padding: 8px 10px;
+    font-size: var(--admin-fs-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: var(--admin-text-light);
+    background: var(--admin-surface-muted);
+    border-bottom: 1px solid var(--admin-border);
+    vertical-align: bottom;
+}
+.prices-table thead th:first-child { border-top-left-radius: var(--admin-radius-sm); }
+.prices-table thead th:last-child { border-top-right-radius: var(--admin-radius-sm); }
+.prices-table tbody th, .prices-table tbody td { padding: 10px; border-bottom: 1px solid var(--admin-border); vertical-align: top; }
+.prices-table tbody tr:last-child > * { border-bottom: 0; }
+.prices-table .num { text-align: right; }
+.prices-table .center { text-align: center; }
+.prices-table tbody tr.has-error > * { background: var(--admin-danger-bg); }
+.prices-th-unit { display: block; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--admin-text-muted); }
+.nightly-table .form-select { min-height: 40px; min-width: 96px; }
+.nightly-name { font-weight: 400; text-align: left; min-width: 200px; }
+.nightly-title { display: flex; flex-wrap: wrap; gap: 0 var(--admin-space-2); align-items: center; }
+.nightly-title strong { font-size: var(--admin-fs-md); color: var(--admin-text); }
+/* Kahvaltı ücreti: başlığın yanında küçük bağlantı; açılınca satırın altına tam genişlikte iner. */
+.nightly-more { font-size: var(--admin-fs-xs); }
+.nightly-more > summary {
+    list-style: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 32px;
+    cursor: pointer;
+    color: var(--admin-primary);
+    font-weight: 500;
+}
+.nightly-more > summary::-webkit-details-marker { display: none; }
+.nightly-more > summary:hover > span:first-of-type { text-decoration: underline; text-underline-offset: 2px; }
+.nightly-more > summary:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); border-radius: var(--admin-radius-sm); }
+.nightly-more-value { color: var(--admin-text-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.nightly-more-value:empty { display: none; }
+.nightly-more-chevron { font-size: 0.7em; transition: transform 0.15s ease; }
+.nightly-more[open] { flex-basis: 100%; }
+.nightly-more[open] .nightly-more-chevron { transform: rotate(180deg); }
+.nightly-more-body { padding: var(--admin-space-1) 0 var(--admin-space-1); font-size: var(--admin-fs-sm); }
+.nightly-more-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-2); margin: 0 0 var(--admin-space-1); }
+.nightly-more-body .prices-muted { display: block; font-size: var(--admin-fs-xs); max-width: 360px; }
+.nightly-more .prices-money .form-control { width: 110px; }
+@media (prefers-reduced-motion: reduce) { .nightly-more-chevron { transition: none; } }
+
+/* Tablo sütunu darsa (telefon ya da geniş ekranda yanında "Fiyatı dene" varken) her satır bir kart olur; hücre başlığı
+   data-label'dan. Ölçüt ekran değil formun genişliği: tablo yan sütunun altına taşmaz, sayfa yatay kaymaz. */
+.nightly-form { container-type: inline-size; }
+@container (max-width: 760px) {
+    .nightly-table, .nightly-table tbody, .nightly-table tr, .nightly-table th, .nightly-table td { display: block; width: 100%; }
+    .nightly-table thead { display: none; }
+    .nightly-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: var(--admin-space-2); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); overflow: hidden; }
+    .nightly-table tbody th, .nightly-table tbody td { border-bottom: 0; padding: 8px 12px; }
+    .nightly-table tbody tr:last-child > * { border-bottom: 0; }
+    .nightly-table tbody th { grid-column: 1 / -1; background: var(--admin-surface-muted); border-bottom: 1px solid var(--admin-border); min-width: 0; }
+    .nightly-table tbody td { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--admin-space-1) var(--admin-space-2); text-align: right; }
+    .nightly-table tbody td::before { content: attr(data-label); flex: 1 1 0; min-width: 0; text-align: left; font-size: var(--admin-fs-sm); color: var(--admin-text-light); }
+    .nightly-table tbody td .field-error { flex-basis: 100%; }
+    .nightly-table .prices-money .form-control { width: 120px; }
+    .nightly-table .form-select { width: auto; }
+    .nightly-more { margin-left: auto; }
+    .nightly-more[open] { margin-left: 0; }
+    .nightly-more > summary { min-height: 40px; }
+}
+@container (max-width: 480px) {
+    .nightly-table tbody tr { grid-template-columns: minmax(0, 1fr); }
+    /* Telefonda bağlantı kısa ("Kahvaltı ücreti ⌄"): çoğu tipte başlıkla aynı satıra sığar; tutar açılınca kutuda. */
+    .nightly-more-value { display: none; }
+}
+
+/* --- 2. Sezonlar: tek satırlık kartlar --- */
+.season-list { display: flex; flex-direction: column; gap: var(--admin-space-2); }
+.season-none { margin: 0 0 var(--admin-space-1); }
+.season-card {
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-white);
+    scroll-margin-top: calc(var(--admin-topbar-height) + var(--admin-space-3));
+}
+.season-card.is-past { background: var(--admin-surface-muted); }
+.season-card.is-past .season-line { color: var(--admin-text-light); }
+.season-card-summary {
+    display: flex;
+    align-items: center;
+    gap: var(--admin-space-3);
+    min-height: 48px;
+    padding: 10px 14px;
+    list-style: none;
+}
+details.season-card > summary { cursor: pointer; }
+details.season-card > summary::-webkit-details-marker { display: none; }
+details.season-card > summary:hover { background: var(--admin-surface-muted); border-radius: var(--admin-radius-sm); }
+details.season-card[open] > summary { border-bottom: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm) var(--admin-radius-sm) 0 0; }
+.season-card-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.season-card-edit { flex: none; display: inline-flex; align-items: center; gap: var(--admin-space-1); font-size: var(--admin-fs-sm); color: var(--admin-primary); font-weight: 500; }
+details.season-card[open] .season-card-edit { visibility: hidden; }
+.season-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-size: var(--admin-fs-base); color: var(--admin-text); }
+.season-name { font-size: var(--admin-fs-md); }
+.season-sep { color: var(--admin-text-muted); }
+.season-dates { color: var(--admin-text-light); }
+.season-price strong { font-variant-numeric: tabular-nums; }
+.season-badge { margin-left: var(--admin-space-1); }
+/* Tipin odalarında farklı sezon: tip tek parça (fiyat + oda grupları), kartta tek kısa işaret. */
+.season-price.is-split { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; padding: 0 6px; border-radius: var(--admin-radius-sm); background: var(--admin-warning-bg); }
+.season-rooms { color: var(--admin-text-light); font-size: var(--admin-fs-sm); }
+.season-differs { display: inline-flex; align-items: baseline; margin: 0; font-size: var(--admin-fs-xs); color: var(--admin-warning); white-space: nowrap; }
+.season-card-body { padding: var(--admin-space-3) 14px var(--admin-space-4); }
+.season-card-body > .season-differs { display: block; white-space: normal; margin-bottom: var(--admin-space-2); }
+.season-delete { margin-top: var(--admin-space-2); text-align: right; }
+.season-delete .btn { min-height: 40px; }
+.season-past { margin-top: var(--admin-space-2); }
+.season-past > summary { display: inline-flex; align-items: center; min-height: 40px; cursor: pointer; font-size: var(--admin-fs-sm); color: var(--admin-text-light); }
+.season-past[open] > summary { margin-bottom: var(--admin-space-2); }
+.season-past .season-card + .season-card { margin-top: var(--admin-space-2); }
+
+.season-new { margin-top: var(--admin-space-3); }
+.season-new-panel > summary, .option-new-panel > summary { list-style: none; display: inline-flex; align-items: center; min-height: 40px; }
+.season-new-panel > summary::-webkit-details-marker, .option-new-panel > summary::-webkit-details-marker { display: none; }
+.season-new-panel[open] > summary, .option-new-panel[open] > summary { display: none; }
+.season-new-body, .option-new-body {
+    padding: var(--admin-space-4);
+    border: 1px solid var(--admin-primary-soft);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-surface-muted);
+}
+
+/* Sezon formu */
+.season-form-head { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: var(--admin-space-3); }
+.season-prices { margin: var(--admin-space-4) 0 0; padding: 0; border: 0; min-width: 0; }
+.season-prices > legend { float: none; width: auto; margin: 0 0 2px; font-size: var(--admin-fs-sm); font-weight: 600; color: var(--admin-text); }
+.season-prices-hint { margin: 0 0 var(--admin-space-2); }
+.season-price-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--admin-space-1) var(--admin-space-3);
+    padding: var(--admin-space-2) 0;
+    border-top: 1px solid var(--admin-border);
+}
+.season-price-label { display: flex; flex-direction: column; margin: 0; min-width: 0; }
+.season-price-label .prices-muted { font-size: var(--admin-fs-xs); }
+.season-price-error { grid-column: 1 / -1; text-align: right; }
+.season-replace { margin-top: var(--admin-space-3); padding: var(--admin-space-2) var(--admin-space-3) var(--admin-space-2) 2.2em; border-radius: var(--admin-radius-sm); background: var(--admin-warning-bg); font-size: var(--admin-fs-sm); }
+
+/* Satışa kapatma ve en az gece (katlı alt bölüm) */
+.prices-sub {
+    margin-top: var(--admin-space-5);
+    border-top: 1px solid var(--admin-border);
+    padding-top: var(--admin-space-3);
+    scroll-margin-top: calc(var(--admin-topbar-height) + var(--admin-space-3));
+}
+.prices-sub-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--admin-space-2); min-height: 40px; padding: var(--admin-space-2) 0; cursor: pointer; }
+.prices-sub-title { font-weight: 600; font-size: var(--admin-fs-md); color: var(--admin-text); }
+.prices-sub-body { padding-top: var(--admin-space-3); display: flex; flex-direction: column; gap: var(--admin-space-4); }
+.prices-sub-list-title { font-size: var(--admin-fs-base); font-weight: 600; margin: 0 0 var(--admin-space-2); }
+.prices-rules { scroll-margin-top: calc(var(--admin-topbar-height) + var(--admin-space-3)); }
+.prices-rule-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); }
+.prices-rule-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-1) var(--admin-space-3); min-height: 44px; padding: 6px 12px; font-size: var(--admin-fs-sm); }
+.prices-rule-list > li + li { border-top: 1px solid var(--admin-border); }
+.prices-rule-list .form-check-input { width: 1.2em; height: 1.2em; margin: 0; }
+
+/* --- 3. Seçenekler --- */
+.option-list { display: flex; flex-direction: column; border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); }
+.option-list > .prices-empty { margin: var(--admin-space-3); }
+.option-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--admin-space-2) var(--admin-space-4);
+    padding: 12px 14px;
+    scroll-margin-top: calc(var(--admin-topbar-height) + var(--admin-space-3));
+}
+.option-row + .option-row, .option-list > .prices-empty + .option-row { border-top: 1px solid var(--admin-border); }
+.option-standard { background: var(--admin-surface-muted); border-radius: var(--admin-radius-sm) var(--admin-radius-sm) 0 0; }
+.option-row.is-off .option-info { opacity: 0.65; }
+.option-info { min-width: 0; }
+.option-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-1) var(--admin-space-2); font-size: var(--admin-fs-md); color: var(--admin-text); }
+.option-short { margin: 2px 0 0; font-size: var(--admin-fs-base); color: var(--admin-text-light); }
+.option-example { margin: 2px 0 0; font-size: var(--admin-fs-sm); color: var(--admin-text-muted); font-variant-numeric: tabular-nums; }
+.option-warning { margin: 2px 0 0; font-size: var(--admin-fs-xs); color: var(--admin-warning); }
+.option-side { display: flex; align-items: flex-start; justify-content: flex-end; }
+.option-side .btn { min-height: 40px; }
+.option-toggle { margin: 0; }
+
+/* Aktif anahtarı: düğme (form gönderir), görünüşü anahtar. */
+.option-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--admin-space-2);
+    min-height: 40px;
+    padding: 0 var(--admin-space-1);
+    border: 0;
+    background: none;
+    color: var(--admin-text-light);
+    font-size: var(--admin-fs-sm);
+    cursor: pointer;
+}
+.option-switch:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); border-radius: var(--admin-radius-sm); }
+.option-switch-track { position: relative; width: 40px; height: 22px; border-radius: var(--admin-radius-pill); background: var(--admin-border-strong); transition: background 0.15s ease; }
+.option-switch-thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--admin-white); box-shadow: 0 1px 2px rgba(16,24,40,0.2); transition: transform 0.15s ease; }
+.option-switch.is-on .option-switch-track { background: var(--admin-success); }
+.option-switch.is-on .option-switch-thumb { transform: translateX(18px); }
+.option-switch.is-on .option-switch-text { color: var(--admin-success); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .option-switch-track, .option-switch-thumb { transition: none; } }
+
+.option-edit { grid-column: 1 / -1; }
+.option-edit > summary { list-style: none; display: inline-flex; align-items: center; min-height: 40px; cursor: pointer; color: var(--admin-primary); font-size: var(--admin-fs-sm); font-weight: 500; }
+.option-edit > summary::-webkit-details-marker { display: none; }
+.option-edit[open] > summary { color: var(--admin-text-light); }
+.option-edit > .option-form { padding: var(--admin-space-4); border: 1px solid var(--admin-primary-soft); border-radius: var(--admin-radius-sm); background: var(--admin-surface-muted); }
+.option-new { margin-top: var(--admin-space-3); }
+
+/* Seçenek formu: 3 adım */
+.option-step { margin: 0 0 var(--admin-space-4); padding: 0; border: 0; min-width: 0; }
+.option-step-title { float: none; width: auto; display: flex; align-items: center; gap: var(--admin-space-2); margin: 0 0 var(--admin-space-2); font-size: var(--admin-fs-base); font-weight: 600; color: var(--admin-text); }
+.option-step-no { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--admin-primary-soft); color: var(--admin-primary); font-size: var(--admin-fs-xs); font-weight: 700; }
+
+.option-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--admin-space-2); }
+.option-offer { position: relative; margin: 0; cursor: pointer; }
+.option-offer input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.option-offer-body {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    height: 100%;
+    min-height: 76px;
+    padding: 10px 12px;
+    border: 1px solid var(--admin-border-strong);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-white);
+    font-size: var(--admin-fs-xs);
+    color: var(--admin-text-muted);
+}
+.option-offer-body i { font-size: 1.1rem; color: var(--admin-text-light); }
+.option-offer-body strong { font-size: var(--admin-fs-base); color: var(--admin-text); }
+.option-offer input:checked + .option-offer-body { border-color: var(--admin-primary); background: var(--admin-primary-soft); box-shadow: inset 0 0 0 1px var(--admin-primary); }
+.option-offer input:checked + .option-offer-body i { color: var(--admin-primary); }
+.option-offer input:focus-visible + .option-offer-body { box-shadow: var(--admin-focus-ring); }
+
+.option-price { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-2) var(--admin-space-3); }
+.option-direction { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--admin-border-strong); border-radius: var(--admin-radius-sm); overflow: hidden; background: var(--admin-white); }
+.option-direction-item { position: relative; margin: 0; cursor: pointer; }
+.option-direction-item input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.option-direction-item span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; font-size: var(--admin-fs-sm); color: var(--admin-text-light); }
+.option-direction-item + .option-direction-item span { border-left: 1px solid var(--admin-border-strong); }
+.option-direction-item input:checked + span { background: var(--admin-primary); color: var(--admin-white); font-weight: 600; }
+.option-direction-item input:focus-visible + span { box-shadow: inset var(--admin-focus-ring); }
+.option-amount { display: inline-flex; align-items: center; gap: var(--admin-space-1); margin: 0; }
+.option-amount[hidden] { display: none; }
+.option-amount-sign { font-weight: 600; color: var(--admin-text-light); }
+.option-amount .form-control { width: 96px; min-height: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.option-preview { margin: var(--admin-space-2) 0 0; font-size: var(--admin-fs-base); font-weight: 600; color: var(--admin-text); font-variant-numeric: tabular-nums; }
+.option-preview:empty { display: none; }
+.option-preview.is-waiting { font-weight: 500; color: var(--admin-warning); }
+
+.option-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--admin-space-3); }
+.option-grid .form-control, .option-grid .form-select { min-height: 40px; }
+.option-refund { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--admin-space-2); margin-top: var(--admin-space-3); padding-left: 3em; }
+.option-refund .form-check-input { width: 2.4em; height: 1.3em; margin: 0 0 0 -3em; }
+.option-refund .form-check-label, .option-channel .form-check-label { display: inline-flex; align-items: center; min-height: 40px; cursor: pointer; }
+.option-refund .form-text { flex-basis: 100%; margin-top: 0; }
+
+.option-more { margin-top: var(--admin-space-1); }
+.option-more > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-1); min-height: 40px; cursor: pointer; font-size: var(--admin-fs-sm); color: var(--admin-text-light); font-weight: 500; }
+.option-more-body { display: flex; flex-direction: column; gap: var(--admin-space-3); padding: var(--admin-space-2) 0 var(--admin-space-1); }
+.option-sub-title { margin: 0 0 var(--admin-space-2); font-size: var(--admin-fs-sm); font-weight: 600; color: var(--admin-text); }
+.option-channel { padding: var(--admin-space-3); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); background: var(--admin-white); }
+.option-channel .form-check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-2); min-height: 40px; }
+.option-channel .form-check-input { width: 2.4em; height: 1.3em; margin: 0 0 0 -2.5em; }
+
+.option-guest {
+    margin: var(--admin-space-3) 0 0;
+    padding: 10px 12px;
+    border-left: 3px solid var(--admin-accent);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-white);
+    font-size: var(--admin-fs-base);
+    color: var(--admin-text);
+}
+.option-guest-label { font-weight: 600; margin-right: 0.25em; color: var(--admin-text-light); }
+
+/* --- 4. Fiyatı dene (bölüm içi) --- */
+.prices-check .prices-section-head { margin-bottom: var(--admin-space-3); }
+
+/* --- Telefon ve dar tablet --- */
+@media (max-width: 767.98px) {
+    .season-form-head { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .season-field-name { grid-column: 1 / -1; }
+}
+
+@media (max-width: 575.98px) {
+    .prices-section { padding: var(--admin-space-3); border-radius: var(--admin-radius-sm); }
+    .prices-section-head { gap: var(--admin-space-2); }
+    .prices-section-title { font-size: var(--admin-fs-md); margin-top: 4px; }
+    .prices-step { width: 28px; height: 28px; }
+    .prices-actions .btn-admin-primary { flex: 1 1 100%; }
+
+    .season-card-summary { padding: 10px 12px; align-items: flex-start; }
+    .season-card-edit span { display: none; }
+    .season-card-edit { min-width: 24px; min-height: 24px; justify-content: center; }
+    .season-card-body { padding: var(--admin-space-3) 12px; }
+    .season-form-head { grid-template-columns: minmax(0, 1fr); }
+    .season-price-row { grid-template-columns: minmax(0, 1fr); }
+    .season-price-row .prices-money { justify-content: flex-end; }
+    .season-price-error { text-align: left; }
+    .season-new-body, .option-new-body, .option-edit > .option-form { padding: var(--admin-space-3); }
+
+    .option-row { padding: 10px 12px; }
+    .option-grid { grid-template-columns: minmax(0, 1fr); }
+    .option-offers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .option-direction { display: flex; width: 100%; }
+    .option-direction-item { flex: 1 1 0; }
+    .option-direction-item span { justify-content: center; width: 100%; padding: 0 8px; }
+    .option-amount { width: 100%; }
+    .option-amount .form-control { flex: 1 1 auto; width: auto; }
+
+    /* Dokunma hedefi en az 40px: katlı başlıklar, küçük alanlar ve satır silme düğmesi (Satışa kapatma formu dahil). */
+    .prices-page .pricing-advanced > summary, .prices-page .pricing-help > summary { padding: 11px 0; }
+    .prices-page .form-control-sm, .prices-page .form-select-sm { min-height: 40px; }
+    .prices-page .pricing-card-remove { min-width: 40px; min-height: 40px; }
+}

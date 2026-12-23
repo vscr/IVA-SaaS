@@ -1,0 +1,38 @@
+﻿@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@{
+    ViewData["Title"] = T["payment.checkout_title"];
+    Layout = "_Layout";
+}
+
+<section class="page-header">
+    <div class="container">
+        <h1 class="page-header-title">@T["payment.checkout_title"]</h1>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                @if (ViewBag.CheckoutKind is IVA.HotelManagement.Core.Interfaces.PaymentCheckoutKind.RedirectPost)
+                {
+                    <partial name="_CheckoutRedirect" model="@((IVA.HotelManagement.Core.DTOs.PaymentInitResultDto)ViewBag.RedirectCheckout)" />
+                }
+                else
+                {
+                    <div id="iyzipay-checkout-form" class="responsive"></div>
+                    @Html.Raw(ViewBag.CheckoutFormContent)
+                }
+            </div>
+        </div>
+    </div>
+</section>
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/payment-redirect.css" asp-append-version="true" />
+}
+@section Scripts {
+    @if (ViewBag.CheckoutKind is IVA.HotelManagement.Core.Interfaces.PaymentCheckoutKind.RedirectPost)
+    {
+        <script src="~/js/payment-redirect.js" asp-append-version="true" defer></script>
+    }
+}

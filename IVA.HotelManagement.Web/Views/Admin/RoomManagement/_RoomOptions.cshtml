@@ -1,0 +1,62 @@
+@using IVA.HotelManagement.Core.Enums
+@model IVA.HotelManagement.Core.DTOs.RoomFormOptions
+<input type="hidden" name="Options.Version" value="@Model.Version" />
+<fieldset class="border rounded p-3 mb-3">
+    <legend class="float-none w-auto px-2 fs-6">Olanaklar ve oda özellikleri</legend>
+    <p class="form-text">Olanaklar bir kez seçilir; yatak, koltuk gibi özelliklerde adet girin. Pasif katalog kayıtları yalnız mevcut atamalarıyla korunabilir.</p>
+    @if (Model.Features.Count == 0) { <p class="small text-muted">Bu otelde henüz özellik tanımlanmamış.</p> }
+    @for (var i = 0; i < Model.Features.Count; i++)
+    {
+        var item = Model.Features[i]; var prefix = $"Options.Features[{i}]";
+        <div class="row g-2 align-items-center mb-2">
+            <div class="col-8">
+                <input type="hidden" name="@(prefix + ".Id")" value="@item.Id" />
+                <input id="feature-@item.Id" type="checkbox" name="@(prefix + ".Selected")" value="true" checked="@item.Selected" class="form-check-input" />
+                <label for="feature-@item.Id">@item.Name</label>
+                <small class="text-muted">@(item.Kind == FeatureKind.Amenity ? "Olanak" : "Özellik")</small>
+                @if (!item.IsActive) { <span class="badge text-bg-secondary">Pasif katalog kaydı</span> }
+            </div>
+            <div class="col-4">
+                @if (item.Kind == FeatureKind.Feature)
+                {
+                    <label for="quantity-@item.Id" class="form-label small">Adet</label>
+                    <input id="quantity-@item.Id" name="@(prefix + ".Quantity")" type="number" min="1" max="999" value="@item.Quantity" class="form-control form-control-sm" />
+                }
+                else { <input type="hidden" name="@(prefix + ".Quantity")" value="1" /> }
+            </div>
+        </div>
+    }
+</fieldset>
+<fieldset class="border rounded p-3 mb-3">
+    <legend class="float-none w-auto px-2 fs-6">Odaya ait ek hizmetler</legend>
+    @if (ViewData["RoomExtrasEnabled"] is not true)
+    { <p class="small text-muted">Ek hizmet modülü kapalı. Mevcut atamalar korunur; bu formdan değiştirilemez.</p> }
+    else if (ViewData["CanEditRoomExtras"] is true)
+    {
+        <input type="hidden" name="Options.EditExtras" value="true" />
+        <p class="form-text">Seçtiğiniz hizmetlerin bu odaya ait fiyatını girin. Değişiklikler mevcut rezervasyonların tutarını değiştirmez.</p>
+        @if (Model.Extras.Count == 0) { <p class="small text-muted">Bu otelde henüz ek hizmet tanımlanmamış.</p> }
+        @for (var i = 0; i < Model.Extras.Count; i++)
+        {
+            var item = Model.Extras[i]; var prefix = $"Options.Extras[{i}]";
+            <div class="row g-2 align-items-center mb-2">
+                <div class="col-sm-7">
+                    <input type="hidden" name="@(prefix + ".Id")" value="@item.Id" />
+                    <input id="extra-@item.Id" type="checkbox" name="@(prefix + ".Selected")" value="true" checked="@item.Selected" class="form-check-input" />
+                    <label for="extra-@item.Id">@item.Name</label>
+                    @if (!item.IsActive) { <span class="badge text-bg-secondary">Pasif katalog kaydı</span> }
+                </div>
+                <div class="col-sm-5">
+                    <label for="extra-price-@item.Id" class="form-label small">@(item.PricingType == ExtraServicePricingType.PerPersonPerNight ? "TL / yetişkin / gece" : "TL / rezervasyon")</label>
+                    <input id="extra-price-@item.Id" name="@(prefix + ".Price")" type="number" min="0" step="0.01" value="@item.Price" class="form-control form-control-sm" />
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        <p class="small text-muted">Ek hizmet atamalarını değiştirme yetkiniz yok. Mevcut atamalar korunur.</p>
+        @foreach (var item in Model.Extras.Where(e => e.Selected)) { <p class="small">@item.Name — @item.Price TL</p> }
+    }
+</fieldset>
+<p class="form-text">Çocuk yaş bantları ve ücretleri ile genel kalış koşulları <a href="/Admin/StayRules">Konaklama ve Rezervasyon Kuralları</a> ekranından yönetilir. Bu formda odaya ait çocuk limiti ve kişi ücretleri düzenlenir.</p>

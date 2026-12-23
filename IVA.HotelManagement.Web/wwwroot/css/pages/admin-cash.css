@@ -1,0 +1,76 @@
+/* 05.10.2026 (Faz 6.2): Kasa sayfası */
+
+.cash-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--admin-space-3);
+}
+
+.cash-quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--admin-space-1);
+}
+
+.cash-range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--admin-space-2);
+}
+
+.cash-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+    .cash-field .filter-label { margin: 0; }
+
+.cash-summary { margin-bottom: var(--admin-space-4); }
+
+    .cash-summary tfoot td {
+        background: var(--admin-surface-muted);
+        border-top: 1px solid var(--admin-border);
+    }
+
+    .cash-summary .cash-total td { font-weight: 600; }
+
+    .cash-summary .cash-net td {
+        font-size: var(--admin-fs-md);
+        color: var(--admin-primary);
+    }
+
+.cash-hint {
+    margin: var(--admin-space-2) 0 0;
+    font-size: var(--admin-fs-xs);
+    color: var(--admin-text-muted);
+}
+
+.cash-section-title {
+    font-size: var(--admin-fs-md);
+    font-weight: 600;
+    margin: 0 0 var(--admin-space-3);
+}
+
+    .cash-section-title span { font-weight: 400; font-size: var(--admin-fs-sm); }
+
+#cashEntries tr.is-out td strong { color: var(--admin-danger); }
+
+#cashSummary, #cashEntries { min-width: 0; }
+#cashSummary td, #cashEntries td { font-variant-numeric: tabular-nums; }
+
+/* Dar ekranda yalnız ad + net / tutar; tür ve yöntem misafirin altında */
+@media (max-width: 575px) {
+    .cash-wide { display: none; }
+    .cash-range { width: 100%; }
+    .cash-field { flex: 1 1 0; min-width: 0; }
+}
+
+/* SaaS düzeltmesi (Heritage'da da eksik): admin.css yalnız tbody hücrelerine iç boşluk verir; özet tablonun alt satırları
+   (toplam, gider, tahsilat − gider) sütunlarla hizalı olsun. */
+#cashSummary tfoot td { padding: 0.6rem 0.75rem; vertical-align: middle; }
+@media (max-width: 768px) { #cashSummary tfoot td { padding: 0.45rem 0.5rem; } }
+@media (max-width: 576px) { #cashSummary tfoot td { padding: 0.35rem 0.4rem; } }

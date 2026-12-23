@@ -1,0 +1,40 @@
+@model IVA.HotelManagement.Web.Controllers.PlatformMfaViewModel
+@{ Layout = null; var twoFactorPath = IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.TwoFactorFor(IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.IsPlatformHost(Context)); }
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" />
+<meta name="referrer" content="no-referrer"><title>IVA Platform — İki adımlı doğrulama</title>
+<style>body{font:1rem system-ui;background:#f4f5f7;color:#18263d;margin:0;padding:1rem}main{max-width:34rem;margin:5vh auto;background:white;padding:2rem;border-radius:1rem}input,button{font:inherit;padding:.8rem;max-width:100%;box-sizing:border-box}button{background:#18263d;color:white;border:0;border-radius:.4rem}label{display:block;margin-top:1rem}code{display:block;overflow-wrap:anywhere;padding:1rem;background:#eee}.setup-qr{display:block;width:100%;max-width:20rem;height:auto;margin:1rem auto;background:white;image-rendering:pixelated}.manual-setup{margin:1rem 0}.validation-summary-errors{color:#a31621}</style></head>
+<body><main><h1>İki adımlı doğrulama</h1>
+@if (Model.Enroll)
+{
+    <p>Telefonunuzdaki doğrulayıcı uygulamada hesap ekleme ekranını açın ve <strong>QR kodu tara</strong> seçeneğini seçin. Aşağıdaki QR kodu taratın, ardından uygulamanın ürettiği 6 haneli kodu girin.</p>
+    @if (Model.QrCodeDataUri != null)
+    {
+        <img id="setup-qr" class="setup-qr" src="@Model.QrCodeDataUri" alt="IVA Platform doğrulayıcı kurulum QR kodu" />
+    }
+    <p>Bu sayfa iPhone'unuzda açıksa QR kodu bilgisayarınızda açıp telefonunuzla tarayabilirsiniz.</p>
+    <details class="manual-setup"><summary>QR kodu tarayamıyorum — elle kur</summary>
+        <p>Hesap adı: IVA Platform. Anahtar aşağıdaki değer; tür zamana dayalı (TOTP), 6 hane, 30 saniye.</p>
+        <code id="setup-key">@Model.SetupKey</code>
+    </details>
+    <p>QR kodu ve kurulum anahtarını kimseyle paylaşmayın.</p>
+}
+else
+{
+    <p>Doğrulayıcı uygulamanızdaki 6 haneli kodu girin. Kullanılmış kodla yeniden giriş yapılamaz; sonraki kodu bekleyin.</p>
+}
+<div asp-validation-summary="All" role="alert"></div>
+<form action="@twoFactorPath" asp-antiforgery="true" method="post" autocomplete="off">
+    <label for="code">Doğrulama kodu</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required autofocus>
+    <button type="submit">Doğrula</button>
+</form>
+@if (!Model.Enroll)
+{
+    <details><summary>Telefonuma erişemiyorum</summary><p>Tek kullanımlık kurtarma kodunuzla yeni bir doğrulayıcı kurabilirsiniz. Yeni kurulum tamamlanana kadar platforma erişim verilmez.</p>
+    <form action="@twoFactorPath" asp-antiforgery="true" method="post" autocomplete="off">
+        <input type="hidden" name="recovery" value="true"><label for="recovery-code">Kurtarma kodu</label>
+        <input id="recovery-code" name="code" autocomplete="off" maxlength="64" required><button type="submit">Yeni cihaz kur</button>
+    </form></details>
+}
+<p><a href="@IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.LoginFor(IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.IsPlatformHost(Context))">Parola ile yeniden başla</a></p>
+</main></body></html>

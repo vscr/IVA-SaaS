@@ -1,0 +1,1744 @@
+@using IVA.HotelManagement.Core.Constants
+@model Dictionary<string, string?>
+@inject Microsoft.Extensions.Options.IOptions<IVA.HotelManagement.Web.Tenancy.TenantHostingOptions> TenantHostingOptions
+
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    // Heritage Site Ayarları düzeni (tasarım T3h). Sekme sırası Heritage ile aynı; Heritage'daki "Entegrasyon" (KBS, Kanal
+    // Yönetimi görünürlüğü) yerine SaaS'ta paketteki modüller gösterilir. Hedefe özgü alanlar (işletme ve marka
+    // bilgileri, bildirim tercihleri, azami çocuk sayısı, tek dilli yasal metinler) Heritage kartlarına yerleşir.
+    var heroSlides = IVA.HotelManagement.Core.Helpers.HeroSlides.FromSettings(Model);
+    var homeVideo = IVA.HotelManagement.Core.Helpers.HomePromoVideo.FromSettings(Model);
+    var logoUrl = Model.GetValueOrDefault("logo_url") ?? "";
+    var faviconUrl = Model.GetValueOrDefault("favicon_url") ?? "/favicon.ico";
+    var hasCustomFavicon = !string.Equals(faviconUrl, "/favicon.ico", StringComparison.OrdinalIgnoreCase);
+    var heroOverlay = Model.GetValueOrDefault("hero_overlay_opacity") ?? "0.55";
+
+    // iCal senkron limiti /Admin/Calendar/IcalSettings sayfasında tek genel ayardır (ical_sync_months, 16.11.2026).
+    var whatsappNumber = Model.GetValueOrDefault("whatsapp_number") ?? "";
+    var contactAddress = Model.GetValueOrDefault("contact_address") ?? "İzmir, Türkiye";
+    var contactPhone = Model.GetValueOrDefault("contact_phone") ?? "+90 (5XX) XXX XX XX";
+    var contactEmail = Model.GetValueOrDefault("contact_email") ?? "";
+    var contactMapUrl = Model.GetValueOrDefault("contact_map_url") ?? "";
+    var contactMapDisabled = MapEmbed.IsDisabled(Model.GetValueOrDefault(MapEmbed.DisabledKey));
+    string ContactText(string key) => Model.GetValueOrDefault(key) ?? "";
+    var mailSettings = ViewBag.MailSettings as IVA.HotelManagement.Core.Models.SmtpSettings ?? new IVA.HotelManagement.Core.Models.SmtpSettings();
+    var mailRecipients = string.Join(Environment.NewLine, mailSettings.GetAdminEmails());
+    var canManageSmtp = ViewBag.CanManageSmtp is true;
+    var hasMailPassword = ViewBag.HasMailPassword is true;
+    var mailReady = mailSettings.IsEnabled && !string.IsNullOrWhiteSpace(mailSettings.Host) && !string.IsNullOrWhiteSpace(mailSettings.FromEmail);
+    var instagramUrl = Model.GetValueOrDefault("instagram_url") ?? "";
+    var siteName = Model.GetValueOrDefault("site_name") ?? "";
+    var reservationCodePrefix = Model.TryGetValue(IVA.HotelManagement.Core.Helpers.ReservationCode.SettingKey, out var configuredPrefix)
+        ? configuredPrefix ?? "" : IVA.HotelManagement.Core.Helpers.ReservationCode.DefaultPrefix;
+    var businessName = Model.GetValueOrDefault("business_name") ?? siteName;
+    var businessType = Model.GetValueOrDefault("business_type") ?? "Hotel";
+    var siteTagline = Model.GetValueOrDefault("site_tagline") ?? "";
+    var footerText = Model.GetValueOrDefault("footer_text") ?? "";
+    var facebookUrl = Model.GetValueOrDefault("facebook_url") ?? "";
+    var youtubeUrl = Model.GetValueOrDefault("youtube_url") ?? "";
+    var googleBusinessUrl = Model.GetValueOrDefault("google_business_url") ?? "";
+    var googleAnalyticsId = Model.GetValueOrDefault("google_analytics_id") ?? "";
+    var maximumChildCount = Model.GetValueOrDefault("maximum_child_count") ?? "4";
+    var privacyPolicy = Model.GetValueOrDefault("privacy_policy") ?? "";
+    var kvkkText = Model.GetValueOrDefault("kvkk_text") ?? "";
+    var termsText = Model.GetValueOrDefault("terms_text") ?? "";
+    var notifyNewReservation = Model.GetValueOrDefault("notify_new_reservation") != "false";
+    var notifyCancellation = Model.GetValueOrDefault("notify_cancellation") != "false";
+    var notifyPayment = Model.GetValueOrDefault("notify_payment") != "false";
+    var notifyCheckInReminder = Model.GetValueOrDefault("notify_checkin_reminder") != "false";
+    var notifyIcal = Model.GetValueOrDefault("notify_ical") != "false";
+    // W-03: varsayılan metin yok (eski sabit metin otelin ayarlarıyla çelişiyordu); aynen kayıtlıysa da boş gösterilir.
+    var reservationInfoTr = ReservationInfoNotes.Effective(Model.GetValueOrDefault(ReservationInfoNotes.SettingKey("tr"))) ?? "";
+    var reservationInfoEn = ReservationInfoNotes.Effective(Model.GetValueOrDefault(ReservationInfoNotes.SettingKey("en"))) ?? "";
+    var reservationInfoAr = ReservationInfoNotes.Effective(Model.GetValueOrDefault(ReservationInfoNotes.SettingKey("ar"))) ?? "";
+
+    @* Tema *@
+    // Tema (docs/THEME_REDESIGN.md): değerler ThemeResolver kuralıyla çözülür (eksik/bozuk alan temanın varsayılanı).
+    // Kayıt doğrulamadan geçmediyse form, girilen değerlerle geri döner (TempData ThemeDraft).
+    var resolvedTheme = ThemeSettings.Resolve(Model);
+    var themeDraft = TempData[IVA.HotelManagement.Web.Controllers.Admin.SiteSettingsController.ThemeDraftKey] is string draftJson
+        ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string?>>(draftJson) ?? new()
+        : new Dictionary<string, string?>();
+    string ThemeField(string key, string resolved) => themeDraft.TryGetValue(key, out var d) && d != null ? d : resolved;
+    var themeColorPrimary = ThemeField(ThemeCatalog.KeyPrimary, resolvedTheme.Light.Primary);
+    var themeColorAccent = ThemeField(ThemeCatalog.KeyAccent, resolvedTheme.Light.Accent);
+    var themeColorBg = ThemeField(ThemeCatalog.KeyBg, resolvedTheme.Light.Bg);
+    var themeColorSurface = ThemeField(ThemeCatalog.KeySurface, resolvedTheme.Light.Surface);
+    var themeColorText = ThemeField(ThemeCatalog.KeyText, resolvedTheme.Light.Text);
+    var themeColorMuted = ThemeField(ThemeCatalog.KeyMuted, resolvedTheme.Light.Muted);
+    var themeColorBorder = ThemeField(ThemeCatalog.KeyBorder, resolvedTheme.Light.Border);
+    var themeFontHeading = ThemeField(ThemeCatalog.KeyFontHeading, resolvedTheme.HeadingFont);
+    var themeFontBody = ThemeField(ThemeCatalog.KeyFontBody, resolvedTheme.BodyFont);
+    var themeBtnRadius = resolvedTheme.ButtonRadiusCss;
+    var themeCardRadius = resolvedTheme.CardRadiusCss;
+    var themeMode = ThemeField(ThemeCatalog.KeyMode, resolvedTheme.Mode);
+    var btnRadiusNum = resolvedTheme.ButtonRadius;
+    var cardRadiusNum = resolvedTheme.CardRadius;
+    // Seçili renk takımı (docs/THEME_PALETTES.md §6): kayıtlı theme_palette_id. Eski kayıtlarda (anahtar yok) hiçbir kart
+    // seçili görünmez; otomatik eşleme yapılmaz (§7).
+    var selectedPalette = ThemeCatalog.FindPalette(ThemeField(ThemeCatalog.KeyPaletteId, resolvedTheme.Palette?.Id ?? ""));
+    // Kayıtlı (sitede kullanılan) seçim — formdaki taslaktan bağımsız. "Şu an kullanılan" kartı, kartlardaki
+    // "Kullanılıyor" rozeti ve JS'in "Değişiklik kaydedilmedi" karşılaştırması bunu kullanır.
+    var savedPalette = resolvedTheme.Palette;
+    var savedThemeName = ThemeCatalog.Find(Model.GetValueOrDefault(ThemeCatalog.KeyThemeId))?.Name;
+    var savedSwatchBg = resolvedTheme.IsDark ? resolvedTheme.Dark.Bg : resolvedTheme.Light.Bg;
+    var savedSwatchSurface = resolvedTheme.IsDark ? resolvedTheme.Dark.Surface : resolvedTheme.Light.Surface;
+    var savedSwatchText = resolvedTheme.IsDark ? resolvedTheme.Dark.Text : resolvedTheme.Light.Text;
+    var themeSavedJson = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, string>
+    {
+        ["paletteId"] = savedPalette?.Id ?? "",
+        ["colorPrimary"] = resolvedTheme.Light.Primary, ["colorAccent"] = resolvedTheme.Light.Accent,
+        ["colorBg"] = resolvedTheme.Light.Bg, ["colorSurface"] = resolvedTheme.Light.Surface,
+        ["colorText"] = resolvedTheme.Light.Text, ["colorMuted"] = resolvedTheme.Light.Muted,
+        ["colorBorder"] = resolvedTheme.Light.Border,
+        ["fontHeading"] = resolvedTheme.HeadingFont, ["fontBody"] = resolvedTheme.BodyFont,
+        ["btnRadius"] = resolvedTheme.ButtonRadiusCss, ["cardRadius"] = resolvedTheme.CardRadiusCss,
+        ["themeMode"] = resolvedTheme.Mode,
+    });
+    // Kart rozeti (metin + simge; renk tek ipucu değil). Aynı metinler admin-theme-selection.js BADGES'tadır.
+    string PaletteBadge(string state) => state switch
+    {
+        "in-use" => "Kullanılıyor",
+        "pending" => "Seçildi — kaydedilmedi",
+        "previous" => "Şu an kullanılan",
+        _ => "",
+    };
+    string PaletteBadgeIcon(string state) => state switch
+    {
+        "in-use" => "bi-check-circle-fill",
+        "pending" => "bi-pencil-fill",
+        "previous" => "bi-check2",
+        _ => "",
+    };
+    var themeWarnings = ThemeSettings.ContrastWarnings(resolvedTheme);
+    // Koyu palet: panel önizlemesi (theme-preview.js) ThemeMarkup.Variables'ın koyu bloğunu bununla kurar.
+    object DarkJson(ThemeDarkPalette d) => new { bg = d.Bg, surface = d.Surface, text = d.Text, muted = d.Muted, border = d.Border, field = d.Field, deep = d.Deep, accentOnDark = d.AccentOnDark };
+    // Panel JS'i takımları ve koyu paletleri bu tek JSON'dan okur (elle yazılmış ikinci kopya yok).
+    var themePanelJson = System.Text.Json.JsonSerializer.Serialize(new
+    {
+        palettes = ThemeCatalog.Palettes.ToDictionary(p => p.Id, p => new
+        {
+            primary = p.Light.Primary, accent = p.Light.Accent, bg = p.Light.Bg, surface = p.Light.Surface,
+            text = p.Light.Text, muted = p.Light.Muted, border = p.Light.Border,
+            mode = p.DefaultMode, dark = DarkJson(p.Dark),
+            detail = p.Name + ": " + p.Character + " Yakıştığı otel tipi: " + p.Fits
+        }),
+        // Takım seçilmemişse (eski kayıt) koyu palet temadan gelir.
+        themeDark = DarkJson(resolvedTheme.Theme.Dark),
+        // Koyu paletin ait olduğu vurgu (ResolvedTheme.DefaultAccent): takım yoksa temanın açık vurgusu.
+        themeAccent = resolvedTheme.Theme.Light.Accent
+    });
+
+    @* Etkin bölüm — adresten (/Admin/Branding, /Admin/PaymentMethods …; SiteSettingsController.Index) *@
+    // Menü yeniden gruplaması (Codex panel menü incelemesi §4, 06.11.2026): eski yedi sekme menüde ayrı ekranlardır ve
+    // yalnız kendi kartlarını basar. 07.11.2026'dan beri her bölümün kendi İngilizce adresi var; formlar o adrese
+    // (/Admin/{Bölüm}/Update…) gönderir ve kayıttan sonra aynı adrese döner. Eski ?tab= adresleri kalıcı yönlenir.
+    var settingsSection = ViewBag.SettingsSection as IVA.HotelManagement.Web.Infrastructure.AdminMenu.SettingsSection
+        ?? IVA.HotelManagement.Web.Infrastructure.AdminMenu.SettingsSections[0];
+    var activeTab = settingsSection.Tab;
+    string SectionPost(string action) => settingsSection.Url + "/" + action;
+    ViewData["Title"] = settingsSection.Label;
+    ViewData["ActiveMenu"] = settingsSection.MenuKey;
+    var tenantHostingEnabled = TenantHostingOptions.Value.EnableMultiTenantHosting;
+    // Canlı önizleme: çok kiracılıda misafir sitesi yalnız yayındaysa açılır (SetupRedirectMiddleware, SitePublication);
+    // kapalıysa iframe "Yakında" sayfasına düşeceği için hiç yüklenmez, açıklama gösterilir.
+    var previewSiteOpen = !tenantHostingEnabled || SitePublication.IsPublicOpen(
+        Model.GetValueOrDefault(SitePublication.SetupCompletedKey), Model.GetValueOrDefault(SitePublication.PublishedKey));
+    // Birden çok kartı olan ekranlarda her kartın ayrı kaydedildiği üstte söylenir (Codex §3 "Sekme ve kayıt").
+    // Site adresi kartı 16.11.2026'da kaldırıldı (adres platformdan, docs/TENANT_PLATFORM_ONBOARDING.md "Site adresi"); otel adı Ana Sayfa ve Marka'daki Otel Adı ve Tanıtım kartındadır (Tesis Kimliği ekranı kaldırıldı).
+    var multiCardSection = activeTab is "marka" or "kurallar" or "sirket" or "iletisim" or "odeme" or "eposta";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-sitesettings.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div>
+        <h1 class="admin-page-title">@settingsSection.Label</h1>
+        <p class="admin-page-subtitle">@settingsSection.Subtitle</p>
+        @if (multiCardSection)
+        {
+            <p class="admin-page-subtitle mb-0" data-settings-save-note>
+                <i class="bi bi-info-circle me-1" aria-hidden="true"></i> Her kart kendi düğmesiyle ayrı kaydedilir; bir kartı kaydetmek diğer kartlardaki değişiklikleri kaydetmez.
+            </p>
+        }
+    </div>
+    <a href="/" target="_blank" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-box-arrow-up-right me-1"></i> Siteyi Aç
+    </a>
+</div>
+
+@* ── KAYIT ── Kayıt sonucu yalnız kısa bildirimdir (toast, Views/Shared/_Toasts.cshtml); kayıt kendi kartına döner.
+   Kartlar data-flash-section; dosya yüklemeyen formlar data-partial-submit ile sayfa yenilenmeden kaydedilir.
+   Dosya yükleyen ve slayt sırası/silme formları tam sayfa kalır (önizleme betikleri yüklemede bağlanır, logo menüde de
+   görünür); onlar da kayıttan sonra kendi kartına (#parça) döner. Ödeme kartları kendi fetch akışını kullanır. *@
+
+@* ══════════════════════════════════════
+   ANA SAYFA VE MARKA (Web Sitesi) — eski Genel sekmesinin logo, favicon, slayt, koyu katman, slogan ve alt bilgisi
+══════════════════════════════════════ *@
+@if (activeTab == "marka")
+{
+<div class="tab-pane" id="tab-marka">
+    <div class="row g-4">
+
+        @* Logo *@
+        <div class="col-lg-6">
+            <div class="table-card" style="padding:1.5rem;height:100%;" id="brandLogoCard" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-stars me-1"></i> Site Logosu</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">Üst menüde (header) işletme adının yanında ve arama motoru bilgilerinde kullanılır. Şeffaf PNG önerilir. Boşsa varsayılan amblem kullanılır.</p>
+                <div style="background:#2b2b2e;border-radius:8px;padding:1rem;display:flex;align-items:center;justify-content:center;margin-bottom:1rem;min-height:90px;">
+                    @if (!string.IsNullOrWhiteSpace(logoUrl))
+                    {
+                        <img src="@logoUrl" alt="Logo" style="height:56px;width:auto;max-width:100%;object-fit:contain;" />
+                    }
+                    else
+                    {
+                        <span style="font-size:0.8rem;color:rgba(255,255,255,0.45);">Henüz logo yüklenmedi</span>
+                    }
+                </div>
+                <form action="@SectionPost("UploadBrandImage")" asp-antiforgery="true" method="post" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="marka" />
+                    <input type="hidden" name="imageType" value="logo" />
+                    <div class="d-flex gap-2 align-items-end">
+                        <div class="flex-fill">
+                            <input type="file" name="photo" accept=".png,.jpg,.jpeg,.webp"
+                                   class="form-control form-control-sm" required />
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-admin-primary">
+                            <i class="bi bi-cloud-upload me-1"></i> @(string.IsNullOrWhiteSpace(logoUrl) ? "Yükle" : "Değiştir")
+                        </button>
+                    </div>
+                    <small class="text-muted">PNG (şeffaf), JPG, WEBP — max 10 MB</small>
+                </form>
+                @if (!string.IsNullOrWhiteSpace(logoUrl))
+                {
+                    <form action="@SectionPost("DeleteBrandImage")" asp-antiforgery="true" method="post" class="mt-2"
+                          data-confirm="Yüklenen logo silinip varsayılana dönülsün mü?">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnTab" value="marka" />
+                        <input type="hidden" name="imageType" value="logo" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                            <i class="bi bi-trash me-1"></i> Logoyu sil (varsayılana dön)
+                        </button>
+                    </form>
+                }
+            </div>
+        </div>
+
+        @* Favicon *@
+        <div class="col-lg-6">
+            <div class="table-card" style="padding:1.5rem;height:100%;" id="faviconCard" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-browser-chrome me-1"></i> Favicon (sekme ikonu)</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">Tarayıcı sekmesinde görünen küçük ikon. Kare PNG (ör. 32×32 veya 192×192) önerilir. Boşsa varsayılan kullanılır.</p>
+                <div style="background:#f1f1f4;border:1px solid #e1e1e4;border-radius:8px;padding:1rem;display:flex;align-items:center;gap:0.75rem;margin-bottom:1rem;min-height:90px;">
+                    @if (hasCustomFavicon)
+                    {
+                        <img src="@faviconUrl" alt="Favicon" style="width:48px;height:48px;object-fit:contain;" />
+                        <span class="text-muted" style="font-size:0.8rem;">Önizleme</span>
+                    }
+                    else
+                    {
+                        @* SaaS: hedefte varsayılan /favicon.ico dosyası yok; kırık görsel yerine boş durum. *@
+                        <i class="bi bi-browser-chrome text-muted" style="font-size:2rem;width:48px;text-align:center;"></i>
+                        <span class="text-muted" style="font-size:0.8rem;">Varsayılan (yüklenmedi)</span>
+                    }
+                </div>
+                <form action="@SectionPost("UploadBrandImage")" asp-antiforgery="true" method="post" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="marka" />
+                    <input type="hidden" name="imageType" value="favicon" />
+                    <div class="d-flex gap-2 align-items-end">
+                        <div class="flex-fill">
+                            <input type="file" name="photo" accept=".png,.jpg,.jpeg,.webp"
+                                   class="form-control form-control-sm" required />
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-admin-primary">
+                            <i class="bi bi-cloud-upload me-1"></i> @(hasCustomFavicon ? "Değiştir" : "Yükle")
+                        </button>
+                    </div>
+                    <small class="text-muted">PNG, JPG, WEBP — max 10 MB</small>
+                </form>
+                @if (hasCustomFavicon)
+                {
+                    <form action="@SectionPost("DeleteBrandImage")" asp-antiforgery="true" method="post" class="mt-2"
+                          data-confirm="Yüklenen favicon silinip varsayılana dönülsün mü?">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnTab" value="marka" />
+                        <input type="hidden" name="imageType" value="favicon" />
+                        <button type="submit" class="btn btn-sm btn-outline-danger">
+                            <i class="bi bi-trash me-1"></i> Favicon'u sil (varsayılana dön)
+                        </button>
+                    </form>
+                }
+            </div>
+        </div>
+
+        @* Hero Görseli — Heritage: tam genişlik, ızgara *@
+        <div class="col-12">
+            <div class="table-card" style="padding:1.5rem;height:100%;" id="heroSlidesCard" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;">
+                    <i class="bi bi-images me-1"></i> Ana Sayfa Kapak Görselleri
+                    <span class="text-muted" style="font-weight:400;font-size:0.8rem;">(@heroSlides.Count / @IVA.HotelManagement.Core.Helpers.HeroSlides.MaxSlides)</span>
+                </h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">
+                    Ana sayfanın tam ekran kapak bölümünde sırayla geçer (tek fotoğrafta sabit durur).
+                    Yüksek çözünürlüklü <strong>yatay</strong> fotoğraf kullanın (en az 1920×1080). Kare veya dikey
+                    fotoğraf geniş ekranı doldurmak için büyütülüp kırpılır; bulanık ve fazla yakın görünür.
+                    Sıra okları ile değişir.
+                </p>
+
+                @if (heroSlides.Count > 0)
+                {
+                    <div class="hero-slide-admin-grid">
+                        @for (var i = 0; i < heroSlides.Count; i++)
+                        {
+                            var slide = heroSlides[i];
+                            <div class="hero-slide-admin-item" data-hero-original="@slide">
+                                <img src="@MediaUrl.Image(slide, 480, 320)" alt="Slayt @(i + 1)" loading="lazy" />
+                                <span class="hero-slide-admin-no">@(i + 1)</span>
+                                @* Boyut uyarısı admin-sitesettings-panel.js'te orijinal dosyanın ölçüsüne göre doldurulur. *@
+                                <span class="hero-slide-admin-warn" hidden></span>
+                                <div class="hero-slide-admin-actions">
+                                    @if (i > 0)
+                                    {
+                                        <form action="@SectionPost("MoveHeroSlide")" asp-antiforgery="true" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="returnTab" value="marka" />
+                                            <input type="hidden" name="path" value="@slide" />
+                                            <input type="hidden" name="direction" value="-1" />
+                                            <button type="submit" title="Öne al" aria-label="Slaytı öne al"><i class="bi bi-arrow-left"></i></button>
+                                        </form>
+                                    }
+                                    @if (i < heroSlides.Count - 1)
+                                    {
+                                        <form action="@SectionPost("MoveHeroSlide")" asp-antiforgery="true" method="post">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="returnTab" value="marka" />
+                                            <input type="hidden" name="path" value="@slide" />
+                                            <input type="hidden" name="direction" value="1" />
+                                            <button type="submit" title="Sona al" aria-label="Slaytı sona al"><i class="bi bi-arrow-right"></i></button>
+                                        </form>
+                                    }
+                                    <form action="@SectionPost("DeleteHeroSlide")" asp-antiforgery="true" method="post"
+                                          data-confirm="Bu slaytı silmek istediğinize emin misiniz?">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="returnTab" value="marka" />
+                                        <input type="hidden" name="path" value="@slide" />
+                                        <button type="submit" class="is-danger" title="Sil" aria-label="Slaytı sil"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div style="width:100%;height:140px;
+                        background:linear-gradient(135deg,#1a1510,#2a2018);
+                        border-radius:8px;display:flex;flex-direction:column;
+                        align-items:center;justify-content:center;
+                        color:rgba(255,255,255,0.3);margin-bottom:1rem;">
+                        <i class="bi bi-images" style="font-size:2.5rem;"></i>
+                        <span style="font-size:0.85rem;margin-top:0.5rem;">Henüz slayt yok (renk geçişi kullanılıyor)</span>
+                    </div>
+                }
+
+                @if (heroSlides.Count < IVA.HotelManagement.Core.Helpers.HeroSlides.MaxSlides)
+                {
+                    <form action="@SectionPost("UploadHeroSlides")" asp-antiforgery="true"
+                          method="post" enctype="multipart/form-data"
+                          data-max-upload-bytes="@IVA.HotelManagement.Web.Infrastructure.UploadLimits.MaximumBatchBytes">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnTab" value="marka" />
+                        <div class="d-flex gap-2 align-items-end mb-2">
+                            <div class="flex-fill">
+                                <input type="file" name="photos" accept=".jpg,.jpeg,.png,.webp" multiple
+                                       class="form-control form-control-sm" required />
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-admin-primary">
+                                <i class="bi bi-cloud-upload me-1"></i> Slayt Ekle
+                            </button>
+                        </div>
+                        <small class="text-muted">JPG, PNG, WEBP — dosya başına en fazla 10 MB, bir yüklemede toplam 80 MB. Daha fazla dosyayı ayrı gruplar halinde yükleyin.</small>
+                    </form>
+                }
+
+                @* Koyu katman (overlay) ayarı *@
+                <hr style="border-color:rgba(0,0,0,0.06);margin:1rem 0;" />
+                <div id="heroOverlay" data-flash-section><form data-partial-submit action="@SectionPost("UpdateHeroOverlay")" asp-antiforgery="true" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="marka" />
+                    <label class="form-label" style="font-size:0.82rem;font-weight:500;">
+                        Koyu Katman Yoğunluğu
+                        <small class="text-muted d-block">
+                            Fotoğraf üzerindeki karanlık katman — metin okunurluğunu artırır (0 = şeffaf, 1 = tam siyah)
+                        </small>
+                    </label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="range" name="overlayOpacity" class="form-range"
+                               min="0" max="1" step="0.05"
+                               value="@heroOverlay"
+                               oninput="document.getElementById('overlayVal').textContent = parseFloat(this.value).toFixed(2)" />
+                        <span id="overlayVal" style="font-size:0.85rem;font-weight:600;min-width:2.5rem;">@heroOverlay</span>
+                        <button type="submit" class="btn btn-sm btn-admin-primary">
+                            <i class="bi bi-check-lg"></i>
+                        </button>
+                    </div>
+                </form></div>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <div class="table-card" style="padding:1.5rem;" id="homeVideoSettings" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-play-circle me-1"></i> Ana Sayfa Tanıtım Videosu</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">
+                    Video, rezervasyon alanıyla odalar arasında tam genişlikte ve 16:9 oranında görünür.
+                    Sayfa açıldığında sessiz, otomatik ve döngüde oynar. Oynatıcı kontrolleri ve ek düğmeler gösterilmez.
+                </p>
+                <form data-partial-submit action="@SectionPost("UpdateHomeVideo")" asp-antiforgery="true" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="marka" />
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" name="enabled" value="true" id="homeVideoEnabled" checked="@homeVideo.Enabled" />
+                        <label class="form-check-label" for="homeVideoEnabled">Ana sayfada göster</label>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="homeVideoUrl">YouTube video bağlantısı</label>
+                        <input class="form-control" type="url" name="videoUrl" id="homeVideoUrl" value="@homeVideo.WatchUrl"
+                               maxlength="2048" placeholder="https://www.youtube.com/watch?v=…" aria-describedby="homeVideoUrlHelp" />
+                        <small id="homeVideoUrlHelp" class="text-muted">YouTube paylaşım, video veya Shorts bağlantısını girin. Videonun başka sitelerde oynatılmasına izin verilmiş olmalıdır.</small>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-admin-primary"><i class="bi bi-check-lg me-1"></i> Videoyu Kaydet</button>
+                    @if (homeVideo.WatchUrl is not null)
+                    {
+                        <a href="@homeVideo.WatchUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary ms-2">YouTube'da kontrol et</a>
+                    }
+                </form>
+            </div>
+        </div>
+
+        @* Otel adı ve tanıtım (16.11.2026): Tesis Kimliği ekranı kaldırıldı; otel adı, işletme adı ve türü slogan/alt bilgi ile
+           tek kartta. Aynı eylem (UpdateBusinessIdentity) yalnız formda gelen alanları yazar. *@
+        <div class="col-12">
+            <div class="table-card" style="padding:1.5rem;" id="businessIdentity" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-building me-1"></i> Otel Adı ve Tanıtım</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">
+                    Otel adı sitede, e-postalarda, PDF belgelerinde, takvim adında ve kart ekstresindeki ödeme açıklamasında görünür.
+                    Slogan otel adının yanında, alt bilgi sayfanın en altında çıkar.
+                </p>
+                <form data-partial-submit data-partial-targets="#businessIdentity,#adminBrand" action="@SectionPost("UpdateBusinessIdentity")" asp-antiforgery="true" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="marka" />
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-6">
+                            <label class="form-label" for="bizSiteName" style="font-size:0.8rem;">Otel adı (sitede görünen)</label>
+                            <input type="text" id="bizSiteName" name="siteName" maxlength="120" value="@siteName"
+                                   class="form-control form-control-sm" placeholder="Örn. Örnek Butik Otel" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="bizBusinessName" style="font-size:0.8rem;">İşletme adı</label>
+                            <input type="text" id="bizBusinessName" name="businessName" maxlength="120" value="@businessName"
+                                   class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="bizType" style="font-size:0.8rem;">İşletme tipi</label>
+                            @{
+                                // Tek tür listesi (sihirbazla aynı). Listede olmayan eski kayıt seçili ve korunur.
+                                var businessTypeOption = IVA.HotelManagement.Core.Constants.BusinessTypes.Find(businessType);
+                            }
+                            <select id="bizType" class="form-select form-select-sm" name="businessType">
+                                @foreach (var option in IVA.HotelManagement.Core.Constants.BusinessTypes.All)
+                                {
+                                    <option value="@option.Value" selected="@(businessTypeOption?.Value == option.Value)">@option.Label</option>
+                                }
+                                @if (businessTypeOption == null && !string.IsNullOrWhiteSpace(businessType))
+                                {
+                                    <option value="@businessType" selected>Diğer (kayıtlı: @businessType)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="bizTagline" style="font-size:0.8rem;">Kısa slogan</label>
+                            <input type="text" id="bizTagline" class="form-control form-control-sm" name="tagline" value="@siteTagline" />
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="bizFooter" style="font-size:0.8rem;">Alt bilgi (footer) metni</label>
+                            <input type="text" id="bizFooter" class="form-control form-control-sm" name="footerText" value="@footerText" />
+                            <div class="form-text">Türkçe sitenin alt bilgisinde görünür. Boşsa ve İngilizce/Arapça sayfalarda Diller ve Çeviriler → Site Metinleri’ndeki home.about.text çevirisi çıkar.</div>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-admin-primary mt-3">
+                        <i class="bi bi-check-lg me-1"></i> Tesis kimliğini kaydet
+                    </button>
+                </form>
+            </div>
+        </div>
+
+    </div>
+</div>
+}
+
+@* ══════════════════════════════════════
+   KONAKLAMA VE REZERVASYON KURALLARI (Tesis ve Yönetim)
+══════════════════════════════════════ *@
+@if (activeTab == "kurallar")
+{
+<div class="tab-pane" id="tab-kurallar">
+    <div class="row g-4">
+
+        @* Konaklama koşulları — site genelinde tek ayar (StayPolicy). Oda detayı ve rezervasyon ekranları buradan okur. *@
+        @{
+            var stayPolicy = IVA.HotelManagement.Core.Helpers.StayPolicy.FromSettings(Model);
+        }
+        <div class="col-12">
+            <div class="table-card" style="padding:1.5rem;" id="stayPolicyCard" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-clock me-1"></i> Konaklama Koşulları</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">
+                    Tüm odalar için geçerlidir. Oda sayfasında, rezervasyon ekranında, onay sayfasında, onay
+                    e-postasında ve PDF'te gösterilir. "Belirtilmemiş" seçilen kural misafire gösterilmez.
+                </p>
+                <form data-partial-submit action="@SectionPost("UpdateStayPolicy")" asp-antiforgery="true" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="kurallar" />
+                    <div class="row g-3">
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="stayCheckIn" style="font-size:0.8rem;">Giriş saati</label>
+                            <input type="time" id="stayCheckIn" name="checkInTime" value="@stayPolicy.CheckInText"
+                                   class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="stayCheckOut" style="font-size:0.8rem;">Çıkış saati</label>
+                            <input type="time" id="stayCheckOut" name="checkOutTime" value="@stayPolicy.CheckOutText"
+                                   class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="stayPets" style="font-size:0.8rem;">Evcil hayvan</label>
+                            <select id="stayPets" name="petsPolicy" class="form-select form-select-sm">
+                                <option value="" selected="@(stayPolicy.PetsAllowed == null)">Belirtilmemiş</option>
+                                <option value="allowed" selected="@(stayPolicy.PetsAllowed == true)">Kabul ediliyor</option>
+                                <option value="not_allowed" selected="@(stayPolicy.PetsAllowed == false)">Kabul edilmiyor</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label class="form-label" for="staySmoking" style="font-size:0.8rem;">Sigara</label>
+                            <select id="staySmoking" name="smokingPolicy" class="form-select form-select-sm">
+                                <option value="" selected="@(stayPolicy.SmokingAllowed == null)">Belirtilmemiş</option>
+                                <option value="allowed" selected="@(stayPolicy.SmokingAllowed == true)">İçilebilir</option>
+                                <option value="not_allowed" selected="@(stayPolicy.SmokingAllowed == false)">İçilmez</option>
+                            </select>
+                        </div>
+                    </div>
+                    <p class="text-muted" style="font-size:0.78rem;margin:0.75rem 0;">
+                        <i class="bi bi-info-circle me-1"></i> Yasal metinler (<a href="/Admin/PageManagement">Sayfalar ve Yasal Metinler</a>) serbest metindir ve bu
+                        ayarla otomatik eşlenmez. Saat ya da kural değiştirirseniz koşul metinlerini de güncelleyin.
+                        En az gece ve giriş/çıkış kapalı günler <a href="/Admin/Prices#kisitlar">Fiyatlar → Satışa kapatma ve en az gece</a>'nda;
+                        ücretsiz iptal, ön ödeme ve gelmeyen misafir koşulları <a href="/Admin/CancellationPolicy">İptal ve Ön Ödeme</a> ekranında.
+                    </p>
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-check-lg me-1"></i> Konaklama koşullarını kaydet
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        @* Çocuk politikası — yaş bantları ve bant başına ücret, site genelinde tek ayar (ChildPolicy). *@
+        @{
+            var childPolicy = IVA.HotelManagement.Core.Helpers.ChildPolicy.FromSettings(Model);
+        }
+        <div class="col-12">
+            <div class="table-card" style="padding:1.5rem;" id="childPolicyCard" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-person me-1"></i> Çocuk Politikası</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">
+                    Tüm odalar için geçerlidir. Misafir rezervasyonda her çocuğun yaşını seçer; ücret yaşın düştüğü banttan
+                    hesaplanıp toplam fiyata eklenir. İlk bant 0 yaşından, her bant bir öncekinin üst yaşından sonra başlar.
+                    Son bandın üst yaşından büyük çocuk yetişkin sayılır (kişi sayısına eklenir). Bant içindeki her çocuk
+                    odanın çocuk limitinden düşer (Oda Yönetimi → oda formu).
+                </p>
+                <form data-partial-submit action="@SectionPost("UpdateChildPolicy")" asp-antiforgery="true" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="kurallar" />
+                    @for (var i = 0; i < IVA.HotelManagement.Core.Helpers.ChildPolicy.MaxBands; i++)
+                    {
+                        var band = i < childPolicy.Bands.Count ? childPolicy.Bands[i] : null;
+                        <div class="row g-2 align-items-end mb-2" data-child-band-row>
+                            <div class="col-4 col-md-3">
+                                <label class="form-label" for="bandMaxAge@(i)" style="font-size:0.8rem;">@(i + 1). bant üst yaşı</label>
+                                <input type="number" id="bandMaxAge@(i)" name="bandMaxAge" min="0" max="17" step="1"
+                                       value="@(band?.MaxAge.ToString(System.Globalization.CultureInfo.InvariantCulture))" placeholder="@(i == 0 ? "" : "boş = yok")"
+                                       class="form-control form-control-sm" required="@(i == 0)" />
+                            </div>
+                            <div class="col-8 col-md-5">
+                                <label class="form-label" for="bandKind@(i)" style="font-size:0.8rem;">Ücret</label>
+                                <select id="bandKind@(i)" name="bandKind" class="form-select form-select-sm">
+                                    <option value="free" selected="@(band == null || band.Kind == IVA.HotelManagement.Core.Helpers.ChildFeeKind.Free)">Ücretsiz</option>
+                                    <option value="percent" selected="@(band?.Kind == IVA.HotelManagement.Core.Helpers.ChildFeeKind.Percent)">Odanın ek kişi ücretinin yüzdesi (gecelik)</option>
+                                    <option value="fixed" selected="@(band?.Kind == IVA.HotelManagement.Core.Helpers.ChildFeeKind.Fixed)">Sabit tutar (₺ / gece)</option>
+                                </select>
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="form-label" for="bandAmount@(i)" style="font-size:0.8rem;">% ya da ₺</label>
+                                <input type="text" inputmode="decimal" id="bandAmount@(i)" name="bandAmount"
+                                       value="@(band != null && band.Kind != IVA.HotelManagement.Core.Helpers.ChildFeeKind.Free ? band.Amount.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "")"
+                                       class="form-control form-control-sm" />
+                            </div>
+                        </div>
+                    }
+                    @* SaaS eki: rezervasyon formlarında seçilebilecek en fazla çocuk sayısı (Heritage'da yok). *@
+                    <div class="row g-2 align-items-end mb-2">
+                        <div class="col-4 col-md-3">
+                            <label class="form-label" for="maximumChildCount" style="font-size:0.8rem;">Azami çocuk sayısı</label>
+                            <input type="number" id="maximumChildCount" name="maximumChildCount" value="@maximumChildCount" min="0" max="8"
+                                   class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-8 col-md-9">
+                            <div class="form-text mb-1">Rezervasyon formlarında bir rezervasyonda seçilebilecek en fazla çocuk.</div>
+                        </div>
+                    </div>
+                    <p class="text-muted" style="font-size:0.78rem;margin:0.75rem 0;" data-child-policy-summary>
+                        <i class="bi bi-info-circle me-1"></i> Şu an:
+                        @for (var i = 0; i < childPolicy.Bands.Count; i++)
+                        {
+                            <span class="d-inline-block me-2">@childPolicy.DescribeBandTr(i)@(i < childPolicy.Bands.Count - 1 ? " ·" : "")</span>
+                        }
+                        · @childPolicy.AdultFromAge yaş ve üzeri yetişkin.
+                        · Ücret rezervasyon anında toplam fiyata yazılır; sonradan değiştirmek mevcut rezervasyonları etkilemez.
+                    </p>
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-check-lg me-1"></i> Çocuk koşullarını kaydet
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        @* Heritage: rezervasyonda kimlik numarası (T.C. kimlik / pasaport) *@
+        @{
+            var identityRequired = IVA.HotelManagement.Core.Helpers.GuestIdentity.IsRequiredSetting(Model);
+        }
+        <div class="col-12">
+            <div class="table-card" style="padding:1.5rem;" id="identityRequirement" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-person-vcard me-1"></i> Rezervasyonda Kimlik Numarası</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">
+                    Misafir rezervasyon ekranında T.C. vatandaşından T.C. kimlik numarası (kontrol haneleri doğrulanır), diğer misafirlerden
+                    pasaport numarası istenir. Numara otelinize özel şifrelenir, Günlük KBS'de konaklayan kaydına hazır gelir. Zorunlu yapılırsa
+                    misafir numarayı girmeden rezervasyon yapamaz.
+                </p>
+                <form data-partial-submit action="@SectionPost("UpdateIdentityRequirement")" asp-antiforgery="true" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="kurallar" />
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="identityRequired" name="required" value="true" @(identityRequired ? "checked" : "") />
+                        <label class="form-check-label" for="identityRequired" style="font-size:0.82rem;">Misafir rezervasyonunda kimlik numarası zorunlu</label>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-admin-primary mt-3"><i class="bi bi-check-lg me-1"></i> Kimlik tercihini kaydet</button>
+                </form>
+            </div>
+        </div>
+
+        @* Rezervasyon numarası — eski İşletme Kimliği kartından; aynı eylem yalnız öneki yazar. *@
+        <div class="col-12">
+            <div class="table-card" style="padding:1.5rem;" id="reservationCodePrefixCard" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-hash me-1"></i> Rezervasyon Numarası</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">
+                    Rezervasyon numaralarının başına gelen kısa önek. Panelde, e-postalarda ve belgelerde görünür.
+                </p>
+                <form data-partial-submit action="@SectionPost("UpdateBusinessIdentity")" asp-antiforgery="true" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="kurallar" />
+                    <div class="row g-2 align-items-end">
+                        <div class="col-md-4">
+                            <label class="form-label" for="reservationCodePrefix" style="font-size:0.8rem;">Rezervasyon no öneki</label>
+                            <input type="text" id="reservationCodePrefix" name="reservationCodePrefix" maxlength="10"
+                                   pattern="[A-Za-z0-9]*" value="@reservationCodePrefix" class="form-control form-control-sm" placeholder="RES" />
+                        </div>
+                    </div>
+                    <p class="text-muted" style="font-size:0.78rem;margin:0.6rem 0 0;">
+                        Örnek: <code>@IVA.HotelManagement.Core.Helpers.ReservationCode.Format(reservationCodePrefix, 12)</code>. Önek boşsa <code>#00012</code> görünür; eski rezervasyonların numarası da yeni biçimde gösterilir.
+                    </p>
+                    <button type="submit" class="btn btn-sm btn-admin-primary mt-3">
+                        <i class="bi bi-check-lg me-1"></i> Rezervasyon numarasını kaydet
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        @* Rezervasyon Bilgilendirme Notları *@
+        <div class="col-12">
+            <div class="table-card" style="padding:1.5rem;" id="reservationInfoCard" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-info-circle me-1"></i> Rezervasyon Bilgilendirme Notları</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">Rezervasyon formunun sağındaki bilgi kutusunda gösterilir. Her satır bir madde olur. Giriş/çıkış saatleri ve iptal koşulu misafire ayarlarınızdan otomatik gösterilir; buraya yazmanız gerekmez.</p>
+                <form data-partial-submit action="@SectionPost("UpdateReservationInfo")" asp-antiforgery="true" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="kurallar" />
+                    <div class="row g-3">
+                        <div class="col-lg-4">
+                            <label class="form-label">Türkçe</label>
+                            <textarea name="infoTr" class="form-control form-control-sm" rows="6" placeholder="Örn: Otoparkımız ücretsizdir.">@reservationInfoTr</textarea>
+                        </div>
+                        <div class="col-lg-4">
+                            <label class="form-label">English</label>
+                            <textarea name="infoEn" class="form-control form-control-sm" rows="6" placeholder="e.g. Free parking on site.">@reservationInfoEn</textarea>
+                        </div>
+                        <div class="col-lg-4">
+                            <label class="form-label">العربية</label>
+                            <textarea name="infoAr" class="form-control form-control-sm" rows="6" dir="rtl" placeholder="مثال: موقف سيارات مجاني.">@reservationInfoAr</textarea>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-admin-primary mt-3">
+                        <i class="bi bi-check-lg me-1"></i> Rezervasyon notlarını kaydet
+                    </button>
+                </form>
+            </div>
+        </div>
+
+    </div>
+</div>
+}
+
+@* ══════════════════════════════════════
+   İLETİŞİM VE SOSYAL BAĞLANTILAR (Web Sitesi) — iletişim bilgileri ve tüm sosyal bağlantılar tek ekranda
+══════════════════════════════════════ *@
+@if (activeTab == "iletisim")
+{
+<div class="tab-pane" id="tab-iletisim">
+    <div class="table-card" style="padding:1.5rem;" id="contactCard" data-flash-section>
+        <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-telephone me-1"></i> İletişim Bilgileri</h6>
+        <p class="text-muted" style="font-size:0.82rem;margin-bottom:1.2rem;">Ana sayfa, footer ve iletişim bölümünde gösterilir.</p>
+        <form data-partial-submit action="@SectionPost("UpdateContact")" asp-antiforgery="true" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnTab" value="iletisim" />
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">Adres</label>
+                    <input type="text" name="address" value="@contactAddress" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">Telefon</label>
+                    <input type="text" name="phone" value="@contactPhone" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">E-posta</label>
+                    <input type="email" name="email" value="@contactEmail" class="form-control form-control-sm" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label">
+                        WhatsApp Numarası
+                        <small class="text-muted">(ülke kodu ile sadece rakam)</small>
+                    </label>
+                    <input type="text" name="whatsappNumber" value="@whatsappNumber"
+                           class="form-control form-control-sm" placeholder="905551234567" />
+                </div>
+                @* Google Maps iframe kodu yapıştırılır; sunucu yalnızca doğrulanmış embed adresini saklar (MapEmbed).
+                   Alanda kayıtlı adres gösterilir, olduğu gibi geri kaydedilebilir. *@
+                <div class="col-12">
+                    <label class="form-label" for="mapUrlInput">
+                        Google Maps haritası <small class="text-muted">(yerleştirme bağlantısı veya kodu, isteğe bağlı)</small>
+                    </label>
+                    <textarea name="mapUrl" id="mapUrlInput" rows="3" spellcheck="false"
+                              class="form-control form-control-sm font-monospace" style="font-size:0.78rem;"
+                              placeholder="https://www.google.com/maps/embed?pb=...">@contactMapUrl</textarea>
+                    <div class="form-text">
+                        @IVA.HotelManagement.Core.Helpers.MapEmbed.HowTo
+                        Yalnızca haritanın adresi kaydedilir, genişlik/yükseklik sitenin tasarımına göre ayarlanır.
+                        Alan boşsa İletişim ve Hakkımızda sayfalarında yukarıdaki adresten bir harita gösterilir; tam konum için
+                        yerleştirme bağlantısını veya kodunu yapıştırın.
+                    </div>
+                    @if (IVA.HotelManagement.Core.Helpers.MapEmbed.IsEmbedUrl(contactMapUrl))
+                    {
+                        <div class="settings-map-preview mt-2">
+                            <iframe src="@contactMapUrl" title="Harita önizleme" loading="lazy"
+                                    referrerpolicy="no-referrer-when-downgrade"></iframe>
+                        </div>
+                    }
+                    else if (!string.IsNullOrWhiteSpace(contactMapUrl))
+                    {
+                        <div class="alert alert-warning py-2 px-3 small mt-2 mb-0">
+                            <i class="bi bi-exclamation-triangle me-1"></i>
+                            Kayıtlı değer bir harita yerleştirme adresi değil; ön yüzde adresten tahmini bir harita
+                            gösteriliyor. Doğru konum için Google Maps yerleştirme kodunu yapıştırıp kaydedin.
+                        </div>
+                    }
+                    @* İşaretli kutu önce, gizli "false" sonra: işaretsizken yalnız "false" gider (ilk değer bağlanır). *@
+                    <div class="form-check mt-2">
+                        <input class="form-check-input" type="checkbox" id="mapDisabledInput" name="mapDisabled" value="true" @(contactMapDisabled ? "checked" : "") />
+                        <input type="hidden" name="mapDisabled" value="false" />
+                        <label class="form-check-label" for="mapDisabledInput" style="font-size:0.85rem;">
+                            Sitede harita gösterme <small class="text-muted">(adres kurgusal ya da haritada yanlış yer çıkıyorsa)</small>
+                        </label>
+                    </div>
+                </div>
+
+                @* 16.11.2026 (docs/GUEST_CONTACT_ABOUT.md §1): misafir İletişim sayfasındaki "Konaklama bilgileri" kutusu.
+                   Boş bırakılan dilde Türkçe metin gösterilir; Türkçe de boşsa satır hiç çıkmaz. *@
+                <div class="col-12">
+                    <label class="form-label mb-1">İletişim saatleri <small class="text-muted">(opsiyonel, örn. “Her gün 08:00–22:00”)</small></label>
+                    <div class="row g-2">
+                        <div class="col-lg-4">
+                            <input type="text" name="hoursTr" value="@ContactText(GuestContactInfo.HoursKey("tr"))" maxlength="@GuestContactInfo.HoursMaxLength"
+                                   class="form-control form-control-sm" placeholder="Türkçe" aria-label="İletişim saatleri (Türkçe)" />
+                        </div>
+                        <div class="col-lg-4">
+                            <input type="text" name="hoursEn" value="@ContactText(GuestContactInfo.HoursKey("en"))" maxlength="@GuestContactInfo.HoursMaxLength"
+                                   class="form-control form-control-sm" placeholder="English" aria-label="İletişim saatleri (English)" />
+                        </div>
+                        <div class="col-lg-4">
+                            <input type="text" name="hoursAr" value="@ContactText(GuestContactInfo.HoursKey("ar"))" maxlength="@GuestContactInfo.HoursMaxLength"
+                                   class="form-control form-control-sm" dir="rtl" placeholder="العربية" aria-label="İletişim saatleri (العربية)" />
+                        </div>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label mb-1">Nasıl gelinir / ulaşım tarifi <small class="text-muted">(opsiyonel; havalimanı, otopark, son durak gibi)</small></label>
+                    <div class="row g-2">
+                        <div class="col-lg-4">
+                            <textarea name="directionsTr" rows="4" maxlength="@GuestContactInfo.DirectionsMaxLength" class="form-control form-control-sm"
+                                      placeholder="Türkçe" aria-label="Nasıl gelinir (Türkçe)">@ContactText(GuestContactInfo.DirectionsKey("tr"))</textarea>
+                        </div>
+                        <div class="col-lg-4">
+                            <textarea name="directionsEn" rows="4" maxlength="@GuestContactInfo.DirectionsMaxLength" class="form-control form-control-sm"
+                                      placeholder="English" aria-label="Nasıl gelinir (English)">@ContactText(GuestContactInfo.DirectionsKey("en"))</textarea>
+                        </div>
+                        <div class="col-lg-4">
+                            <textarea name="directionsAr" rows="4" maxlength="@GuestContactInfo.DirectionsMaxLength" class="form-control form-control-sm" dir="rtl"
+                                      placeholder="العربية" aria-label="Nasıl gelinir (العربية)">@ContactText(GuestContactInfo.DirectionsKey("ar"))</textarea>
+                        </div>
+                    </div>
+                    <div class="form-text">Giriş/çıkış saatleri Konaklama Koşulları’ndan gelir; burada yazmanız gerekmez.</div>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-sm btn-admin-primary mt-3">
+                <i class="bi bi-check-lg me-1"></i> İletişimi kaydet
+            </button>
+        </form>
+    </div>
+
+    @* Sosyal bağlantılar — Instagram (eski İletişim) ile Facebook, YouTube ve Google İşletme Profili (eski Genel) bir arada. *@
+    <div class="table-card mt-4" style="padding:1.5rem;" id="socialLinks" data-flash-section>
+        <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-share me-1"></i> Sosyal Bağlantılar</h6>
+        <p class="text-muted" style="font-size:0.82rem;margin-bottom:1.2rem;">Misafir sitesinin alt bilgisinde ve iletişim bölümünde simge olarak gösterilir. Boş bırakılan bağlantı gösterilmez.</p>
+        <form data-partial-submit action="@SectionPost("UpdateBusinessIdentity")" asp-antiforgery="true" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnTab" value="iletisim" />
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="bizInstagram">Instagram</label>
+                    <input type="url" id="bizInstagram" name="instagramUrl" value="@instagramUrl"
+                           class="form-control form-control-sm" placeholder="https://instagram.com/otelinizinadi" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="bizFacebook">Facebook</label>
+                    <input type="url" id="bizFacebook" class="form-control form-control-sm" name="facebookUrl" value="@facebookUrl" placeholder="https://facebook.com/..." />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="bizYoutube">YouTube</label>
+                    <input type="url" id="bizYoutube" class="form-control form-control-sm" name="youtubeUrl" value="@youtubeUrl" placeholder="https://youtube.com/..." />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="bizGoogle">Google İşletme Profili</label>
+                    <input type="url" id="bizGoogle" class="form-control form-control-sm" name="googleBusinessUrl" value="@googleBusinessUrl" />
+                </div>
+            </div>
+            <button type="submit" class="btn btn-sm btn-admin-primary mt-3">
+                <i class="bi bi-check-lg me-1"></i> Sosyal bağlantıları kaydet
+            </button>
+        </form>
+    </div>
+</div>
+}
+
+@* ══════════════════════════════════════
+   ÖDEME YÖNTEMLERİ (Finans) — kendi kısmi görünümünde (_PaymentMethods.cshtml, 16.11.2026): özet şeridi, yöntem kartları,
+   süre aşımı ve döviz gösterimi. Kartlar sayfa yenilenmeden kaydedilir (js/pages/admin-sitesettings-payment.js).
+══════════════════════════════════════ *@
+@if (activeTab == "odeme")
+{
+    <partial name="~/Views/Admin/SiteSettings/_PaymentMethods.cshtml" model="Model" />
+}
+
+@* ══════════════════════════════════════
+   ENTEGRASYONLAR VE PAKETİM (Tesis ve Yönetim) — eski Modüller sekmesi (Heritage'daki "Entegrasyon" yerinde)
+══════════════════════════════════════ *@
+@if (activeTab == "entegrasyonlar")
+{
+<div class="tab-pane" id="tab-entegrasyonlar">
+    <div class="table-card" style="padding:1.5rem;">
+        <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-toggles me-1"></i> Paketim</h6>
+        <p class="text-muted" style="font-size:0.82rem;margin-bottom:1.2rem;">
+            Premium özellikler IVA Platform yöneticisi tarafından açılır. Kapalı özellik menüde görünmez, sayfaları açılmaz.
+            Paket değişikliği için platform yöneticinizle iletişime geçin.
+        </p>
+        <div class="row g-2">
+        @foreach (var feature in TenantPackages.StandardFeatures)
+        {
+            if (feature == ModuleKeys.Labels[ModuleKeys.ExtraServices]
+                || feature == ModuleKeys.Labels[ModuleKeys.PdfConfirmation])
+            {
+                continue;
+            }
+            <div class="col-md-6">
+                <div class="d-flex justify-content-between align-items-center gap-2 border rounded-3 px-3 py-2" style="font-size:0.85rem;">
+                    <span>@feature</span><span class="pay-chip pay-chip-success">Dahil</span>
+                </div>
+            </div>
+        }
+        @foreach (var key in TenantPackages.PremiumModules)
+        {
+            var allowed = Model.GetValueOrDefault(ModuleKeys.SettingKeys[key]) == "true";
+            <div class="col-md-6">
+                <div class="d-flex justify-content-between align-items-center gap-2 border rounded-3 px-3 py-2" style="font-size:0.85rem;">
+                    <span>@(key == ModuleKeys.ChannelChannex
+                        ? "Kanal yöneticisi"
+                        : ModuleKeys.Labels[key])</span>
+                    @if (allowed && key == ModuleKeys.PassportOcr && ViewBag.OcrReady is bool ocrReady)
+                    {
+                        @* Anahtarı platform yöneticisi girer; otel yalnız durumu görür. *@
+                        <span class="pay-chip @(ocrReady ? "pay-chip-success" : "pay-chip-warning")" id="ocrReadyState">@(ocrReady ? "Hazır" : "Platform yöneticisi ayarlamadı")</span>
+                    }
+                    else
+                    {
+                        <span class="pay-chip @(allowed ? "pay-chip-success" : "pay-chip-neutral")">@(allowed ? "Açık" : "Premium")</span>
+                    }
+                </div>
+            </div>
+        }
+            <div class="col-md-6">
+                <div class="d-flex justify-content-between align-items-center gap-2 border rounded-3 px-3 py-2" style="font-size:0.85rem;">
+                    <span>@TenantPackages.ComingSoonEInvoice</span><span class="pay-chip pay-chip-neutral">Yakında</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @{
+        var kbs = ViewBag.Kbs as IVA.HotelManagement.Core.Interfaces.KbsSettings ?? new IVA.HotelManagement.Core.Interfaces.KbsSettings();
+    }
+    @* Heritage "Entegrasyon → Jandarma KBS" kartı; SaaS: bilgiler otelin şifreli entegrasyon kaydında. *@
+    <div class="table-card mt-4" id="kbs" data-flash-section style="padding:1.5rem;">
+        <h6 style="font-weight:600;margin-bottom:0.3rem;">
+            <i class="bi bi-shield-check me-1"></i> Jandarma KBS
+        </h6>
+        <p class="text-muted" style="font-size:0.82rem;margin-bottom:1.2rem;">
+            Kimlik Bildirim Sistemi bağlantı bilgileri. Yetkili kimliği ve servis şifresi otelinize özel şifrelenerek saklanır.
+            Konaklayanlar <a href="/Admin/ReservationManagement/KbsDaily">Günlük KBS</a> ekranından bildirilir.
+        </p>
+        @if (kbs.Unreadable)
+        {
+            <div class="alert alert-warning" style="font-size:0.82rem;">Kayıtlı KBS bilgileri okunamadı; tesis kodu, yetkili T.C. ve şifreyi yeniden girin.</div>
+        }
+        <form data-partial-submit action="@SectionPost("UpdateKbsSettings")" asp-antiforgery="true" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnTab" value="entegrasyonlar" />
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="kbsFacilityCode" style="font-size:0.82rem;">Tesis Kodu</label>
+                    <input class="form-control form-control-sm" id="kbsFacilityCode" name="facilityCode" value="@kbs.FacilityCode"
+                           inputmode="numeric" maxlength="6" pattern="\d{6}" required />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="kbsAuthorizedIdentity" style="font-size:0.82rem;">Yetkili T.C. Kimlik No</label>
+                    <input class="form-control form-control-sm" type="password" id="kbsAuthorizedIdentity" name="authorizedIdentity"
+                           inputmode="numeric" maxlength="11" autocomplete="new-password"
+                           placeholder="@(kbs.AuthorizedIdentity.Length > 0 ? "Kayıtlı — değiştirmek için yeniden girin" : "11 haneli T.C. kimlik no")" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="kbsPassword" style="font-size:0.82rem;">Web Servis Şifresi</label>
+                    <input class="form-control form-control-sm" type="password" id="kbsPassword" name="password"
+                           autocomplete="new-password" maxlength="100"
+                           placeholder="@(kbs.Password.Length > 0 ? "Kayıtlı — değiştirmek için yeni şifre girin" : "KBS web servis şifresi")" />
+                </div>
+                <div class="col-12">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="kbsEnabled" name="enabled" value="true" @(kbs.Enabled ? "checked" : "") />
+                        <label class="form-check-label" for="kbsEnabled" style="font-size:0.82rem;">KBS entegrasyonunu etkinleştir</label>
+                    </div>
+                    <div class="form-check form-switch mt-2">
+                        <input class="form-check-input" type="checkbox" id="kbsAutoNotify" name="autoNotify" value="true" @(kbs.AutoNotify ? "checked" : "") />
+                        <label class="form-check-label" for="kbsAutoNotify" style="font-size:0.82rem;">
+                            Otomatik giriş bildirimi — <span class="text-muted">rezervasyon “Giriş Yapıldı” olunca konaklayanları KBS'e bildir (çıkış, entegrasyon açıkken her zaman otomatik)</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-sm btn-admin-outline">
+                        <i class="bi bi-check-lg"></i> KBS Ayarlarını Kaydet
+                    </button>
+                    <small class="text-muted ms-2">Kayıtlı sırlar sayfada geri gösterilmez.</small>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+}
+
+@* ══════════════════════════════════════
+   E-POSTA VE BİLDİRİMLER (Tesis ve Yönetim) — Heritage SMTP kartı; SaaS: hedefin alanları, test gönderimi ve bildirim tercihleri
+══════════════════════════════════════ *@
+@if (activeTab == "eposta")
+{
+<div class="tab-pane" id="tab-eposta">
+    @if (canManageSmtp)
+    {
+    <div class="table-card settings-smtp-card" id="smtpCard" data-flash-section>
+        <div class="settings-smtp-heading">
+            <div>
+                <h2><i class="bi bi-envelope-at me-2"></i> E-posta Gönderimi</h2>
+                <p>Rezervasyon ve diğer bildirimler misafire ve otel adresine bu SMTP hesabından gönderilir.</p>
+            </div>
+            <span class="settings-smtp-status @(mailReady ? "is-active" : "")">
+                <i class="bi @(mailReady ? "bi-check-circle" : "bi-pause-circle")"></i>
+                @(mailReady ? "Aktif" : "Pasif")
+            </span>
+        </div>
+        <form data-partial-submit action="@SectionPost("UpdateEmailSettings")" asp-antiforgery="true" method="post" autocomplete="off">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnTab" value="eposta" />
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <label class="form-label" for="smtpHost">SMTP sunucusu</label>
+                    <input class="form-control" id="smtpHost" name="host" value="@mailSettings.Host" placeholder="smtp.gmail.com" required />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="smtpPort">Port</label>
+                    <input class="form-control" id="smtpPort" type="number" name="port" value="@mailSettings.Port" min="1" max="65535" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="smtpUsername">SMTP kullanıcı adı</label>
+                    <input class="form-control" id="smtpUsername" name="username" value="@mailSettings.Username" autocomplete="off" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="smtpPassword">SMTP parolası</label>
+                    <input class="form-control" id="smtpPassword" type="password" name="password" autocomplete="new-password"
+                           placeholder="@(hasMailPassword ? "Kayıtlı — değiştirmek için yeni parola girin" : "Gmail için uygulama şifresi")" />
+                    <div class="form-text">Şifrelenerek saklanır, gösterilmez. Boş bırakırsanız mevcut parola korunur.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="smtpFromEmail">Gönderen e-posta adresi</label>
+                    <input class="form-control" id="smtpFromEmail" type="email" name="fromEmail" value="@mailSettings.FromEmail" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="smtpFromName">Gönderen adı</label>
+                    <input class="form-control" id="smtpFromName" name="fromName" value="@mailSettings.FromName" required />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="smtpSecurity">Bağlantı güvenliği</label>
+                    <select class="form-select" id="smtpSecurity" name="securityMode">
+                        <option value="None" selected="@(mailSettings.SecurityMode == "None")">Şifreleme yok</option>
+                        <option value="StartTls" selected="@(mailSettings.SecurityMode == "StartTls")">STARTTLS</option>
+                        <option value="SslOnConnect" selected="@(mailSettings.SecurityMode == "SslOnConnect")">SSL/TLS</option>
+                        <option value="Auto" selected="@(mailSettings.SecurityMode == "Auto")">Otomatik</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="smtpReminder">Giriş hatırlatması</label>
+                    <div class="input-group">
+                        <input class="form-control" id="smtpReminder" type="number" name="reminderDaysBefore" value="@mailSettings.ReminderDaysBefore" min="0" max="30" />
+                        <span class="input-group-text">gün önce</span>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="smtpAdminEmails">Otel bildirim e-postası</label>
+                    <textarea class="form-control" id="smtpAdminEmails" name="adminEmails" rows="3" placeholder="Her satıra bir e-posta adresi">@mailRecipients</textarea>
+                    <div class="form-text">Her satıra bir adres. Yeni rezervasyon, takvim bağlantısı ve yönetim bildirimleri bu adreslere gider.</div>
+                </div>
+                <div class="col-12 settings-smtp-switches">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="smtpEnabled" name="enabled" value="true" checked="@mailSettings.IsEnabled" />
+                        <label class="form-check-label" for="smtpEnabled">E-posta gönderimini etkinleştir</label>
+                    </div>
+                </div>
+                <div class="col-12">
+                    <button type="submit" class="btn btn-admin-primary"><i class="bi bi-check-lg me-1"></i> SMTP Ayarlarını Kaydet</button>
+                </div>
+            </div>
+        </form>
+    </div>
+    }
+
+    <div class="row g-4 mt-0" style="max-width:920px;">
+        @if (canManageSmtp)
+        {
+        <div class="col-lg-5">
+            <div class="table-card" style="padding:1.5rem;height:100%;" id="testEmailCard" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-send-check me-1"></i> Bağlantı Testi</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">Önce ayarları kaydedin, ardından test mesajı gönderin.</p>
+                <form data-partial-submit action="@SectionPost("SendTestEmail")" asp-antiforgery="true" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="eposta" />
+                    <label class="form-label" for="testEmail" style="font-size:0.82rem;">Test alıcısı</label>
+                    <input class="form-control form-control-sm" id="testEmail" type="email" name="testEmail" value="@mailSettings.FromEmail" required />
+                    <button type="submit" class="btn btn-sm btn-admin-outline mt-3 w-100">
+                        <i class="bi bi-send me-1"></i> Test E-postası Gönder
+                    </button>
+                </form>
+            </div>
+        </div>
+        }
+        <div class="col-lg-7">
+            <div class="table-card" style="padding:1.5rem;height:100%;" id="notificationPrefsCard" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-bell me-1"></i> Bildirim Tercihleri</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">Hangi olaylarda e-posta gönderileceği.</p>
+                <form data-partial-submit action="@SectionPost("UpdateNotificationPreferences")" asp-antiforgery="true" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="eposta" />
+                    <div class="row g-2" style="font-size:0.85rem;">
+                        <div class="col-sm-6"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="notifyNewReservation" value="true" id="notifyNewReservation" checked="@notifyNewReservation" /><label class="form-check-label" for="notifyNewReservation">Yeni rezervasyon</label></div></div>
+                        <div class="col-sm-6"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="notifyCancellation" value="true" id="notifyCancellation" checked="@notifyCancellation" /><label class="form-check-label" for="notifyCancellation">İptal bildirimi</label></div></div>
+                        <div class="col-sm-6"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="notifyPayment" value="true" id="notifyPayment" checked="@notifyPayment" /><label class="form-check-label" for="notifyPayment">Ödeme bildirimi</label></div></div>
+                        <div class="col-sm-6"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="notifyCheckInReminder" value="true" id="notifyCheckInReminder" checked="@notifyCheckInReminder" /><label class="form-check-label" for="notifyCheckInReminder">Giriş hatırlatması</label></div></div>
+                        <div class="col-sm-6"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="notifyIcal" value="true" id="notifyIcal" checked="@notifyIcal" /><label class="form-check-label" for="notifyIcal">Takvim bağlantısı bildirimleri</label></div></div>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-admin-primary mt-3"><i class="bi bi-check-lg me-1"></i> Bildirimleri kaydet</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+}
+
+@* ══════════════════════════════════════
+   TEMA (Web Sitesi) — Heritage birebir
+══════════════════════════════════════ *@
+@if (activeTab == "tema")
+{
+<div class="tab-pane" id="tab-tema">
+    <div class="table-card theme-settings-card" style="padding:1.5rem;" id="themeCard" data-flash-section>
+        <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-palette me-1"></i> Tema Ayarları</h6>
+        <p class="text-muted" style="font-size:0.82rem;margin-block-end:1.5rem;">
+            Misafir sitesinin görünümünü buradan yönetin. Hazır bir renk takımı seçin ya da renkleri kendiniz ayarlayın.
+        </p>
+
+        @* Şu an kullanılan (kayıtlı) görünüm. Formdaki taslaktan bağımsızdır; kayıttan sonra kısmi gönderim yalnız bu
+           kartı yeniler (form data-partial-targets) ve JS yeni kayıtlı değerleri data-theme-saved'den okur. *@
+        <section class="theme-in-use" id="themeInUse" aria-labelledby="themeInUseTitle" data-theme-saved="@themeSavedJson">
+            <span class="theme-in-use-swatches" role="img"
+                  aria-label="Renkler: ana @resolvedTheme.Light.Primary, vurgu @resolvedTheme.Light.Accent, zemin @savedSwatchBg, yüzey @savedSwatchSurface, metin @savedSwatchText">
+                <span style="background:@resolvedTheme.Light.Primary;"></span>
+                <span style="background:@resolvedTheme.Light.Accent;"></span>
+                <span style="background:@savedSwatchBg;"></span>
+                <span style="background:@savedSwatchSurface;"></span>
+                <span style="background:@savedSwatchText;"></span>
+            </span>
+            <div class="theme-in-use-body">
+                <h3 class="theme-in-use-label" id="themeInUseTitle"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Şu an kullanılan</h3>
+                <p class="theme-in-use-name" id="themeInUsePalette">@(savedPalette?.Name ?? "Kendi renkleriniz")</p>
+                <ul class="theme-in-use-facts">
+                    @if (savedThemeName != null)
+                    {
+                        <li>Tema: <strong id="themeInUseTheme">@savedThemeName</strong></li>
+                    }
+                    <li>Yazı tipleri: <strong id="themeInUseFonts">@resolvedTheme.HeadingFont / @resolvedTheme.BodyFont</strong></li>
+                    <li>Mod: <strong id="themeInUseMode">@(resolvedTheme.IsDark ? "Koyu" : "Açık")</strong></li>
+                </ul>
+            </div>
+            @if (savedPalette != null)
+            {
+                <button type="button" class="btn btn-sm btn-admin-outline theme-in-use-show" data-theme-show-card="@savedPalette.Id">
+                    <i class="bi bi-eye" aria-hidden="true"></i> Kartı göster
+                </button>
+            }
+        </section>
+
+        @if (themeWarnings.Count > 0)
+        {
+            <div class="alert alert-warning py-2" role="status" aria-live="polite" style="font-size:0.82rem;" id="themeContrastWarnings">
+                <i class="bi bi-exclamation-triangle me-1"></i> Okunabilirlik uyarısı (kayıt engellenmez):
+                <ul class="mb-0 mt-1">
+                    @foreach (var w in themeWarnings)
+                    {
+                        <li>@w.Message</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <form data-partial-submit data-partial-targets="#themeInUse" data-partial-anchor="#themeCard" action="@SectionPost("UpdateTheme")" asp-antiforgery="true" method="post" id="themeForm" data-theme-json="@themePanelJson">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="returnTab" value="tema" />
+            <input type="hidden" name="themeId" value="@resolvedTheme.Id" />
+
+            <input type="hidden" name="paletteId" id="hiddenPaletteId" value="@(selectedPalette?.Id ?? "")" />
+
+            @* RENK TAKIMLARI + CANLI ÖNİZLEME (yan yana) — docs/THEME_PALETTES.md §6 *@
+            <div class="row g-4" style="margin-bottom:2rem;">
+                <div class="col-lg-7 col-xl-6">
+                    <div style="font-size:0.75rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#6c757d;margin-bottom:1rem;">
+                        Hazır Renk Takımları
+                    </div>
+                    <div class="palette-picker" id="palettePicker">
+                        <div class="palette-filter" role="group" aria-label="Renk takımı grubu">
+                            <button type="button" class="palette-chip" data-palette-filter="all" aria-pressed="true">Tümü</button>
+                            @foreach (var group in ThemeCatalog.PaletteGroups)
+                            {
+                                <button type="button" class="palette-chip" data-palette-filter="@group.Id" aria-pressed="false">@group.Name</button>
+                            }
+                        </div>
+                        @foreach (var group in ThemeCatalog.PaletteGroups)
+                        {
+                            <section class="palette-group" data-palette-group="@group.Id">
+                                <h3 class="palette-group-title" id="palette-group-@group.Id">@group.Name</h3>
+                                <div class="palette-strip" role="group" aria-labelledby="palette-group-@group.Id">
+                                    @foreach (var palette in ThemeCatalog.Palettes.Where(p => p.Group == group.Id))
+                                    {
+                                        // Koyu takımlarda zemin, yüzey ve metin koyu paletten: kart sitenin ilk açılıştaki görünümünü verir.
+                                        var cardBg = palette.IsDark ? palette.Dark.Bg : palette.Light.Bg;
+                                        var cardSurface = palette.IsDark ? palette.Dark.Surface : palette.Light.Surface;
+                                        var cardText = palette.IsDark ? palette.Dark.Text : palette.Light.Text;
+                                        var isSelected = selectedPalette?.Id == palette.Id;
+                                        // Rozet: kayıtlı + seçili "Kullanılıyor", yalnız seçili "Seçildi — kaydedilmedi" (hatalı kayıt
+                                        // taslağı), yalnız kayıtlı "Şu an kullanılan". Seçim değişince JS günceller.
+                                        var isInUse = savedPalette?.Id == palette.Id;
+                                        var cardState = isInUse && isSelected ? "in-use" : isSelected ? "pending" : isInUse ? "previous" : "";
+                                        <button type="button" class="palette-card" data-palette="@palette.Id"
+                                                aria-pressed="@(isSelected ? "true" : "false")"
+                                                aria-label="@palette.Name (@group.Name@(palette.IsDark ? ", koyu açılır" : ""))"
+                                                aria-describedby="palette-badge-@palette.Id" data-state="@cardState">
+                                            <span class="palette-swatches" aria-hidden="true">
+                                                <span style="background:@palette.Light.Primary;"></span>
+                                                <span style="background:@palette.Light.Accent;"></span>
+                                                <span style="background:@cardBg;"></span>
+                                                <span style="background:@cardSurface;"></span>
+                                                <span style="background:@cardText;"></span>
+                                            </span>
+                                            <span class="palette-row">
+                                                <span class="palette-body">
+                                                    <span class="palette-name">@palette.Name</span>
+                                                    <span class="palette-meta">@group.Name@(palette.IsDark ? " · koyu açılır" : "")</span>
+                                                </span>
+                                                <span class="palette-aa" aria-hidden="true"
+                                                      style="background:@palette.Light.Accent;color:@ThemeContrast.InkFor(palette.Light.Accent);">Aa</span>
+                                            </span>
+                                            <span class="palette-badge"><i class="bi @PaletteBadgeIcon(cardState)" aria-hidden="true"></i><span id="palette-badge-@palette.Id">@PaletteBadge(cardState)</span></span>
+                                        </button>
+                                    }
+                                </div>
+                            </section>
+                        }
+                        <p class="palette-detail" id="paletteDetail" aria-live="polite"
+                           data-empty="Bir takım seçin: renkler ve mod formda dolar, sonra dilediğiniz rengi değiştirebilirsiniz.">
+                            @if (selectedPalette != null)
+                            {
+                                @(selectedPalette.Name + ": " + selectedPalette.Character + " Yakıştığı otel tipi: " + selectedPalette.Fits)
+                            }
+                            else
+                            {
+                                @:Bir takım seçin: renkler ve mod formda dolar, sonra dilediğiniz rengi değiştirebilirsiniz.
+                            }
+                        </p>
+                    </div>
+
+            <hr style="border-color:rgba(0,0,0,0.06);margin-bottom:1.5rem;" />
+
+            @* RENKLER *@
+            <div style="font-size:0.75rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#6c757d;margin-bottom:1rem;">
+                <i class="bi bi-droplet me-1"></i> Renkler
+            </div>
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-4">
+                    <label class="form-label" style="font-size:0.82rem;" for="txtPrimary">Ana Renk <small class="text-muted d-block">Düğmeler, başlık bantları</small></label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="color" id="pickerPrimary" value="@themeColorPrimary"
+                               oninput="syncPickerToText(this,'txtPrimary');"
+                               style="width:40px;height:36px;padding:2px;border-radius:6px;border:1px solid #dee2e6;cursor:pointer;" />
+                        <input type="text" id="txtPrimary" name="colorPrimary" value="@themeColorPrimary"
+                               class="form-control form-control-sm font-monospace" style="font-size:0.8rem;"
+                               oninput="syncTextToPicker(this,'pickerPrimary');" />
+                    </div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label" style="font-size:0.82rem;" for="txtAccent">Vurgu Rengi <small class="text-muted d-block">Arama ve rezervasyon düğmeleri, vurgular</small></label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="color" id="pickerAccent" value="@themeColorAccent"
+                               oninput="syncPickerToText(this,'txtAccent');"
+                               style="width:40px;height:36px;padding:2px;border-radius:6px;border:1px solid #dee2e6;cursor:pointer;" />
+                        <input type="text" id="txtAccent" name="colorAccent" value="@themeColorAccent"
+                               class="form-control form-control-sm font-monospace" style="font-size:0.8rem;"
+                               oninput="syncTextToPicker(this,'pickerAccent');" />
+                    </div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label" style="font-size:0.82rem;" for="txtBg">Arka Plan <small class="text-muted d-block">Sayfa zemini</small></label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="color" id="pickerBg" value="@themeColorBg"
+                               oninput="syncPickerToText(this,'txtBg');"
+                               style="width:40px;height:36px;padding:2px;border-radius:6px;border:1px solid #dee2e6;cursor:pointer;" />
+                        <input type="text" id="txtBg" name="colorBg" value="@themeColorBg"
+                               class="form-control form-control-sm font-monospace" style="font-size:0.8rem;"
+                               oninput="syncTextToPicker(this,'pickerBg');" />
+                    </div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label" style="font-size:0.82rem;" for="txtSurface">Yüzey Rengi <small class="text-muted d-block">Kart arka planı</small></label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="color" id="pickerSurface" value="@themeColorSurface"
+                               oninput="syncPickerToText(this,'txtSurface');"
+                               style="width:40px;height:36px;padding:2px;border-radius:6px;border:1px solid #dee2e6;cursor:pointer;" />
+                        <input type="text" id="txtSurface" name="colorSurface" value="@themeColorSurface"
+                               class="form-control form-control-sm font-monospace" style="font-size:0.8rem;"
+                               oninput="syncTextToPicker(this,'pickerSurface');" />
+                    </div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label" style="font-size:0.82rem;" for="txtText">Ana Metin <small class="text-muted d-block">Başlık, paragraf</small></label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="color" id="pickerText" value="@themeColorText"
+                               oninput="syncPickerToText(this,'txtText');"
+                               style="width:40px;height:36px;padding:2px;border-radius:6px;border:1px solid #dee2e6;cursor:pointer;" />
+                        <input type="text" id="txtText" name="colorText" value="@themeColorText"
+                               class="form-control form-control-sm font-monospace" style="font-size:0.8rem;"
+                               oninput="syncTextToPicker(this,'pickerText');" />
+                    </div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label" style="font-size:0.82rem;" for="txtMuted">İkincil Metin <small class="text-muted d-block">Açıklamalar</small></label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="color" id="pickerMuted" value="@themeColorMuted"
+                               oninput="syncPickerToText(this,'txtMuted');"
+                               style="width:40px;height:36px;padding:2px;border-radius:6px;border:1px solid #dee2e6;cursor:pointer;" />
+                        <input type="text" id="txtMuted" name="colorMuted" value="@themeColorMuted"
+                               class="form-control form-control-sm font-monospace" style="font-size:0.8rem;"
+                               oninput="syncTextToPicker(this,'pickerMuted');" />
+                    </div>
+                </div>
+                <div class="col-6 col-md-4">
+                    <label class="form-label" style="font-size:0.82rem;" for="txtBorder">Kenarlık <small class="text-muted d-block">Kart çizgileri</small></label>
+                    <div class="d-flex align-items-center gap-2">
+                        <input type="color" id="pickerBorder" value="@themeColorBorder"
+                               oninput="syncPickerToText(this,'txtBorder');"
+                               style="width:40px;height:36px;padding:2px;border-radius:6px;border:1px solid #dee2e6;cursor:pointer;" />
+                        <input type="text" id="txtBorder" name="colorBorder" value="@themeColorBorder"
+                               class="form-control form-control-sm font-monospace" style="font-size:0.8rem;"
+                               oninput="syncTextToPicker(this,'pickerBorder');" />
+                    </div>
+                </div>
+            </div>
+
+            <hr style="border-color:rgba(0,0,0,0.06);margin-bottom:1.5rem;" />
+
+            @* FONTLAR *@
+            <div style="font-size:0.75rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#6c757d;margin-bottom:1rem;">
+                <i class="bi bi-type me-1"></i> Fontlar
+            </div>
+            <div class="row g-3 mb-4">
+                <div class="col-md-6">
+                    <label class="form-label" style="font-size:0.82rem;" for="selFontHeading">Başlık Fontu <small class="text-muted d-block">Oda adları, bölüm başlıkları</small></label>
+                    <select name="fontHeading" id="selFontHeading" class="form-select form-select-sm"
+                            onchange="updateFontPreview(this,'previewHeading');">
+                        @foreach (var font in ThemeCatalog.HeadingFonts)
+                        {
+                            <option value="@font" selected="@(themeFontHeading == font)">@font — @ThemeCatalog.FontHints[font]</option>
+                        }
+                    </select>
+                    <div id="previewHeading" style="margin-top:0.6rem;font-size:1.3rem;font-weight:700;color:#2C2411;line-height:1.3;">
+                        Örnek Otel — Oda & Doğa
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" style="font-size:0.82rem;" for="selFontBody">Gövde Fontu <small class="text-muted d-block">Paragraf ve genel metin</small></label>
+                    <select name="fontBody" id="selFontBody" class="form-select form-select-sm"
+                            onchange="updateFontPreview(this,'previewBody');">
+                        @foreach (var font in ThemeCatalog.BodyFonts)
+                        {
+                            <option value="@font" selected="@(themeFontBody == font)">@font — @ThemeCatalog.FontHints[font]</option>
+                        }
+                    </select>
+                    <div id="previewBody" style="margin-top:0.6rem;font-size:0.9rem;color:#7A6A55;line-height:1.7;">
+                        Doğanın içinde butik otel deneyimi.
+                    </div>
+                </div>
+            </div>
+
+            <hr style="border-color:rgba(0,0,0,0.06);margin-bottom:1.5rem;" />
+
+            @* ŞEKİL & MOD *@
+            <div style="font-size:0.75rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#6c757d;margin-bottom:1rem;">
+                <i class="bi bi-sliders me-1"></i> Şekil & Mod
+            </div>
+            <div class="row g-3 mb-4">
+                <div class="col-md-4">
+                    <label class="form-label" style="font-size:0.82rem;">
+                        Düğme Köşe Yuvarlaklığı
+                        <small class="text-muted d-block" id="lblBtnRadius">Şu an: @themeBtnRadius</small>
+                    </label>
+                    <input type="range" id="rangeBtnRadius" class="form-range" min="0" max="50" step="1" value="@btnRadiusNum"
+                           oninput="updateRadius(this,'lblBtnRadius','previewBtn','hiddenBtnRadius');" />
+                    <input type="hidden" id="hiddenBtnRadius" name="btnRadius" value="@themeBtnRadius" />
+                    <div style="margin-top:0.5rem;">
+                        <span id="previewBtn"
+                              style="display:inline-block;background:#7C5C3E;color:#fff;
+                            padding:0.4rem 1.2rem;border-radius:@themeBtnRadius;font-size:0.82rem;font-weight:500;">
+                            Rezervasyon Yap
+                        </span>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" style="font-size:0.82rem;">
+                        Kart Köşe Yuvarlaklığı
+                        <small class="text-muted d-block" id="lblCardRadius">Şu an: @themeCardRadius</small>
+                    </label>
+                    <input type="range" id="rangeCardRadius" class="form-range" min="0" max="32" step="1" value="@cardRadiusNum"
+                           oninput="updateRadius(this,'lblCardRadius','previewCard','hiddenCardRadius');" />
+                    <input type="hidden" id="hiddenCardRadius" name="cardRadius" value="@themeCardRadius" />
+                    <div style="margin-top:0.5rem;">
+                        <div id="previewCard"
+                             style="display:inline-block;background:#FAF7F2;border:1px solid #E8DDD0;
+                            padding:0.5rem 1rem;font-size:0.8rem;color:#7A6A55;border-radius:@themeCardRadius;">
+                            Kart önizleme
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" style="font-size:0.82rem;">
+                        Tema Modu
+                        <small class="text-muted d-block">Koyu modun renkleri renk takımından gelir (takım seçilmediyse temadan)</small>
+                    </label>
+                    <div class="d-flex gap-3 mt-2">
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="themeMode" id="modeLight" value="light"
+                            @(themeMode == "light" ? "checked" : "")
+                                   onchange="updatePreview();" />
+                                   <label class="form-check-label" for="modeLight" style="font-size:0.85rem;">☀️ Açık</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="themeMode" id="modeDark" value="dark"
+                            @(themeMode == "dark" ? "checked" : "")
+                                   onchange="updatePreview();" />
+                            <label class="form-check-label" for="modeDark" style="font-size:0.85rem;">🌙 Koyu</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+                </div>
+
+                <div class="col-lg-5 col-xl-6">
+                    @* Canlı önizleme (15.11.2026): gerçek misafir sitesi aynı kaynaklı iframe'de açılır; formdaki kaydedilmemiş
+                       değerler theme-preview.js ile yalnız iframe belgesine uygulanır (sunucuya bir şey gitmez, saklanmaz).
+                       sandbox: form gönderimi, açılır pencere ve üst pencereye yönlendirme kapalı. Masaüstünde etiket ve
+                       kutu birlikte yapışır (.theme-preview-sticky); telefon ve tablette "Önizlemeyi aç" ile açılır. *@
+                    <div class="theme-preview-sticky">
+                    <div class="theme-live-head">
+                        <div style="font-size:0.75rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:#6c757d;">
+                            <i class="bi bi-eye me-1"></i> Canlı Önizleme
+                        </div>
+                        <div class="theme-live-head-actions">
+                            <button type="button" class="btn btn-sm btn-admin-outline d-lg-none" id="themeLiveOpen"
+                                    aria-expanded="false" aria-controls="themeLive">
+                                <i class="bi bi-eye" aria-hidden="true"></i> <span>Önizlemeyi aç</span>
+                            </button>
+                            @if (previewSiteOpen)
+                            {
+                                <button type="button" class="btn btn-sm btn-admin-outline" id="themeLargeOpen"
+                                        aria-haspopup="dialog" aria-controls="themeLarge">
+                                    <i class="bi bi-arrows-fullscreen" aria-hidden="true"></i> Büyük önizleme
+                                </button>
+                            }
+                        </div>
+                    </div>
+                    <div class="theme-live" id="themeLive" data-site-open="@(previewSiteOpen ? "true" : "false")"
+                         data-dark-css="@Url.Content("~/css/theme-dark.css")">
+                        <div class="theme-live-toolbar">
+                            <div class="theme-live-devices" role="group" aria-label="Önizleme genişliği">
+                                <button type="button" class="theme-live-device" data-device="desktop" aria-pressed="true">
+                                    <i class="bi bi-display" aria-hidden="true"></i> Masaüstü
+                                </button>
+                                <button type="button" class="theme-live-device" data-device="phone" aria-pressed="false">
+                                    <i class="bi bi-phone" aria-hidden="true"></i> Telefon
+                                </button>
+                            </div>
+                            <label class="visually-hidden" for="themeLivePage">Önizlenen sayfa</label>
+                            <select class="form-select form-select-sm theme-live-page" id="themeLivePage">
+                                <option value="/">Ana sayfa</option>
+                                <option value="/Room">Odalar</option>
+                                <option value="/Reservation/Create">Rezervasyon</option>
+                            </select>
+                        </div>
+                        <div class="theme-live-viewport" id="themeLiveViewport">
+                            @if (previewSiteOpen)
+                            {
+                                <iframe class="theme-live-frame" id="themeLiveFrame" title="Misafir sitesi önizlemesi (kaydedilmemiş değişikliklerle)"
+                                        sandbox="allow-same-origin allow-scripts" referrerpolicy="same-origin"></iframe>
+                                <p class="theme-live-status" id="themeLiveStatus" role="status">
+                                    <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Önizleme yükleniyor…
+                                </p>
+                            }
+                            <div class="theme-live-error" id="themeLiveError" @(previewSiteOpen ? "hidden" : "")>
+                                <i class="bi bi-eye-slash" aria-hidden="true"></i>
+                                <p id="themeLiveErrorText">
+                                    @if (previewSiteOpen)
+                                    {
+                                        @:Bu sayfa önizlenemedi.
+                                    }
+                                    else
+                                    {
+                                        @:Siteniz henüz yayında değil; önizleme site yayına açılınca burada görünür.
+                                    }
+                                </p>
+                                @if (previewSiteOpen)
+                                {
+                                    <a href="/" target="_blank" rel="noopener" id="themeLiveExternal">Siteyi yeni sekmede aç <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i></a>
+                                }
+                                else if (tenantHostingEnabled)
+                                {
+                                    <a href="/Admin/SitePublish">Yayın durumuna git</a>
+                                }
+                            </div>
+                        </div>
+                        <p class="theme-live-note">Kaydedilmemiş değişiklikler yalnız bu önizlemede görünür; misafirler kayıttan sonra görür.</p>
+                    </div>
+                    </div>
+                </div>
+            </div>
+
+            @* Kayıt satırı. Formdaki değerler kayıtlıdan farklıysa (JS, admin-theme-selection.js) çubuk olur: masaüstünde
+               formun altına yapışır, telefon ve tablette ekranın altında sabit durur; Vazgeç kayıtlı değerleri geri yükler. *@
+            <div class="theme-save-bar" id="themeSaveBar">
+                <p class="theme-save-bar-note" id="themeSaveBarNote" role="status" aria-live="polite"></p>
+                <div class="theme-save-bar-actions">
+                    <button type="button" class="btn btn-admin-outline" id="themeRevert" hidden>
+                        <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Vazgeç
+                    </button>
+                    <button type="submit" class="btn btn-admin-primary">
+                        <i class="bi bi-palette-fill me-1"></i> Tema Ayarlarını Kaydet
+                    </button>
+                </div>
+            </div>
+
+        </form>
+    </div>
+
+    @if (previewSiteOpen)
+    {
+        @* Büyük önizleme (15.11.2026): aynı canlı önizleme kutusu (#themeLive, iframe dahil) açılınca bu pencereye taşınır,
+           kapanınca yerine döner; değişkenler aynı işlevle uygulanır (theme-preview.js). Şerit ana tema denetimlerinin
+           kısa kopyasıdır: değişiklik formdaki asıl alana yazılır, form ve "Değişiklik kaydedilmedi" çubuğu aynı kalır. *@
+        <dialog class="theme-large" id="themeLarge" role="dialog" aria-modal="true" aria-labelledby="themeLargeTitle">
+            <div class="theme-large-head">
+                <h2 class="theme-large-title" id="themeLargeTitle"><i class="bi bi-arrows-fullscreen" aria-hidden="true"></i> Büyük önizleme</h2>
+                <div class="theme-large-controls" role="group" aria-label="Tema denetimleri">
+                    <label class="theme-large-field">
+                        <span>Renk takımı</span>
+                        <select class="form-select form-select-sm" id="themeLargePalette">
+                            <option value="" disabled>Kendi renkleriniz</option>
+                            @foreach (var group in ThemeCatalog.PaletteGroups)
+                            {
+                                <optgroup label="@group.Name">
+                                    @foreach (var palette in ThemeCatalog.Palettes.Where(p => p.Group == group.Id))
+                                    {
+                                        <option value="@palette.Id">@palette.Name</option>
+                                    }
+                                </optgroup>
+                            }
+                        </select>
+                    </label>
+                    <label class="theme-large-field">
+                        <span>Başlık fontu</span>
+                        <select class="form-select form-select-sm" id="themeLargeFontHeading">
+                            @foreach (var font in ThemeCatalog.HeadingFonts)
+                            {
+                                <option value="@font">@font</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="theme-large-field">
+                        <span>Gövde fontu</span>
+                        <select class="form-select form-select-sm" id="themeLargeFontBody">
+                            @foreach (var font in ThemeCatalog.BodyFonts)
+                            {
+                                <option value="@font">@font</option>
+                            }
+                        </select>
+                    </label>
+                    <div class="theme-large-modes" role="group" aria-label="Tema modu">
+                        <button type="button" class="theme-large-mode" data-large-mode="light" aria-pressed="true">Açık</button>
+                        <button type="button" class="theme-large-mode" data-large-mode="dark" aria-pressed="false">Koyu</button>
+                    </div>
+                </div>
+                <button type="button" class="btn-close theme-large-close" id="themeLargeClose" aria-label="Büyük önizlemeyi kapat"></button>
+            </div>
+            <div class="theme-large-body" id="themeLargeSlot"></div>
+            <p class="theme-large-note" id="themeLargeNote" role="status">Değişiklikler formdadır; kaydetmek için pencereyi kapatıp "Tema Ayarlarını Kaydet"e basın.</p>
+        </dialog>
+    }
+
+    @* Telefon ve tablette (< lg) canlı önizleme formun altında kalır: ekranın altında küçük bir önizleme kartı yüzer.
+       Yalnız görsel (aria-hidden); değerleri admin-sitesettings-panel.js updatePreview günceller, canlı önizleme
+       ekrandayken gizlenir. *@
+    <div class="theme-preview-dock d-lg-none" id="themePreviewDock" aria-hidden="true"
+         style="background:@themeColorBg;border-color:@themeColorBorder;">
+        <span class="theme-dock-swatch" id="dockPrimary" style="background:@themeColorPrimary;"></span>
+        <span class="theme-dock-swatch" id="dockAccent" style="background:@themeColorAccent;"></span>
+        <span class="theme-dock-title" id="dockHeading" style="color:@themeColorText;">Örnek Otel</span>
+        <span class="theme-dock-btn" id="dockBtn" style="background:@themeColorPrimary;">Rezervasyon Yap</span>
+    </div>
+</div>
+}
+
+@* ══════════════════════════════════════
+   ŞİRKET VE VERGİ (Tesis ve Yönetim) — eski Yasal sekmesinin şirket bilgileri ve eski Genel'in vergi dökümü.
+   Yasal sayfa metinleri kartı Sayfalar ve Yasal Metinler ekranına taşındı (PageManagement/Index).
+══════════════════════════════════════ *@
+@if (activeTab == "sirket")
+{
+<div class="tab-pane" id="tab-sirket">
+    <div class="row g-4">
+
+        <div class="col-12">
+        <div class="table-card" style="padding:1.5rem;" id="legalInfoCard" data-flash-section>
+            <h6 style="font-weight:600;margin-bottom:0.3rem;">
+                <i class="bi bi-building me-1"></i> Şirket Yasal Bilgileri
+            </h6>
+            <p class="text-muted" style="font-size:0.82rem;margin-bottom:1.2rem;">
+                Sitenin alt bilgisinde (footer) ve yasal sayfaların varsayılan taslaklarında gösterilir. Ödeme kuruluşu üye işyeri
+                başvurusunda sitede ticari ünvan, MERSİS ve KEP bilgisi aranıyor. Yasal sayfa metinleri
+                <a href="/Admin/PageManagement">Sayfalar ve Yasal Metinler</a> ekranında düzenlenir.
+            </p>
+            <form data-partial-submit action="@SectionPost("UpdateLegalInfo")" asp-antiforgery="true" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnTab" value="sirket" />
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="form-label" for="legalCompanyTitle" style="font-size:0.82rem;">Ticari Ünvan</label>
+                        <input type="text" id="legalCompanyTitle" name="companyTitle" value="@(Model.GetValueOrDefault("legal_company_title") ?? "")"
+                               class="form-control form-control-sm" placeholder="ör. Örnek Turizm Ltd. Şti." />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="legalMersis" style="font-size:0.82rem;">MERSİS No</label>
+                        <input type="text" id="legalMersis" name="mersis" value="@(Model.GetValueOrDefault("legal_mersis") ?? "")"
+                               class="form-control form-control-sm" placeholder="16 haneli MERSİS numarası" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="legalKep" style="font-size:0.82rem;">KEP Adresi</label>
+                        <input type="text" id="legalKep" name="kep" value="@(Model.GetValueOrDefault("legal_kep") ?? "")"
+                               class="form-control form-control-sm" placeholder="ör. otelinizinadi@hs01.kep.tr" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="legalTradeRegistry" style="font-size:0.82rem;">Ticaret Sicil / Meslek Odası</label>
+                        <input type="text" id="legalTradeRegistry" name="tradeRegistry" value="@(Model.GetValueOrDefault("legal_trade_registry") ?? "")"
+                               class="form-control form-control-sm" placeholder="ör. Merkez Vergi Dairesi Müd." />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" style="font-size:0.82rem;">Ücretsiz İptal Süresi</label>
+                        <div class="form-text" style="font-size:0.75rem;">
+                            İptal ve ön ödeme koşulları sezon bazlı yönetiliyor:
+                            <a href="/Admin/CancellationPolicy">İptal ve Ön Ödeme</a> ekranı.
+                            İptal-İade sayfasının varsayılan metni de oradaki değerleri kullanır.
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-sm btn-admin-outline mt-2">
+                    <i class="bi bi-check-lg"></i> Şirket bilgilerini kaydet
+                </button>
+            </form>
+        </div>
+        </div>
+
+        @* Vergi dökümü (TaxPolicy). Fiyatlar vergiler dahildir; döküm toplamdan ayrılır, oranlar rezervasyon anında dondurulur. *@
+        @{
+            var taxPolicy = IVA.HotelManagement.Core.Helpers.TaxPolicy.FromSettings(Model);
+        }
+        <div class="col-12">
+            <div class="table-card" style="padding:1.5rem;" id="taxPolicyCard" data-flash-section>
+                <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-receipt me-1"></i> Vergi Dökümü</h6>
+                <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">
+                    Fiyatlar vergiler dahildir; açıkken fiyat özeti, onay sayfası, onay e-postası ve PDF toplamın altında
+                    konaklama bedelini net + KDV + konaklama vergisi olarak ayırır, odalarda "Vergiler dahil" etiketi görünür.
+                    Ek hizmetler ayrılmaz, "vergiler dahil" tek satırdır. Oranlar misafir sitesinden alınan rezervasyona kayıt anında
+                    yazılır; sonradan değiştirmek mevcut rezervasyonları etkilemez. Panelden, acenteden ve kanallardan gelen kayıtlarda döküm yoktur.
+                </p>
+                <form data-partial-submit action="@SectionPost("UpdateTaxPolicy")" asp-antiforgery="true" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="sirket" />
+                    <div class="row g-3 align-items-end">
+                        <div class="col-12 col-md-4">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" id="taxEnabled" name="enabled" value="true"
+                                       checked="@taxPolicy.Enabled" />
+                                <label class="form-check-label" for="taxEnabled">Vergi dökümünü misafire göster</label>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="taxVatRate" style="font-size:0.8rem;">KDV oranı (%)</label>
+                            <input type="number" id="taxVatRate" name="vatRate" min="0" max="100" step="0.01"
+                                   value="@(taxPolicy.VatRate > 0 ? IVA.HotelManagement.Core.Helpers.TaxPolicy.FormatRate(taxPolicy.VatRate) : "")"
+                                   class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6 col-md-4">
+                            <label class="form-label" for="taxAccommodationRate" style="font-size:0.8rem;">Konaklama vergisi oranı (%)</label>
+                            <input type="number" id="taxAccommodationRate" name="accommodationRate" min="0" max="100" step="0.01"
+                                   value="@(taxPolicy.AccommodationRate > 0 ? IVA.HotelManagement.Core.Helpers.TaxPolicy.FormatRate(taxPolicy.AccommodationRate) : "")"
+                                   class="form-control form-control-sm" />
+                        </div>
+                    </div>
+                    <p class="text-muted" style="font-size:0.78rem;margin:0.75rem 0;">
+                        <i class="bi bi-info-circle me-1"></i> Hesap: net = konaklama bedeli ÷ (1 + KDV% + konaklama vergisi%);
+                        iki vergi de net bedel üzerinden. Oranları ve bu hesabı mali müşavirinizle teyit edin.
+                    </p>
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-check-lg me-1"></i> Vergi ayarlarını kaydet
+                    </button>
+                </form>
+            </div>
+        </div>
+
+    </div>
+</div>
+}
+
+@* ══════════════════════════════════════
+   DİLLER VE ÇEVİRİLER (Web Sitesi) — site dilleri; site metinleri ve oda çevirileri aynı sekme şeridindeki ekranlar
+══════════════════════════════════════ *@
+@if (activeTab == "diller")
+{
+<div class="tab-pane" id="tab-diller">
+    <partial name="~/Views/Shared/_LanguagesTabs.cshtml" model="@("diller")" />
+    <div class="row g-4">
+
+        @* Site dilleri: otelin misafir sitesinde açık diller (platformda açık dillerden seçilir). *@
+        @if (ViewBag.SiteLanguageOptions is List<IVA.HotelManagement.Web.Controllers.Admin.SiteSettingsController.SiteLanguageOption> siteLanguageOptions && siteLanguageOptions.Count > 1)
+        {
+            <div class="col-12">
+                <div class="table-card" style="padding:1.5rem;" id="siteLanguages" data-flash-section>
+                    <h6 style="font-weight:600;margin-bottom:0.3rem;"><i class="bi bi-translate me-1"></i> Site Dilleri</h6>
+                    <p class="text-muted" style="font-size:0.82rem;margin-bottom:1rem;">
+                        Misafir sitenizin hangi dillerde açılacağını seçin. Varsayılan dil her zaman açıktır. Kapattığınız dilin adresine gelen misafir varsayılan dile yönlenir.
+                    </p>
+                    <form data-partial-submit action="@SectionPost("UpdateSiteLanguages")" asp-antiforgery="true" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnTab" value="diller" />
+                        @foreach (var option in siteLanguageOptions)
+                        {
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" id="siteLang-@option.Code" name="languages" value="@option.Code"
+                                       @(option.Enabled ? "checked" : "") @(option.IsDefault ? "disabled" : "") />
+                                <label class="form-check-label" for="siteLang-@option.Code" style="font-size:0.82rem;">@option.Name@(option.IsDefault ? " (varsayılan)" : "")</label>
+                            </div>
+                        }
+                        <button type="submit" class="btn btn-sm btn-admin-primary mt-3"><i class="bi bi-check-lg me-1"></i> Site dillerini kaydet</button>
+                    </form>
+                </div>
+            </div>
+        }
+
+        @if (!(ViewBag.SiteLanguageOptions is List<IVA.HotelManagement.Web.Controllers.Admin.SiteSettingsController.SiteLanguageOption> languageChoices && languageChoices.Count > 1))
+        {
+            <div class="col-12">
+                <div class="table-card text-muted" style="padding:1.5rem;font-size:0.85rem;">
+                    <i class="bi bi-info-circle me-1"></i> Platformda şu an tek dil açık; misafir siteniz bu dilde yayınlanır.
+                </div>
+            </div>
+        }
+
+    </div>
+</div>
+}
+
+@section Scripts {
+    <script src="~/js/theme-contrast.js" asp-append-version="true"></script>
+    <script src="~/js/theme-preview.js" asp-append-version="true"></script>
+    <script src="~/js/pages/admin-theme-selection.js" asp-append-version="true"></script>
+    <script src="~/js/pages/admin-sitesettings-panel.js" asp-append-version="true"></script>
+    <script src="~/js/pages/admin-sitesettings-payment.js" asp-append-version="true"></script>
+}

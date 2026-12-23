@@ -1,0 +1,35 @@
+@model int?
+@* 04.10.2026 (2.9/K7): oda tipi seçimi. Tip gruplama ve varsayılan değer kaynağıdır; değerler odada saklanır.
+   "Tip değerlerini doldur" kapasite ve özellikleri tipin değerleriyle doldurur (kaydetmeden önce görülebilir).
+   22.11.2026: fiyat tipten gelir ve odada düzenlenmez (_RoomPrice.cshtml); data-values fiyatı da taşır.
+   23.11.2026: fiyatlar Fiyatlar sayfasında (/Admin/Prices). *@
+@{
+    var types = ViewBag.RoomTypes as List<IVA.HotelManagement.Core.DTOs.RoomTypeOptionDto> ?? new();
+    var autoFill = ViewData["RoomTypeAutoFill"] as bool? ?? false;
+    string Json(IVA.HotelManagement.Core.DTOs.RoomTypeOptionDto t) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        t.Capacity, t.BaseGuestCount, t.MaxChildren, t.BasePrice, t.ExtraGuestPrice, t.AreaSqm,
+        BedLayout = t.BedLayout ?? "", ViewDescription = t.ViewDescription ?? "", t.PriceIncludesBreakfast
+    });
+}
+<div class="mb-3" data-room-type-choice data-auto-fill="@(autoFill ? "true" : "false")">
+    <label for="RoomTypeId" class="form-label">Oda Tipi</label>
+    <div class="d-flex gap-2 align-items-start">
+        <select id="RoomTypeId" name="RoomTypeId" class="form-select form-select-sm">
+            <option value="">— Tipsiz —</option>
+            @foreach (var t in types)
+            {
+                <option value="@t.Id" selected="@(Model == t.Id)" data-values="@Json(t)">@t.Name</option>
+            }
+        </select>
+        <button type="button" class="btn btn-sm btn-admin-outline text-nowrap" data-room-type-fill hidden>
+            <i class="bi bi-magic me-1"></i> Tip değerlerini doldur
+        </button>
+    </div>
+    <div class="form-text" data-room-type-diff hidden></div>
+    <div class="form-text">
+        Tipler <a href="/Admin/RoomType">Oda tipleri</a>, fiyatlar <a href="/Admin/Prices#gecelik">Fiyatlar</a> sayfasında yönetilir. Misafir sitesinde odalar tipe göre gruplanır.
+        Tipli odanın fiyatı tipten gelir; kapasite ve özelliklerde odada tipten farklı girilen değer korunur.
+    </div>
+</div>
+<script src="~/js/pages/admin-room-type-choice.js" asp-append-version="true" defer></script>

@@ -1,0 +1,84 @@
+﻿@model IVA.HotelManagement.Core.DTOs.LanguageDto
+
+@{
+    ViewData["Title"] = $"Dil Düzenle: {Model.Name}";
+    ViewData["ActiveMenu"] = "Languages";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="admin-page-header">
+    <h1 class="admin-page-title">Dil Düzenle</h1>
+    <p class="admin-page-subtitle">@Model.FlagIcon @Model.Name (@Model.Code)</p>
+</div>
+
+
+<div class="table-card" style="max-width: 600px;">
+    <form method="post" asp-action="Edit" asp-route-id="@Model.Id">
+        @Html.AntiForgeryToken()
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="filter-label">Dil Kodu</label>
+                <input type="text" name="Code" value="@Model.Code" class="form-control form-control-sm" maxlength="10" required />
+            </div>
+            <div class="col-md-6">
+                <label class="filter-label">Bayrak / İkon</label>
+                <input type="text" name="FlagIcon" value="@Model.FlagIcon" class="form-control form-control-sm" />
+            </div>
+            <div class="col-md-6">
+                <label class="filter-label">Dil Adı</label>
+                <input type="text" name="Name" value="@Model.Name" class="form-control form-control-sm" required />
+            </div>
+            <div class="col-md-6">
+                <label class="filter-label">Yerel Ad</label>
+                <input type="text" name="NativeName" value="@Model.NativeName" class="form-control form-control-sm" required />
+            </div>
+            <div class="col-md-4">
+                <label class="filter-label">Sıralama</label>
+                <input type="number" name="DisplayOrder" value="@Model.DisplayOrder" class="form-control form-control-sm" min="1" />
+            </div>
+            <div class="col-md-8 d-flex align-items-end gap-4">
+                <div class="form-check">
+                    <input type="checkbox" name="IsActive" value="true" class="form-check-input" id="chkActive"
+                           @(Model.IsActive ? "checked" : "") />
+                    <label class="form-check-label" for="chkActive" style="font-size:0.85rem;">Aktif</label>
+                </div>
+                <div class="form-check">
+                    <input type="checkbox" name="IsRtl" value="true" class="form-check-input" id="chkRtl"
+                           @(Model.IsRtl ? "checked" : "") />
+                    <label class="form-check-label" for="chkRtl" style="font-size:0.85rem;">RTL</label>
+                </div>
+                <div class="form-check">
+                    <input type="checkbox" name="IsDefault" value="true" class="form-check-input" id="chkDefault"
+                           @(Model.IsDefault ? "checked" : "") />
+                    <label class="form-check-label" for="chkDefault" style="font-size:0.85rem;">Varsayılan</label>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex gap-2 mt-4">
+            <button type="submit" class="btn btn-sm btn-admin-primary">
+                <i class="bi bi-check-lg me-1"></i> Kaydet
+            </button>
+            <a href="/Admin/Language" class="btn btn-sm btn-outline-secondary">İptal</a>
+        </div>
+    </form>
+</div>
+
+@if (Model.TranslationCount > 0)
+{
+    <div class="table-card mt-3" style="max-width: 600px;">
+        <div class="d-flex justify-content-between align-items-center">
+            <span style="font-size:0.85rem;">
+                <strong>@Model.TranslationCount</strong> çeviri mevcut
+                @if (Model.MissingTranslationCount > 0)
+                {
+                    <span class="text-warning ms-2">(@Model.MissingTranslationCount eksik)</span>
+                }
+            </span>
+            <a href="/Admin/Translation?lang=@Model.Code" class="btn btn-sm btn-outline-primary" style="font-size:0.75rem;">
+                <i class="bi bi-translate me-1"></i> Çevirileri Yönet
+            </a>
+        </div>
+    </div>
+}

@@ -1,0 +1,222 @@
+/* =============================================
+   PMS — Koyu mod (yapısal kurallar)
+   theme_mode=dark olduğunda _Layout ve _BookingLayout tarafından yüklenir.
+   Palet bu dosyada değil: temanın koyu paleti _ThemeHead'deki :root[data-mode="dark"] bloğundan gelir
+   (--iva-bg, --iva-surface, --iva-text, --iva-text-muted, --iva-border, --iva-dark-deep, --iva-dark-field,
+   --iva-accent-text). --iva-primary ve --iva-accent otelin seçtiği değerde kalır.
+   ============================================= */
+
+:root {
+    color-scheme: dark;
+    /* ── Türetilmiş (primary/accent değişmez, tonlar ayarlanır) ── */
+    --iva-primary-light: color-mix(in srgb, var(--iva-primary) 70%, var(--iva-text));
+    --iva-primary-dark: color-mix(in srgb, var(--iva-primary) 70%, #000);
+    --iva-accent-light: color-mix(in srgb, var(--iva-accent) 70%, var(--iva-text));
+    /* ── Gölgeler dark modda daha derin ── */
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+    --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.5);
+    --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.6);
+}
+
+/* ── Body ── */
+body {
+    background-color: var(--iva-bg);
+    color: var(--iva-text);
+}
+
+/* Üst menünün koyu kuralları site-header.css'te (html[data-mode="dark"]). */
+
+/* ══════════════════════════════════════
+   HERO
+══════════════════════════════════════ */
+.hero-section {
+    background: linear-gradient( 160deg, var(--iva-dark-deep) 0%, var(--iva-bg) 50%, var(--iva-surface) 100% );
+}
+
+/* ══════════════════════════════════════
+   SECTION'LAR
+══════════════════════════════════════ */
+.features-section {
+    background: var(--iva-bg);
+}
+
+.rooms-section {
+    background: var(--iva-surface);
+}
+
+.about-section {
+    background: var(--iva-bg);
+}
+
+.contact-section {
+    background: var(--iva-surface);
+}
+
+/* ══════════════════════════════════════
+   KARTLAR
+══════════════════════════════════════ */
+.feature-card,
+.room-card,
+.room-list-card,
+.contact-card,
+.confirmation-card {
+    background: var(--iva-surface);
+    border-color: var(--iva-border);
+}
+
+    .feature-card:hover,
+    .room-card:hover,
+    .room-list-card:hover,
+    .contact-card:hover {
+        border-color: color-mix(in srgb, var(--iva-accent) 30%, transparent);
+    }
+
+/* ── Ana sayfa arama kartı: koyu zeminde ayrışsın ── */
+.hero-search {
+    border: 1px solid var(--iva-border);
+}
+
+/* ══════════════════════════════════════
+   FORM ELEMANLARI
+══════════════════════════════════════ */
+.form-control,
+.form-select {
+    background: var(--iva-dark-field);
+    border-color: var(--iva-border);
+    color: var(--iva-text);
+}
+
+    .form-control:focus,
+    .form-select:focus {
+        background: var(--iva-dark-field);
+        border-color: var(--iva-primary);
+        color: var(--iva-text);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--iva-primary) 20%, transparent);
+    }
+
+    .form-control::placeholder {
+        color: var(--iva-text-muted);
+        opacity: 0.7;
+    }
+
+/* ── Amenity, rl-feature ── */
+.amenity-item,
+.rl-feature,
+.room-code-badge,
+.confirmation-ref,
+.confirmation-details,
+.confirmation-note {
+    background: var(--iva-dark-field);
+    border-color: var(--iva-border);
+}
+
+/* ══════════════════════════════════════
+   BUTONLAR
+══════════════════════════════════════ */
+.btn-room-detail,
+.btn-room-view,
+.btn-conf-rooms,
+.btn-hero-outline {
+    background: var(--iva-dark-field);
+    border-color: var(--iva-border);
+    color: var(--iva-text);
+}
+
+    .btn-room-detail:hover,
+    .btn-room-view:hover,
+    .btn-conf-rooms:hover {
+        background: var(--iva-primary);
+        color: var(--iva-primary-ink);
+        border-color: var(--iva-primary);
+    }
+
+.btn-all-rooms {
+    color: var(--iva-accent-text);
+    border-color: var(--iva-accent);
+}
+
+    .btn-all-rooms:hover {
+        background: var(--iva-accent);
+        color: var(--iva-accent-ink);
+    }
+
+/* ══════════════════════════════════════
+   PAGE HEADER
+══════════════════════════════════════ */
+.page-header {
+    background: linear-gradient(135deg, var(--iva-dark-deep), var(--iva-bg));
+}
+
+/* ══════════════════════════════════════
+   CTA SECTION
+══════════════════════════════════════ */
+.cta-section {
+    background: linear-gradient(135deg, var(--iva-dark-deep), var(--iva-surface));
+}
+
+/* ══════════════════════════════════════
+   FOOTER
+══════════════════════════════════════ */
+.site-footer {
+    background: var(--iva-dark-deep);
+}
+
+.footer-divider {
+    border-color: rgba(255, 255, 255, 0.06);
+}
+
+/* ══════════════════════════════════════
+   TAKVİM
+══════════════════════════════════════ */
+.cal-day.available {
+    background: rgba(34, 197, 94, 0.08);
+    color: #6ee7a0;
+}
+
+.cal-day.past {
+    background: var(--iva-surface);
+    color: color-mix(in srgb, var(--iva-text-muted) 32%, var(--iva-surface));
+}
+
+.cal-day.today {
+    box-shadow: inset 0 0 0 2px var(--iva-accent);
+}
+
+.availability-legend {
+    border-color: var(--iva-border);
+}
+
+/* ══════════════════════════════════════
+   HARİTA
+══════════════════════════════════════ */
+.contact-map-container {
+    border-color: var(--iva-border);
+}
+
+.contact-map-iframe {
+    filter: saturate(0.6) brightness(0.7) contrast(1.1);
+}
+
+.contact-map-container:hover .contact-map-iframe {
+    filter: saturate(0.8) brightness(0.8) contrast(1.05);
+}
+
+/* ══════════════════════════════════════
+   SCROLLBAR (Chrome/Edge)
+══════════════════════════════════════ */
+::-webkit-scrollbar {
+    width: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--iva-bg);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--iva-border);
+    border-radius: 4px;
+}
+
+    ::-webkit-scrollbar-thumb:hover {
+        background: var(--iva-primary);
+    }

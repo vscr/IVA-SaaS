@@ -1,0 +1,128 @@
+@model AgencyPortalViewModel
+@using IVA.HotelManagement.Core.DTOs
+@using IVA.HotelManagement.Core.Enums
+@{
+    var portal = Url.Content("~/Agency");
+    var filters = new[] { (Id: "upcoming", Label: "Yaklaşan"), (Id: "past", Label: "Geçmiş"), (Id: "cancelled", Label: "İptal edilen") };
+    string Money(decimal amount) => "₺" + amount.ToString("N2", MoneyFormat.Culture);
+}
+<h1>Rezervasyonlarım</h1>
+<nav class="agency-filters" aria-label="Rezervasyon durumu">
+    @foreach (var filter in filters)
+    {
+        <a href="@(portal + "?tab=reservations&filter=" + filter.Id)"
+           aria-current="@(Model.Filter == filter.Id ? "page" : null)">@filter.Label</a>
+    }
+</nav>
+@if (Model.Reservations.Count == 0)
+{
+    <p class="agency-panel">Bu bölümde rezervasyon bulunmuyor.</p>
+}
+<div class="agency-stack">
+    @foreach (var res in Model.Reservations)
+    {
+        var status = Enum.Parse<ReservationStatus>(res.Status);
+        var (amount, remaining) = AgencyStatementRules.Amounts(status, res.TotalPrice, res.PaidAmount);
+        var ages = ChildPolicy.ParseAges(res.ChildAges) ?? [];
+        var childLabel = res.ChildCount > 0 ? $" · {res.ChildCount} çocuk" : "";
+        var boardLabel = BoardTypes.DescribeTurkish(res.BoardType, res.BreakfastIncluded);
+        var roomForEdit = Model.EditRooms.FirstOrDefault(room => room.Id == res.RoomId);
+        var included = roomForEdit?.PriceIncludesBreakfast ?? false;
+        <article class="agency-panel agency-stack" data-reservation-id="@res.Id">
+            <header class="agency-card-head">
+                <div>
+                    <h2 class="agency-guest-name">@res.GuestName</h2>
+                    <p>@res.RoomName · @res.RoomCode</p>
+                </div>
+                <span class="agency-status" data-status="@res.Status">@AgencyPortalViewModel.StatusLabel(status)</span>
+            </header>
+            @if (status == ReservationStatus.Pending)
+            {
+                <p class="agency-muted">Otel @Model.ApprovalHours saat içinde onaylamazsa talep düşer.</p>
+            }
+            <p>@res.CheckInDate.ToString("dd.MM.yyyy") – @res.CheckOutDate.ToString("dd.MM.yyyy") · @res.NightCount gece</p>
+            <p>@($"{res.GuestCount} yetişkin{childLabel}")</p>
+            @if (boardLabel != null) { <p>@boardLabel</p> }
+            @if (res.RatePlanName != null) { <p>Fiyat seçeneği: @res.RatePlanName</p> }
+            <dl class="agency-totals">
+                <div><dt>Tutar</dt><dd>@Money(amount)</dd></div>
+                <div><dt>Ödenen</dt><dd>@Money(res.PaidAmount)</dd></div>
+                <div><dt>Kalan</dt><dd>@Money(remaining)</dd></div>
+            </dl>
+            @if (AgencyPortalViewModel.CanEdit(res))
+            {
+                <div class="agency-card-actions">
+                    @if (Model.EditRooms.Count > 0)
+                    {
+                        <details class="agency-inline">
+                            <summary>Düzenle</summary>
+                            <form class="agency-stack" action="@(portal + "/Update/" + res.Id)" method="post"
+                                  asp-antiforgery="true" data-edit-form data-price-url="@(portal + "/CalculatePrice")" data-max-age="@Model.MaxChildAge">
+                                <input type="hidden" name="filter" value="@Model.Filter" />
+                                <label>Oda
+                                    <select name="RoomId" required>
+                                        @if (!Model.EditRooms.Any(room => room.Id == res.RoomId))
+                                        {
+                                            <option value="" disabled selected>@res.RoomName (satışa kapalı)</option>
+                                        }
+                                        @foreach (var room in Model.EditRooms)
+                                        {
+                                            <option value="@room.Id" selected="@(room.Id == res.RoomId)">@room.Name · @room.RoomCode</option>
+                                        }
+                                    </select>
+                                </label>
+                                <label>Misafir adı ve soyadı
+                                    <input name="GuestName" value="@res.GuestName" required />
+                                </label>
+                                <div class="agency-field-grid">
+                                    <label>Giriş
+                                        <input name="CheckInDate" type="date" min="@Model.Today.ToString("yyyy-MM-dd")" value="@res.CheckInDate.ToString("yyyy-MM-dd")" required />
+                                    </label>
+                                    <label>Çıkış
+                                        <input name="CheckOutDate" type="date" min="@Model.Today.AddDays(1).ToString("yyyy-MM-dd")" value="@res.CheckOutDate.ToString("yyyy-MM-dd")" required />
+                                    </label>
+                                    <label>Yetişkin
+                                        <input name="GuestCount" type="number" min="1" value="@res.GuestCount" required />
+                                    </label>
+                                    <label>Çocuk
+                                        <input name="ChildCount" type="number" min="0" max="@Math.Max(Model.MaxChildren, res.ChildCount)" value="@res.ChildCount" data-child-count required />
+                                    </label>
+                                </div>
+                                <div class="agency-age-fields" data-child-ages data-field-name="ChildAges">
+                                    @for (var i = 0; i < ages.Count; i++)
+                                    {
+                                        <label>@(i + 1). çocuğun yaşı
+                                            <input name="ChildAges" type="number" min="0" max="@Model.MaxChildAge" value="@ages[i]" required />
+                                        </label>
+                                    }
+                                </div>
+                                <label>Fiyat seçeneği
+                                    <select name="RatePlanId" data-rate-plan>
+                                        @foreach (var option in RatePlanOffers.Options(Model.EditPlans, included, refundableOnly: true))
+                                        {
+                                            <option value="@option.Plan?.Id">@(option.Plan?.Name ?? "Standart") · @BoardTypes.TurkishName(option.Board)</option>
+                                        }
+                                    </select>
+                                </label>
+                                <p class="agency-muted">Kayıtlı tutar @Money(res.TotalPrice). Seçenek ve konaklama değişiklikleri güncel fiyatla kaydedilir.</p>
+                                <p class="agency-quote" data-price-preview role="status"></p>
+                                <label>Yeni not
+                                    <textarea name="Notes" rows="2"></textarea>
+                                </label>
+                                <button class="agency-button" type="submit">Değişiklikleri kaydet</button>
+                            </form>
+                        </details>
+                    }
+                    <details class="agency-inline">
+                        <summary>İptal et</summary>
+                        <form class="agency-stack" action="@(portal + "/Cancel/" + res.Id)" method="post" asp-antiforgery="true">
+                            <input type="hidden" name="filter" value="@Model.Filter" />
+                            <p>@res.GuestName adına olan rezervasyon iptal edilsin mi?</p>
+                            <button class="agency-button agency-button-outline" type="submit">Rezervasyonu iptal et</button>
+                        </form>
+                    </details>
+                </div>
+            }
+        </article>
+    }
+</div>

@@ -1,0 +1,73 @@
+@using IVA.HotelManagement.Web.Controllers
+@model LoginViewModel
+@* IVA Platform yönetim konsolu girişi (platform alan adında; otel girişleri Login.cshtml'in kendi tasarımında). *@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#0b1020" />
+    <title>Oturum aç — IVA Platform</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="~/css/platform.css" asp-append-version="true" />
+</head>
+<body class="auth">
+    <div class="auth-shell">
+        <main class="auth-main">
+            <div class="auth-card">
+                <div class="auth-brand">
+                    <span class="pf-mark">IVA</span>
+                    <span><b>IVA Platform</b><small>Yönetim Konsolu</small></span>
+                </div>
+                <h1>Platform konsoluna giriş</h1>
+
+                <div asp-validation-summary="All" class="alert err" style="@(ViewData.ModelState.ErrorCount > 0 ? "" : "display:none;")"></div>
+
+                @* Explicit action: the platform console signs in at /Platform/Login (old /Account/Login only redirects). *@
+                <form method="post" action="@IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.PlatformLogin" novalidate>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnUrl" value="@ViewData["ReturnUrl"]" />
+
+                    <div class="field">
+                        <label class="f" asp-for="Email">E-posta</label>
+                        <div class="search">
+                            <i class="bi bi-envelope" aria-hidden="true"></i>
+                            <input asp-for="Email" type="email" autocomplete="username" placeholder="ad@iva.com.tr" autofocus />
+                        </div>
+                        <span asp-validation-for="Email" class="err"></span>
+                    </div>
+
+                    <div class="field">
+                        <label class="f" asp-for="Password">Şifre</label>
+                        <div class="search">
+                            <i class="bi bi-lock" aria-hidden="true"></i>
+                            <input asp-for="Password" autocomplete="current-password" placeholder="••••••••" />
+                        </div>
+                        <span asp-validation-for="Password" class="err"></span>
+                    </div>
+
+                    <div class="field">
+                        <label class="check"><input asp-for="RememberMe" /> Bu cihazda oturumu açık tut</label>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary auth-submit">Oturum aç <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+                </form>
+
+            </div>
+        </main>
+    </div>
+    <script>
+        // Oturum gömülü bir çerçevede düştüyse giriş tam pencerede açılsın.
+        try { if (window.self !== window.top) window.top.location.href = location.href; } catch (e) { }
+        // Çift tıklama / çift Enter ikinci POST'u göndermesin.
+        document.querySelector('form[action="@IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.PlatformLogin"]')?.addEventListener('submit', function (e) {
+            if (this.dataset.sent) { e.preventDefault(); return; }
+            this.dataset.sent = '1';
+        });
+    </script>
+</body>
+</html>

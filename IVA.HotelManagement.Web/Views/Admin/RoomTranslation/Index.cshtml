@@ -1,0 +1,302 @@
+@model List<IVA.HotelManagement.Core.Entities.Room>
+@using IVA.HotelManagement.Core.Helpers
+
+@*
+    Oda Çevirileri (16.11.2026 kullanışlı tasarım): solda oda listesi (her dil için "EN 3/4" tamamlanma rozeti, arama,
+    "yalnızca eksikler"), sağda seçili odanın düzenleyicisi — her alanda solda Türkçe kaynak, sağda hedef dil.
+    Kaydet o odanın değişen dillerini mevcut /Admin/RoomTranslation/Save ucuna dil başına bir istekle gönderir.
+    Diğer odaların düzenleyicileri DOM'da gizli durur; oda değiştirmek yazılanı silmez. Kaydedilmemiş değişiklik
+    varken sayfadan çıkışta tarayıcı uyarır. Sayım ölçütü: Türkçesi dolu alanlar (oda adı her zaman) çevrilmiş mi.
+*@
+@{
+    // Diller ve Çeviriler → Oda Çevirileri (menü yeniden gruplaması, 06.11.2026); sekme şeridi _LanguagesTabs.
+    ViewData["Title"] = "Diller ve Çeviriler";
+    ViewData["ActiveMenu"] = "SiteLanguages";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    var languages = ViewBag.Languages as List<IVA.HotelManagement.Core.DTOs.LanguageDto> ?? new();
+    var translations = ViewBag.Translations as List<IVA.HotelManagement.Core.Entities.RoomTranslation> ?? new();
+    var coverage = ViewBag.Coverage as List<LanguageCoverage> ?? new();
+    var canEdit = ViewBag.CanEdit as bool? ?? false;
+
+    // Varsayılan dil (TR) burada düzenlenmez: içerik zaten oda kaydının kendisinde.
+    var targetLanguages = languages.Where(l => !l.IsDefault).ToList();
+    var sourceLanguage = languages.FirstOrDefault(l => l.IsDefault);
+    var sourceName = sourceLanguage?.Name ?? "Türkçe";
+
+    var byRoomLang = translations
+        .Where(t => t.Language != null)
+        .GroupBy(t => (t.RoomId, t.Language.Code))
+        .ToDictionary(g => g.Key, g => g.First());
+
+    (string Key, string Label, string? Source, string? Target, int Max, bool Multi)[] Fields(IVA.HotelManagement.Core.Entities.Room room, string code)
+    {
+        byRoomLang.TryGetValue((room.Id, code), out var t);
+        return new (string, string, string?, string?, int, bool)[]
+        {
+            ("name", "Oda adı", room.Name, t?.Name, 100, false),
+            ("desc", "Açıklama", room.Description, t?.Description, 4000, true),
+            ("bed", "Yatak düzeni", room.BedLayout, t?.BedLayout, 200, false),
+            ("view", "Manzara", room.ViewDescription, t?.ViewDescription, 200, false)
+        };
+    }
+    // Oda adı her zaman sayılır; diğer alanlar yalnız Türkçesi doluysa çevrilecek alandır.
+    bool Counted(string key, string? source) => key == "name" || !string.IsNullOrWhiteSpace(source);
+    (int Done, int Total) Progress(IVA.HotelManagement.Core.Entities.Room room, string code)
+    {
+        var f = Fields(room, code).Where(x => Counted(x.Key, x.Source)).ToList();
+        return (f.Count(x => !string.IsNullOrWhiteSpace(x.Target)), f.Count);
+    }
+    string Level((int Done, int Total) p) => p.Done >= p.Total ? "full" : p.Done == 0 ? "empty" : "partial";
+
+    var roomsReady = targetLanguages.ToDictionary(l => l.Code, l => Model.Count(r => Level(Progress(r, l.Code)) == "full"));
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-room-translations.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <h1 class="admin-page-title">Diller ve Çeviriler</h1>
+    <p class="admin-page-subtitle">
+        Oda çevirileri: bir oda seçin, Türkçe metnin yanına çevirisini yazın ve <strong>Kaydet</strong>'e basın.
+        Boş bırakılan alan misafire Türkçe haliyle gösterilir.
+    </p>
+</div>
+
+<partial name="~/Views/Shared/_LanguagesTabs.cshtml" model="@("oda")" />
+
+@if (targetLanguages.Count == 0)
+{
+    <div class="alert alert-info" style="font-size:0.85rem;">
+        Varsayılan dilin dışında dil yok — çevrilecek bir şey bulunmuyor.
+    </div>
+}
+else if (Model.Count == 0)
+{
+    <div class="rt-empty-state">
+        <i class="bi bi-house" aria-hidden="true"></i>
+        <div><strong>Aktif oda yok.</strong> Oda ekledikten sonra çevirilerini buradan girebilirsiniz.</div>
+    </div>
+}
+else
+{
+    @if (!canEdit)
+    {
+        <div class="alert alert-light border small" role="note">
+            <i class="bi bi-eye me-1" aria-hidden="true"></i> Bu ekranı yalnız görüntüleme yetkiniz var; çevirileri değiştirmek için yönetici izni gerekir.
+        </div>
+    }
+
+    <div class="rt-app" data-rt-app data-can-edit="@(canEdit ? "1" : "0")" data-languages="@string.Join(",", targetLanguages.Select(l => l.Code))">
+        @* ===== ODA LİSTESİ ===== *@
+        <aside class="rt-side" aria-label="Odalar">
+            <div class="rt-side-tools">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+                    <input type="search" id="rtSearch" class="form-control" placeholder="Oda adı veya kodu ara" aria-label="Oda ara" />
+                </div>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="rtOnlyMissing" />
+                    <label class="form-check-label" for="rtOnlyMissing">Yalnızca eksik çeviriler</label>
+                </div>
+            </div>
+
+            <div class="rt-summary" aria-label="Hazır odalar">
+                @foreach (var lang in targetLanguages)
+                {
+                    var ready = roomsReady[lang.Code];
+                    <span class="rt-summary-item @(ready == Model.Count ? "is-full" : "")" data-summary-lang="@lang.Code">
+                        <span aria-hidden="true">@lang.FlagIcon</span> @lang.Code.ToUpperInvariant()
+                        <strong data-summary-count>@ready</strong>/@Model.Count oda hazır
+                        @if (!lang.IsActive) { <span class="badge bg-secondary">pasif</span> }
+                    </span>
+                }
+            </div>
+
+            <label class="rt-room-select-wrap">
+                <span class="visually-hidden">Oda seç</span>
+                <select class="form-select form-select-sm rt-room-select" id="rtRoomSelect">
+                    @foreach (var room in Model)
+                    {
+                        <option value="@room.Id">@room.RoomCode · @room.Name</option>
+                    }
+                </select>
+            </label>
+
+            <ul class="rt-room-list" id="rtRoomList">
+                @foreach (var room in Model)
+                {
+                    var missing = targetLanguages.Any(l => Level(Progress(room, l.Code)) != "full");
+                    <li class="rt-room-li" data-room-item="@room.Id" data-search="@((room.RoomCode + " " + room.Name).ToLowerInvariant())" data-missing="@(missing ? "1" : "0")">
+                        <button type="button" class="rt-room-btn" data-room-open="@room.Id">
+                            <span class="rt-room-title">
+                                <span class="rt-room-code">@room.RoomCode</span>
+                                <span class="rt-room-name">@room.Name</span>
+                                <span class="rt-dirty" data-room-dirty title="Kaydedilmemiş değişiklik" hidden>●</span>
+                            </span>
+                            <span class="rt-chips">
+                                @foreach (var lang in targetLanguages)
+                                {
+                                    var p = Progress(room, lang.Code);
+                                    <span class="rt-chip is-@Level(p)" data-chip-room="@room.Id" data-chip-lang="@lang.Code">@lang.Code.ToUpperInvariant() <b>@p.Done/@p.Total</b></span>
+                                }
+                            </span>
+                        </button>
+                    </li>
+                }
+            </ul>
+            <div id="rtEmpty" class="rt-list-empty" hidden>Filtreye uyan oda yok.</div>
+        </aside>
+
+        @* ===== DÜZENLEYİCİ ===== *@
+        <section class="rt-main" aria-live="polite">
+            @foreach (var room in Model)
+            {
+                <article class="rt-editor" id="rt-room-@room.Id" data-editor="@room.Id">
+                    <header class="rt-editor-head">
+                        <div class="rt-editor-title">
+                            <span class="rt-room-code is-lg">@room.RoomCode</span>
+                            <h2>@room.Name</h2>
+                        </div>
+                        <div class="rt-editor-nav">
+                            <button type="button" class="btn btn-sm btn-admin-outline" data-room-step="-1" aria-label="Önceki oda"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                            <button type="button" class="btn btn-sm btn-admin-outline" data-room-step="1" aria-label="Sonraki oda"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                        </div>
+                    </header>
+
+                    <div class="rt-lang-tabs" role="tablist" aria-label="Dil">
+                        @foreach (var lang in targetLanguages)
+                        {
+                            var p = Progress(room, lang.Code);
+                            <button type="button" class="rt-lang-tab" role="tab" data-lang-tab="@lang.Code">
+                                <span aria-hidden="true">@lang.FlagIcon</span> @lang.Name
+                                <span class="rt-chip is-@Level(p)" data-tab-chip="@lang.Code"><b>@p.Done/@p.Total</b></span>
+                                @if (!lang.IsActive) { <span class="badge bg-secondary" title="Sitede görünmez; yayına almadan önce çeviri hazırlığı">pasif</span> }
+                                <span class="rt-dirty" data-lang-dirty="@lang.Code" hidden>●</span>
+                            </button>
+                        }
+                    </div>
+
+                    @foreach (var lang in targetLanguages)
+                    {
+                        <div class="rt-pane" role="tabpanel" data-pane="@lang.Code" data-room="@room.Id">
+                            <div class="rt-grid-head" aria-hidden="true">
+                                <span><i class="bi bi-flag me-1"></i>@sourceName (kaynak)</span>
+                                <span>@lang.FlagIcon @lang.Name</span>
+                            </div>
+                            @foreach (var f in Fields(room, lang.Code))
+                            {
+                                var id = $"rt-{room.Id}-{lang.Code}-{f.Key}";
+                                var counted = Counted(f.Key, f.Source);
+                                var value = f.Target ?? "";
+                                <div class="rt-row">
+                                    <div class="rt-src">
+                                        <div class="rt-row-label">@f.Label</div>
+                                        @if (string.IsNullOrWhiteSpace(f.Source))
+                                        {
+                                            <div class="rt-src-text is-empty">Türkçesi boş — çeviri gerekmez.</div>
+                                        }
+                                        else
+                                        {
+                                            <div class="rt-src-text @(f.Multi ? "is-multi" : "")" data-source-for="@id">@f.Source</div>
+                                            @if (canEdit)
+                                            {
+                                                <button type="button" class="rt-copy" data-copy-to="@id" title="Türkçe metni çeviri alanına kopyala">
+                                                    <i class="bi bi-arrow-right-short" aria-hidden="true"></i> Aynısını kullan
+                                                </button>
+                                            }
+                                        }
+                                    </div>
+                                    <div class="rt-dst">
+                                        <label class="rt-row-label" for="@id">@f.Label · @lang.Code.ToUpperInvariant()</label>
+                                        @if (f.Multi)
+                                        {
+                                            <textarea id="@id" class="form-control form-control-sm rt-input" rows="5" maxlength="@f.Max"
+                                                      data-room="@room.Id" data-lang="@lang.Code" data-field="@f.Key" data-counted="@(counted ? "1" : "0")"
+                                                      data-original="@value" lang="@lang.Code" dir="@(lang.IsRtl ? "rtl" : "ltr")"
+                                                      readonly="@(!canEdit)">@value</textarea>
+                                        }
+                                        else
+                                        {
+                                            <input id="@id" type="text" class="form-control form-control-sm rt-input" maxlength="@f.Max" value="@value"
+                                                   data-room="@room.Id" data-lang="@lang.Code" data-field="@f.Key" data-counted="@(counted ? "1" : "0")"
+                                                   data-original="@value" lang="@lang.Code" dir="@(lang.IsRtl ? "rtl" : "ltr")"
+                                                   readonly="@(!canEdit)" />
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @if (canEdit)
+                    {
+                        <footer class="rt-savebar" data-savebar>
+                            <span class="rt-save-status" data-save-status>Değişiklik yok.</span>
+                            <div class="rt-save-actions">
+                                <button type="button" class="btn btn-sm btn-admin-outline" data-revert disabled>Vazgeç</button>
+                                <button type="button" class="btn btn-sm btn-admin-primary" data-save disabled>
+                                    <i class="bi bi-check2 me-1" aria-hidden="true"></i> Kaydet
+                                </button>
+                            </div>
+                        </footer>
+                    }
+                </article>
+            }
+        </section>
+    </div>
+}
+
+@* ===== GENEL ÇEVİRİ DURUMU (sitenin tamamı; aynı hesap Bugün ekranında) ===== *@
+@if (coverage.Count > 0)
+{
+    <details class="rt-coverage" id="translation-coverage">
+        <summary><i class="bi bi-translate me-2" aria-hidden="true"></i>Sitenin genel çeviri durumu
+            <span class="rt-coverage-mini">
+                @foreach (var lang in coverage.Where(c => !c.IsDefault))
+                {
+                    <span class="coverage-@lang.Level"><b class="text-uppercase">@lang.LanguageCode</b> <span class="coverage-percent">%@lang.Percent</span></span>
+                }
+            </span>
+        </summary>
+        <div class="coverage-grid">
+            @foreach (var lang in coverage)
+            {
+                <div class="coverage-card coverage-@lang.Level">
+                    <div class="coverage-head">
+                        <strong class="text-uppercase">@lang.LanguageCode</strong>
+                        @if (!lang.IsActive)
+                        {
+                            <span class="badge bg-secondary" title="Sitede görünmez; çeviri hazırlığı">Pasif</span>
+                        }
+                        <span class="coverage-percent">%@lang.Percent</span>
+                    </div>
+                    <div class="coverage-bar">
+                        <span style="width:@(lang.Percent)%"></span>
+                    </div>
+                    @if (lang.IsDefault)
+                    {
+                        <div class="coverage-note">Varsayılan dil — içerik doğrudan bu dilde girilir.</div>
+                    }
+                    else
+                    {
+                        <ul class="coverage-items">
+                            @foreach (var item in lang.Items)
+                            {
+                                <li class="@(item.IsComplete ? "done" : "")">
+                                    <span>@item.Label</span>
+                                    <span>@item.Done / @item.Total</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            }
+        </div>
+    </details>
+}
+
+@section Scripts {
+    <script src="~/js/pages/admin-room-translations.js" asp-append-version="true"></script>
+}

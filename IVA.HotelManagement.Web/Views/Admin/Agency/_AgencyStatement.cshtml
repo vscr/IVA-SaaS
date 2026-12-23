@@ -1,0 +1,99 @@
+@model AgencyDrawerModel
+@using IVA.HotelManagement.Core.Enums
+@*
+    Ekstre (tasarım §2.2-3): dönem giriş tarihine göredir; rezervasyon başına tutar, ödenen, kalan ve altta toplamlar.
+    Tahsilat tarihleri tahsilat defterinden (PaymentEntries). Kural AgencyStatementRules: onay bekleyen talep ekstrede
+    yok; iptalde tutar elde kalan net tahsilattır, kalan sıfır. Yazdır tarayıcının yazdırma görünümünü açar (yalnız ekstre).
+*@
+@{
+    var statement = Model.Statement!;
+    var agencyId = Model.Agency!.Id;
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+    string Money(decimal amount) => (amount < 0 ? "−₺" : "₺") + MoneyFormat.N2(Math.Abs(amount));
+    string Kind(PaymentEntryKind kind) => kind switch
+    {
+        PaymentEntryKind.Collection => "Tahsilat", PaymentEntryKind.Refund => "İade",
+        PaymentEntryKind.Reversal => "Geri alma", PaymentEntryKind.Opening => "Önceki kayıt", _ => kind.ToString()
+    };
+}
+<form method="get" action="@AgencyPageModel.Path" class="agency-period" data-agency-get>
+    <input type="hidden" name="id" value="@agencyId" />
+    <input type="hidden" name="tab" value="ekstre" />
+    <div class="agency-field">
+        <label class="form-label" for="statementFrom">Giriş tarihi, başlangıç</label>
+        <input id="statementFrom" type="date" name="from" value="@statement.From.ToString("yyyy-MM-dd")" class="form-control" required />
+    </div>
+    <div class="agency-field">
+        <label class="form-label" for="statementTo">bitiş</label>
+        <input id="statementTo" type="date" name="to" value="@statement.To.ToString("yyyy-MM-dd")" class="form-control" required />
+    </div>
+    <button type="submit" class="btn btn-admin-outline">Göster</button>
+</form>
+
+<div class="agency-statement" id="agencyStatement">
+    <div class="agency-statement-print-head">
+        <strong>@statement.AgencyName — ekstre</strong>
+        <span>@statement.From.ToString("dd.MM.yyyy") – @statement.To.ToString("dd.MM.yyyy") (giriş tarihine göre)</span>
+    </div>
+    <dl class="agency-totals">
+        <div><dt>Toplam</dt><dd data-total="amount">@Money(statement.TotalAmount)</dd></div>
+        <div><dt>Ödenen</dt><dd data-total="paid">@Money(statement.TotalPaid)</dd></div>
+        <div class="@(statement.TotalRemaining > 0 ? "is-due" : null)"><dt>Kalan</dt><dd data-total="remaining">@Money(statement.TotalRemaining)</dd></div>
+    </dl>
+
+    @if (statement.Rows.Count == 0)
+    {
+        <p class="agency-empty">Bu dönemde girişi olan rezervasyon yok.</p>
+    }
+    else
+    {
+        <table class="agency-statement-table">
+            <thead>
+                <tr>
+                    <th scope="col">Rezervasyon</th>
+                    <th scope="col">Tarih</th>
+                    <th scope="col" class="num">Tutar</th>
+                    <th scope="col" class="num">Ödenen</th>
+                    <th scope="col" class="num">Kalan</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in statement.Rows)
+                {
+                    var cancelled = row.Status == ReservationStatus.Cancelled;
+                    <tr class="@(cancelled ? "is-cancelled" : null)" data-statement-row="@row.ReservationId">
+                        <td data-label="Rezervasyon">
+                            <a href="/Admin/ReservationManagement/Detail/@row.ReservationId">#@row.ReservationId · @row.GuestName</a>
+                            <small class="d-block text-muted">@row.RoomCode@(cancelled ? " · İptal" : "")</small>
+                            @if (row.Payments.Count > 0)
+                            {
+                                <ul class="agency-payments">
+                                    @foreach (var p in row.Payments)
+                                    {
+                                        <li>@Kind(p.Kind) @p.Date.ToString("dd.MM.yyyy") <span class="num">@Money(p.Amount)</span></li>
+                                    }
+                                </ul>
+                            }
+                        </td>
+                        <td data-label="Tarih">@row.CheckInDate.ToString("dd.MM.yyyy") – @row.CheckOutDate.ToString("dd.MM.yyyy") <small class="text-muted">(@row.Nights gece)</small></td>
+                        <td data-label="Tutar" class="num">@Money(row.Amount)</td>
+                        <td data-label="Ödenen" class="num">@Money(row.Paid)</td>
+                        <td data-label="Kalan" class="num @(row.Remaining > 0 ? "is-due" : null)">@Money(row.Remaining)</td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th scope="row" colspan="2">Toplam (@statement.Rows.Count rezervasyon)</th>
+                    <td data-label="Tutar" class="num">@Money(statement.TotalAmount)</td>
+                    <td data-label="Ödenen" class="num">@Money(statement.TotalPaid)</td>
+                    <td data-label="Kalan" class="num">@Money(statement.TotalRemaining)</td>
+                </tr>
+            </tfoot>
+        </table>
+    }
+    <p class="agency-hint">Onay bekleyen talepler ekstreye girmez. İptal edilen rezervasyonda tutar, elde kalan tahsilattır (iade düşülmüş); kalan doğmaz.</p>
+</div>
+<div class="agency-form-actions">
+    <button type="button" class="btn btn-admin-outline" data-agency-print><i class="bi bi-printer" aria-hidden="true"></i> Yazdır</button>
+</div>

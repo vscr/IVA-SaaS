@@ -1,0 +1,12 @@
+@model IVA.HotelManagement.Core.Helpers.ResolvedTheme
+@*
+    Misafir sitesi tema değişkenlerinin tek kaynağı (docs/THEME_REDESIGN.md §1.3): _Layout, _BookingLayout, Error ve
+    "Yakında" bu partial'ı kullanır. Google Fonts bağlantısı, tek :root bloğu ve koyu blok (:root[data-mode="dark"]).
+    Koyu blok <html data-mode="dark"> iken uygulanır (ThemeMarkup.HtmlAttributes). Değerler ThemeResolver'ın beyaz
+    listesinden geçmiştir.
+*@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="@Model.GoogleFontsUrl" rel="stylesheet">
+<style id="iva-theme">
+@IVA.HotelManagement.Web.Services.ThemeMarkup.Variables(Model)
+</style>

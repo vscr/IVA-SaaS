@@ -1,0 +1,360 @@
+@model AgencyPageModel
+@using IVA.HotelManagement.Application.Services
+@*
+    Acente çekmecesi (tasarım §2.2-3): masaüstünde sağdan açılan panel, telefonda tam ekran. Adresle açılır
+    (/Admin/Agency?id=12&tab=fiyat, ?new=1); kapat bağlantısı ve geri tuşu kapatır (admin-agency.js). Sekmeler
+    sunucuda çizilir, etkin olmayanlar gizlidir; JS kapalıyken sekme bağlantıları adresle çalışır. Her sekme kendi
+    kaydını yapar (data-partial-submit, sayfa yenilenmez). Fiyat ve kullanıcı sekmeleri ile düzenleme yalnız Admin'e.
+*@
+@{
+    var drawer = Model.Drawer;
+    var agency = drawer?.Agency;
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
+    string Money(decimal amount) => (amount < 0 ? "−₺" : "₺") + MoneyFormat.N2(Math.Abs(amount));
+    string? Err(string key) => ViewData.ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0 ? entry.Errors[0].ErrorMessage : null;
+    const string targets = "#agencyDrawer,#agencyList,#agencyApprovals";
+    string StatusLabel(string status) => status switch
+    {
+        "Pending" => "Onay bekliyor", "Confirmed" => "Onaylandı", "CheckedIn" => "Konaklıyor", "CheckedOut" => "Tamamlandı",
+        "Cancelled" => "İptal", "NoShow" => "Gelmedi", _ => status
+    };
+    var summary = agency == null ? null : Model.Agencies.FirstOrDefault(a => a.Id == agency.Id);
+    var generalError = Err(string.Empty);
+}
+@if (drawer == null)
+{
+    <aside id="agencyDrawer" class="agency-drawer" data-url="@AgencyPageModel.Path" hidden></aside>
+}
+else
+{
+    <aside id="agencyDrawer" class="agency-drawer is-open" data-url="@drawer.Url" data-agency-drawer
+           role="dialog" aria-modal="true" aria-labelledby="agencyDrawerTitle">
+        <a href="@AgencyPageModel.Path" class="agency-drawer-backdrop" data-agency-close tabindex="-1" aria-hidden="true"></a>
+        <div class="agency-drawer-panel">
+            <header class="agency-drawer-head">
+                <div class="agency-drawer-heading">
+                    <h2 class="agency-drawer-title" id="agencyDrawerTitle" tabindex="-1">@(drawer.IsNew ? "Yeni acente" : agency!.Name)</h2>
+                    @if (agency != null)
+                    {
+                        <span class="agency-chips">
+                            <span class="agency-chip @(agency.IsActive ? "is-on" : "is-off")">@(agency.IsActive ? "Aktif" : "Pasif")</span>
+                            @if (agency.CanCreateConfirmedReservations)
+                            {
+                                <span class="agency-chip is-auto">Otomatik onay</span>
+                            }
+                            @if (summary != null)
+                            {
+                                <span class="agency-chip">Açık bakiye @Money(summary.OpenBalance)</span>
+                            }
+                        </span>
+                    }
+                </div>
+                <a href="@AgencyPageModel.Path" class="agency-drawer-close" data-agency-close aria-label="Kapat">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </a>
+            </header>
+
+            @if (drawer.IsNew)
+            {
+                <form method="post" action="/Admin/Agency/Create" class="agency-form" data-partial-submit data-partial-targets="@targets">
+                    @Html.AntiForgeryToken()
+                    <p class="agency-hint">Acente adı ve ilk kullanıcısı tek adımda oluşturulur; ardından fiyat sekmesi açılır.</p>
+                    @if (generalError != null)
+                    {
+                        <p class="field-error" role="alert">@generalError</p>
+                    }
+                    <div class="agency-field">
+                        <label class="form-label" for="newAgencyName">Acente adı *</label>
+                        <input id="newAgencyName" name="Name" value="@drawer.Form.Name" class="form-control" required maxlength="200" autocomplete="off" />
+                        @if (Err("Name") is { } nameError) { <span class="field-error">@nameError</span> }
+                    </div>
+                    <fieldset class="agency-fieldset">
+                        <legend>İlk kullanıcı</legend>
+                        <div class="agency-field">
+                            <label class="form-label" for="newUserName">Ad soyad *</label>
+                            <input id="newUserName" name="userName" value="@drawer.UserName" class="form-control" required maxlength="200" autocomplete="off" />
+                            @if (Err("userName") is { } userError) { <span class="field-error">@userError</span> }
+                        </div>
+                        <div class="agency-field">
+                            <label class="form-label" for="newUserPhone">Telefon *</label>
+                            <input id="newUserPhone" name="userPhone" value="@drawer.UserPhone" type="tel" dir="ltr" class="form-control" required maxlength="20"
+                                   placeholder="+905XXXXXXXXX" autocomplete="off" />
+                            @if (Err("userPhone") is { } phoneError) { <span class="field-error">@phoneError</span> }
+                        </div>
+                        <div class="agency-field">
+                            <label class="form-label" for="newUserPassword">Giriş şifresi *</label>
+                            <input id="newUserPassword" name="userPassword" type="password" class="form-control" required minlength="12" maxlength="128"
+                                   autocomplete="new-password" aria-describedby="newUserPasswordHelp" />
+                            <span id="newUserPasswordHelp" class="form-text">@AgencyPasswordRules.Help Şifreyi kullanıcıya güvenli bir kanaldan iletin.</span>
+                            @if (Err("userPassword") is { } passError) { <span class="field-error">@passError</span> }
+                        </div>
+                    </fieldset>
+                    <partial name="~/Views/Admin/Agency/_Permission.cshtml" model="drawer.Form" />
+                    <input type="hidden" name="IsActive" value="true" />
+                    <div class="agency-form-actions">
+                        <button type="submit" class="btn btn-admin-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Acenteyi oluştur</button>
+                        <a href="@AgencyPageModel.Path" class="btn btn-admin-outline" data-agency-close>Vazgeç</a>
+                    </div>
+                </form>
+            }
+            else
+            {
+                var a = agency!;
+                <nav class="agency-tabs" aria-label="Acente bölümleri">
+                    @foreach (var t in AgencyPageModel.Tabs.Where(t => AgencyPageModel.TabVisible(t.Key, Model.CanManage)))
+                    {
+                        var active = drawer.Tab == t.Key;
+                        <a href="@AgencyPageModel.Url(a.Id, t.Key)" class="agency-tab" data-agency-tab="@t.Key"
+                           aria-current="@(active ? "page" : null)">@t.Label</a>
+                    }
+                </nav>
+
+                @* ---- Bilgiler ---- *@
+                <section class="agency-panel" data-agency-panel="bilgi" hidden="@(drawer.Tab != "bilgi")" aria-label="Bilgiler">
+                    @if (Model.CanManage)
+                    {
+                        <form method="post" action="/Admin/Agency/Edit/@a.Id" class="agency-form" data-partial-submit data-partial-targets="@targets">
+                            @Html.AntiForgeryToken()
+                            @if (generalError != null)
+                            {
+                                <p class="field-error" role="alert">@generalError</p>
+                            }
+                            <div class="agency-field">
+                                <label class="form-label" for="agencyName">Acente adı *</label>
+                                <input id="agencyName" name="Name" value="@drawer.Form.Name" class="form-control" required maxlength="200" autocomplete="off" />
+                                @if (Err("Name") is { } nameError) { <span class="field-error">@nameError</span> }
+                            </div>
+                            <div class="agency-field">
+                                <label class="form-label" for="agencyNotes">Not</label>
+                                <textarea id="agencyNotes" name="Notes" class="form-control" rows="3">@drawer.Form.Notes</textarea>
+                            </div>
+                            <div class="agency-switch">
+                                <div class="form-check form-switch">
+                                    <input id="agencyActive" name="IsActive" value="true" class="form-check-input" type="checkbox" role="switch" checked="@drawer.Form.IsActive" />
+                                    <input type="hidden" name="IsActive" value="false" />
+                                    <label for="agencyActive" class="form-check-label">Aktif</label>
+                                </div>
+                                <p class="form-text">Pasif acentenin kullanıcıları giriş yapamaz; açık oturumları kapanır.</p>
+                            </div>
+                            <partial name="~/Views/Admin/Agency/_Permission.cshtml" model="drawer.Form" />
+                            <div class="agency-form-actions">
+                                <button type="submit" class="btn btn-admin-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Acente bilgilerini kaydet</button>
+                            </div>
+                        </form>
+
+                        <div class="agency-danger">
+                            @if (drawer.ReservationCount == 0)
+                            {
+                                <form method="post" action="/Admin/Agency/Delete/@a.Id" data-partial-submit data-partial-targets="@targets"
+                                      data-confirm="“@a.Name” acentesi, kullanıcıları ve fiyatlarıyla birlikte silinecek." data-confirm-title="Acenteyi sil"
+                                      data-confirm-ok="Sil" data-confirm-danger="true">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash" aria-hidden="true"></i> Acenteyi sil</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <p class="agency-hint">Bu acentenin @drawer.ReservationCount rezervasyonu var; rezervasyonlar ve ekstre korunsun diye silinemez.@(a.IsActive ? " Çalışmayı bıraktıysanız pasife alın." : "")</p>
+                                @if (a.IsActive)
+                                {
+                                    <form method="post" action="/Admin/Agency/Edit/@a.Id" data-partial-submit data-partial-targets="@targets"
+                                          data-confirm="“@a.Name” pasife alınacak; kullanıcıları giriş yapamaz." data-confirm-title="Pasife al" data-confirm-ok="Pasife al">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="Name" value="@a.Name" />
+                                        <input type="hidden" name="Notes" value="@a.Notes" />
+                                        <input type="hidden" name="CanCreateConfirmedReservations" value="@(a.CanCreateConfirmedReservations ? "true" : "false")" />
+                                        <input type="hidden" name="IsActive" value="false" />
+                                        <button type="submit" class="btn btn-sm btn-admin-outline"><i class="bi bi-pause-circle" aria-hidden="true"></i> Pasife al</button>
+                                    </form>
+                                }
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <dl class="agency-facts">
+                            <div><dt>Durum</dt><dd>@(a.IsActive ? "Aktif" : "Pasif")</dd></div>
+                            <div><dt>Talepler</dt><dd>@(a.CanCreateConfirmedReservations ? "Otomatik onaylanır" : "Otel onayı bekler")</dd></div>
+                            <div><dt>Kullanıcı</dt><dd>@a.Users.Count</dd></div>
+                            <div><dt>Not</dt><dd>@(string.IsNullOrWhiteSpace(a.Notes) ? "—" : a.Notes)</dd></div>
+                        </dl>
+                        <p class="agency-hint">Acente bilgilerini, fiyatlarını ve kullanıcılarını otel yöneticisi düzenler.</p>
+                    }
+                </section>
+
+                @if (Model.CanManage)
+                {
+                    @* ---- Fiyatlar (kahvaltı alanı yok: kahvaltı fiyatı oda ekranında) ---- *@
+                    <section class="agency-panel" data-agency-panel="fiyat" hidden="@(drawer.Tab != "fiyat")" aria-label="Fiyatlar">
+                        <p class="agency-hint">Oda başına acentenin gecelik net fiyatı. Boş bırakılan odada odanın liste fiyatı geçerlidir. Kahvaltı fiyatı odanın kendi fiyatıdır; oda ekranında düzenlenir.</p>
+                        @if (drawer.Rooms.Count == 0)
+                        {
+                            <p class="agency-empty">Aktif oda yok.</p>
+                        }
+                        <ul class="agency-prices">
+                            @foreach (var room in drawer.Rooms)
+                            {
+                                var price = a.RoomPrices.FirstOrDefault(p => p.RoomId == room.Id);
+                                <li class="agency-price" id="agency-price-@room.Id">
+                                    <div class="agency-price-room">
+                                        <strong>@room.RoomCode</strong> <span>@room.Name</span>
+                                        <small class="d-block text-muted">
+                                            @(price == null ? $"Liste fiyatı geçerli: {Money(room.BasePrice)}" : $"Liste fiyatı {Money(room.BasePrice)}")
+                                        </small>
+                                    </div>
+                                    <form method="post" action="/Admin/Agency/SetRoomPrice" class="agency-price-form" data-partial-submit data-partial-targets="@targets">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="agencyId" value="@a.Id" />
+                                        <input type="hidden" name="roomId" value="@room.Id" />
+                                        <label class="visually-hidden" for="price-@room.Id">@room.RoomCode acente gecelik fiyatı (₺)</label>
+                                        <input id="price-@room.Id" name="price" type="number" inputmode="numeric" min="0" step="1" required class="form-control"
+                                               value="@(price?.PricePerNight.ToString("0", inv))" placeholder="@room.BasePrice.ToString("0", inv)" />
+                                        <button type="submit" class="btn btn-admin-primary">Oda fiyatını kaydet</button>
+                                    </form>
+                                    @if (price != null)
+                                    {
+                                        <form method="post" action="/Admin/Agency/RemoveRoomPrice" class="agency-price-remove" data-partial-submit data-partial-targets="@targets">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="agencyId" value="@a.Id" />
+                                            <input type="hidden" name="roomId" value="@room.Id" />
+                                            <button type="submit" class="btn btn-sm btn-link">Liste fiyatına dön</button>
+                                        </form>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    </section>
+
+                    @* ---- Kullanıcılar ---- *@
+                    <section class="agency-panel" data-agency-panel="kullanici" hidden="@(drawer.Tab != "kullanici")" aria-label="Kullanıcılar">
+                        <p class="agency-hint">Portala telefon ve şifreyle girilir. Şifre tanımlanmamış kullanıcı giriş yapamaz. Yeni şifreyi kullanıcıya güvenli bir kanaldan iletin.</p>
+                        @if (a.Users.Count == 0)
+                        {
+                            <p class="agency-empty">Henüz kullanıcı eklenmemiş.</p>
+                        }
+                        <ul class="agency-users">
+                            @foreach (var user in a.Users.OrderBy(u => u.Name))
+                            {
+                                <li class="agency-user" id="agency-user-@user.Id">
+                                    <div class="agency-user-head">
+                                        <strong>@user.Name</strong>
+                                        <span dir="ltr" class="text-muted">@user.Phone</span>
+                                        <span class="agency-chip @(user.IsActive ? "is-on" : "is-off")">@(user.IsActive ? "Aktif" : "Pasif")</span>
+                                        <span class="agency-chip @(user.HasPassword ? null : "is-warn")">@(user.HasPassword ? "Şifre tanımlı" : "Şifre tanımlanmalı")</span>
+                                    </div>
+                                    <div class="agency-user-actions">
+                                        <details class="agency-user-pass" id="agency-user-password-@user.Id">
+                                            <summary class="btn btn-sm btn-admin-outline">Şifre ver</summary>
+                                            <form method="post" action="/Admin/Agency/SetPassword" data-partial-submit data-partial-targets="@targets">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="agencyId" value="@a.Id" />
+                                                <input type="hidden" name="userId" value="@user.Id" />
+                                                <label class="visually-hidden" for="pass-@user.Id">@user.Name için yeni şifre</label>
+                                                <input id="pass-@user.Id" type="password" name="password" placeholder="Yeni şifre" autocomplete="new-password"
+                                                       required minlength="12" maxlength="128" class="form-control" />
+                                                <small class="form-text">@AgencyPasswordRules.Help</small>
+                                                <button type="submit" class="btn btn-sm btn-admin-primary">Şifreyi kaydet</button>
+                                            </form>
+                                        </details>
+                                        <form method="post" action="/Admin/Agency/RevokeSessions" data-partial-submit data-partial-targets="@targets">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="agencyId" value="@a.Id" />
+                                            <input type="hidden" name="userId" value="@user.Id" />
+                                            <button type="submit" class="btn btn-sm btn-admin-outline">Oturumları kapat</button>
+                                        </form>
+                                        <form method="post" action="/Admin/Agency/RemoveUser" data-partial-submit data-partial-targets="@targets"
+                                              data-confirm="“@user.Name” kullanıcısı kaldırılacak; portala giremez." data-confirm-title="Kullanıcıyı kaldır"
+                                              data-confirm-ok="Kaldır" data-confirm-danger="true">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="userId" value="@user.Id" />
+                                            <input type="hidden" name="agencyId" value="@a.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Kaldır</button>
+                                        </form>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                        <form method="post" action="/Admin/Agency/AddUser" class="agency-form agency-add-user" data-partial-submit data-partial-targets="@targets">
+                            @Html.AntiForgeryToken()
+                            <h3 class="agency-subtitle">Kullanıcı ekle</h3>
+                            <input type="hidden" name="agencyId" value="@a.Id" />
+                            <input type="hidden" name="IsActive" value="true" />
+                            <div class="agency-field">
+                                <label class="form-label" for="addUserName">Ad soyad *</label>
+                                <input id="addUserName" type="text" name="Name" class="form-control" required maxlength="200" autocomplete="off" />
+                            </div>
+                            <div class="agency-field">
+                                <label class="form-label" for="addUserPhone">Telefon *</label>
+                                <input id="addUserPhone" type="tel" dir="ltr" name="Phone" class="form-control" required maxlength="20" placeholder="+905XXXXXXXXX" autocomplete="off" />
+                            </div>
+                            <div class="agency-field">
+                                <label class="form-label" for="newAgencyUserPassword">Giriş şifresi *</label>
+                                <input id="newAgencyUserPassword" type="password" name="Password" autocomplete="new-password" required minlength="12" maxlength="128" class="form-control" />
+                                <span class="form-text">@AgencyPasswordRules.Help</span>
+                            </div>
+                            <div class="agency-form-actions">
+                                <button type="submit" class="btn btn-admin-primary"><i class="bi bi-person-plus" aria-hidden="true"></i> Kullanıcı ekle</button>
+                            </div>
+                        </form>
+                    </section>
+                }
+
+                @* ---- Rezervasyonlar ---- *@
+                <section class="agency-panel" data-agency-panel="rezervasyon" hidden="@(drawer.Tab != "rezervasyon")" aria-label="Rezervasyonlar">
+                    <div class="agency-segment" role="group" aria-label="Rezervasyonlar">
+                        @foreach (var l in AgencyPageModel.ReservationLists)
+                        {
+                            var count = l.Key switch { "yaklasan" => drawer.Reservations.Upcoming.Count, "gecmis" => drawer.Reservations.PastTotal, _ => drawer.Reservations.CancelledTotal };
+                            <a href="@AgencyPageModel.Url(a.Id, "rezervasyon", l.Key)" class="agency-segment-btn" data-agency-list="@l.Key"
+                               aria-pressed="@(drawer.List == l.Key ? "true" : "false")">@l.Label <span class="agency-count">@count</span></a>
+                        }
+                    </div>
+                    @foreach (var l in AgencyPageModel.ReservationLists)
+                    {
+                        var (items, total) = l.Key switch
+                        {
+                            "yaklasan" => (drawer.Reservations.Upcoming, drawer.Reservations.Upcoming.Count),
+                            "gecmis" => (drawer.Reservations.Past, drawer.Reservations.PastTotal),
+                            _ => (drawer.Reservations.Cancelled, drawer.Reservations.CancelledTotal)
+                        };
+                        <div class="agency-res-list" data-agency-list-panel="@l.Key" hidden="@(drawer.List != l.Key)">
+                            @if (items.Count == 0)
+                            {
+                                <p class="agency-empty">@(l.Key switch { "yaklasan" => "Yaklaşan rezervasyon yok.", "gecmis" => "Geçmiş rezervasyon yok.", _ => "İptal edilen rezervasyon yok." })</p>
+                            }
+                            else
+                            {
+                                <ul class="agency-res">
+                                    @foreach (var r in items)
+                                    {
+                                        <li>
+                                            <a href="/Admin/ReservationManagement/Detail/@r.Id" class="agency-res-item">
+                                                <span class="agency-res-main">
+                                                    <strong>@r.GuestName</strong>
+                                                    <span class="text-muted">#@r.Id · @r.RoomCode · @r.CheckInDate.ToString("dd.MM.yyyy") – @r.CheckOutDate.ToString("dd.MM.yyyy") · @r.NightCount gece</span>
+                                                </span>
+                                                <span class="agency-res-side">
+                                                    <span class="status-badge @r.Status.ToLowerInvariant()">@StatusLabel(r.Status)</span>
+                                                    <span class="agency-res-money">@Money(r.TotalPrice)@(r.PaidAmount != 0 ? $" · ödenen {Money(r.PaidAmount)}" : "")</span>
+                                                </span>
+                                            </a>
+                                        </li>
+                                    }
+                                </ul>
+                                @if (total > items.Count)
+                                {
+                                    <p class="agency-hint">Son @items.Count kayıt gösteriliyor (toplam @total). Tümü için Rezervasyonlar listesini kullanın.</p>
+                                }
+                            }
+                        </div>
+                    }
+                </section>
+
+                @* ---- Ekstre ---- *@
+                <section class="agency-panel" data-agency-panel="ekstre" hidden="@(drawer.Tab != "ekstre")" aria-label="Ekstre">
+                    <partial name="~/Views/Admin/Agency/_AgencyStatement.cshtml" model="drawer" />
+                </section>
+            }
+        </div>
+    </aside>
+}

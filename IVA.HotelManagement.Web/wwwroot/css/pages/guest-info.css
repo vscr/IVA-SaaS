@@ -1,0 +1,577 @@
+/* =====================================================================
+   İLETİŞİM VE HAKKIMIZDA SAYFALARI (docs/GUEST_CONTACT_ABOUT.md, 16.11.2026)
+   İletişim: kartlar → sosyal bağlantılar → form + yan sütun (konaklama bilgileri, rezervasyon) → konum haritası (en altta).
+   Hakkımızda: düz zeminde başlık (oda sayfası P2 gibi) → metin + kapak → bir bakışta → olanaklar → galeri → konum → çağrı.
+   Renkler yalnız --iva-* değişkenlerinden (6 tema, 23 renk takımı, koyu mod). Yön için mantıksal özellikler (RTL).
+   Dekoratif efekt yok; kart/harita hover'ı sitenin mevcut davranışı.
+   ===================================================================== */
+
+/* ----- İletişim kartları: sayıya göre ortalı, telefonda tek sütun ----- */
+.contact-cards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1.5rem;
+}
+
+    .contact-cards > .contact-card {
+        flex: 1 1 220px;
+        max-inline-size: 290px;
+        block-size: auto;
+    }
+
+@media (max-width: 575px) {
+    .contact-section {
+        padding-block: 2.5rem 3.5rem;
+    }
+
+    .contact-cards {
+        gap: 1rem;
+    }
+
+        /* Telefonda kart yatay ve kısa: simge başta, başlık ve bilgi yanında (dört kart bir ekrana yakın sığar). */
+        .contact-cards > .contact-card {
+            flex-basis: 100%;
+            max-inline-size: none;
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            align-items: center;
+            column-gap: 1rem;
+            padding: .9rem 1.1rem;
+            text-align: start;
+        }
+
+            .contact-cards > .contact-card i {
+                grid-row: span 2;
+                inline-size: 46px;
+                block-size: 46px;
+                margin: 0;
+                font-size: 1.15rem;
+            }
+
+            .contact-cards > .contact-card h6 {
+                margin-block-end: .1rem;
+            }
+}
+
+/* ----- Sosyal bağlantılar ----- */
+.contact-social {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: .75rem 1rem;
+    margin-block-start: 2rem;
+}
+
+.contact-social-label {
+    font-size: .85rem;
+    color: var(--iva-text-muted);
+}
+
+.contact-social-list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.contact-social-link {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .45rem 1rem;
+    border: 1px solid var(--iva-border);
+    border-radius: 999px;
+    background: var(--iva-bg);
+    color: var(--iva-text);
+    font-size: .88rem;
+    text-decoration: none;
+    transition: var(--transition);
+}
+
+    .contact-social-link:hover,
+    .contact-social-link:focus-visible {
+        border-color: var(--iva-accent);
+        color: var(--iva-text);
+    }
+
+    .contact-social-link i {
+        color: var(--iva-accent-text);
+    }
+
+/* ----- Form + yan sütun ----- */
+.contact-main {
+    display: grid;
+    gap: 1.5rem;
+    max-inline-size: 820px;
+    margin: 3rem auto 0;
+}
+
+    .contact-main > .contact-form-wrap {
+        max-inline-size: none;
+        margin: 0;
+    }
+
+@media (min-width: 992px) {
+    .contact-main {
+        grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+        gap: 2rem;
+        align-items: start;
+        max-inline-size: none;
+    }
+}
+
+.contact-aside {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.contact-info-box {
+    padding: 1.5rem;
+    background: var(--iva-bg);
+    border: 1px solid var(--iva-border);
+    border-radius: var(--radius-lg);
+    color: var(--iva-text);
+}
+
+.contact-info-title {
+    font-family: var(--iva-font-heading);
+    font-size: 1.2rem;
+    margin-block-end: .75rem;
+    color: var(--iva-text);
+}
+
+.contact-info-list {
+    margin: 0;
+}
+
+.contact-info-item {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .25rem 1rem;
+    padding-block: .65rem;
+    border-block-end: 1px solid var(--iva-border);
+}
+
+    .contact-info-item:last-child {
+        border-block-end: 0;
+        padding-block-end: 0;
+    }
+
+    .contact-info-item dt {
+        display: inline-flex;
+        align-items: center;
+        gap: .5rem;
+        font-weight: 500;
+    }
+
+        .contact-info-item dt i {
+            color: var(--iva-accent-text);
+        }
+
+    .contact-info-item dd {
+        margin: 0;
+        color: var(--iva-text-muted);
+        text-align: end;
+        overflow-wrap: anywhere;
+    }
+
+    .contact-info-item.is-block {
+        flex-direction: column;
+    }
+
+        .contact-info-item.is-block dd {
+            text-align: start;
+        }
+
+            .contact-info-item.is-block dd p {
+                margin: 0 0 .4rem;
+            }
+
+                .contact-info-item.is-block dd p:last-child {
+                    margin-block-end: 0;
+                }
+
+.contact-book-text {
+    color: var(--iva-text-muted);
+    margin-block-end: 1rem;
+}
+
+.contact-track {
+    margin: 1rem 0 0;
+    font-size: .9rem;
+    color: var(--iva-text-muted);
+}
+
+    /* Vurgu rengi açık temalarda açık zeminde okunmuyor (~2:1); bağlantı metin renginde, altı çizili. */
+    .contact-track a {
+        color: var(--iva-text);
+        font-weight: 500;
+        text-decoration: underline;
+        text-underline-offset: .2em;
+    }
+
+/* ----- Konum bölümü (Views/Shared/_LocationMap): kap genişliğinde, sayfanın sonunda ----- */
+.location-map-section {
+    padding-block: 4rem 5rem;
+    background: var(--iva-bg);
+    color: var(--iva-text);
+}
+
+.location-map-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem 1.5rem;
+    margin-block-end: 1.25rem;
+}
+
+.location-map-title {
+    font-family: var(--iva-font-heading);
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    color: var(--iva-text);
+    margin: 0;
+}
+
+.location-map-address {
+    display: flex;
+    align-items: flex-start;
+    gap: .45rem;
+    margin: .45rem 0 0;
+    color: var(--iva-text-muted);
+    overflow-wrap: anywhere;
+}
+
+    .location-map-address i {
+        color: var(--iva-accent-text);
+        margin-block-start: .15rem;
+    }
+
+.location-map-open {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .55rem 1.1rem;
+    border: 1px solid var(--iva-border);
+    border-radius: var(--iva-btn-radius);
+    background: var(--iva-surface);
+    color: var(--iva-text);
+    font-size: .88rem;
+    font-weight: 500;
+    text-decoration: none;
+    transition: var(--transition);
+}
+
+    .location-map-open:hover,
+    .location-map-open:focus-visible {
+        border-color: var(--iva-accent);
+        color: var(--iva-text);
+    }
+
+    .location-map-open i {
+        color: var(--iva-accent-text);
+    }
+
+.location-map-frame .contact-map-iframe {
+    block-size: clamp(320px, 42vw, 460px);
+}
+
+@media (max-width: 575px) {
+    .location-map-section {
+        padding-block: 3rem 3.5rem;
+    }
+
+    .location-map-open {
+        inline-size: 100%;
+        justify-content: center;
+    }
+}
+
+/* ----- Hakkımızda: düz zeminde başlık (oda sayfası P2 ile aynı ölçüler; menü baştan dolu) ----- */
+.info-title-block {
+    padding-block: calc(var(--site-bar-h-compact, 60px) + 1.75rem) 0;
+    background: var(--iva-bg);
+    color: var(--iva-text);
+}
+
+@media (min-width: 992px) {
+    .info-title-block {
+        padding-block-start: calc(var(--site-bar-h-compact, 60px) + var(--site-topbar-h, 2.25rem) + 2.25rem);
+    }
+}
+
+.info-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem .55rem;
+    margin-block-end: .9rem;
+    font-size: .82rem;
+    color: var(--iva-text-muted);
+}
+
+    .info-breadcrumb a {
+        color: var(--iva-text-muted);
+        text-decoration: none;
+    }
+
+        .info-breadcrumb a:hover,
+        .info-breadcrumb a:focus-visible {
+            color: var(--iva-text);
+            text-decoration: underline;
+            text-underline-offset: .2em;
+        }
+
+    .info-breadcrumb i {
+        font-size: .62rem;
+        opacity: .7;
+    }
+
+    .info-breadcrumb [aria-current] {
+        color: var(--iva-text);
+        font-weight: 500;
+    }
+
+[dir="rtl"] .info-breadcrumb .bi-chevron-right {
+    transform: scaleX(-1);
+}
+
+.info-title {
+    font-size: clamp(1.9rem, 4vw, 2.8rem);
+    color: var(--iva-text);
+    margin: 0;
+}
+
+.info-subline {
+    max-inline-size: 640px;
+    margin: .5rem 0 0;
+    font-size: 1.05rem;
+    color: var(--iva-text-muted);
+}
+
+/* ----- Hakkımızda: metin + kapak ----- */
+.about-intro {
+    padding-block: 2rem 3.5rem;
+    background: var(--iva-bg);
+}
+
+.about-intro-grid {
+    display: grid;
+    gap: 2rem;
+    max-inline-size: 860px;
+}
+
+.about-intro-media {
+    margin: 0;
+}
+
+    .about-intro-media img {
+        display: block;
+        inline-size: 100%;
+        block-size: auto;
+        aspect-ratio: 4 / 3;
+        object-fit: cover;
+        border-radius: var(--iva-card-radius);
+    }
+
+@media (max-width: 991px) {
+    /* Telefonda/tablette fotoğraf metnin üstünde (oda sayfasında da görsel önce). */
+    .about-intro-grid.has-media .about-intro-media {
+        order: -1;
+    }
+}
+
+@media (min-width: 992px) {
+    .about-intro-grid.has-media {
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        gap: 3rem;
+        align-items: start;
+        max-inline-size: none;
+    }
+}
+
+/* ----- Hakkımızda: ortak bölüm başlığı ----- */
+.about-section-title {
+    font-family: var(--iva-font-heading);
+    font-size: clamp(1.4rem, 2.4vw, 1.9rem);
+    color: var(--iva-text);
+    margin-block-end: 1.25rem;
+}
+
+/* ----- Bir bakışta ----- */
+.about-facts {
+    padding-block: 3rem;
+    background: var(--iva-surface);
+    border-block: 1px solid var(--iva-border);
+}
+
+.about-facts-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+    gap: 1rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.about-fact {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: .85rem;
+    row-gap: .1rem;
+    padding: 1.1rem 1.25rem;
+    background: var(--iva-bg);
+    border: 1px solid var(--iva-border);
+    border-radius: var(--iva-card-radius);
+}
+
+    .about-fact > i {
+        grid-row: span 2;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        inline-size: 44px;
+        block-size: 44px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--iva-accent) 14%, transparent);
+        color: var(--iva-accent-text);
+        font-size: 1.2rem;
+    }
+
+.about-fact-label {
+    font-size: .8rem;
+    color: var(--iva-text-muted);
+}
+
+.about-fact-value {
+    font-family: var(--iva-font-heading);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--iva-text);
+    overflow-wrap: anywhere;
+}
+
+/* ----- Öne çıkan olanaklar ----- */
+.about-amenities {
+    padding-block: 3rem;
+    background: var(--iva-bg);
+}
+
+.about-amenity-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.about-amenity {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    padding: .6rem 1rem;
+    border: 1px solid var(--iva-border);
+    border-radius: 999px;
+    background: var(--iva-surface);
+    color: var(--iva-text);
+    font-size: .92rem;
+}
+
+    .about-amenity i {
+        color: var(--iva-accent-text);
+    }
+
+/* ----- Galeri (ana sayfa ızgarası, yalnız ilk satır) ----- */
+.about-gallery-section {
+    padding-block: 3rem 3.5rem;
+}
+
+    .about-gallery-section .section-cta {
+        margin-block-start: 2rem;
+    }
+
+/* ----- Rezervasyon / iletişim çağrısı ----- */
+.about-cta {
+    padding-block: 0 5rem;
+    background: var(--iva-bg);
+}
+
+.about-cta-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 2rem;
+    background: var(--iva-surface);
+    border: 1px solid var(--iva-border);
+    border-radius: var(--radius-lg);
+    color: var(--iva-text);
+}
+
+    .about-cta-box .about-section-title {
+        margin-block-end: .35rem;
+    }
+
+.about-cta-text p {
+    margin: 0;
+    color: var(--iva-text-muted);
+}
+
+.about-cta-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem 1.25rem;
+}
+
+.about-cta-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    color: var(--iva-text);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: .2em;
+}
+
+    .about-cta-secondary:hover,
+    .about-cta-secondary:focus-visible {
+        color: var(--iva-text);
+        text-decoration-thickness: 2px;
+    }
+
+@media (max-width: 575px) {
+    /* Telefonda iki sütun, simge küçük: dört bilgi iki satıra sığar. */
+    .about-facts-list {
+        gap: .75rem;
+    }
+
+    .about-fact {
+        padding: .85rem .9rem;
+        column-gap: .6rem;
+    }
+
+        .about-fact > i {
+            inline-size: 36px;
+            block-size: 36px;
+            font-size: 1rem;
+        }
+
+    .about-fact-value {
+        font-size: 1rem;
+    }
+
+    .about-cta-box {
+        padding: 1.5rem 1.25rem;
+    }
+}

@@ -1,0 +1,144 @@
+@model IVA.HotelManagement.Core.DTOs.PagedResult<IVA.HotelManagement.Core.DTOs.GuestListItemDto>
+@using IVA.HotelManagement.Web.Controllers.Admin
+
+@{
+    ViewData["Title"] = "Misafirler";
+    ViewData["ActiveMenu"] = "Guests";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["PanelLists"] = true; // telefonda etiketli kart (panel-lists.css)
+
+    // Heritage misafir listesi (Faz 6.8b): misafir = aynı telefon (yoksa e-posta) ile gelen rezervasyonlar; acente rezervasyonları hariç.
+    // SaaS farkı: hedefte "Gelmedi" durumu yok, yalnız iptal sayısı gösterilir.
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+    var search = ViewBag.Search as string;
+    var filter = ViewBag.Filter as string;
+    string Money(decimal amount) => "₺" + MoneyFormat.N2(amount);
+    var filters = new (string? Value, string Label)[]
+    {
+        (null, "Hepsi"), ("returning", "Tekrar gelenler"), ("note", "Notu olanlar"), ("blacklist", "Kara liste")
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-guests.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <div>
+        <h1 class="admin-page-title">Misafirler</h1>
+        <p class="admin-page-subtitle">Aynı telefonla (yoksa e-postayla) gelen rezervasyonlar bir misafir sayılır. Acente rezervasyonları dahil değil.</p>
+    </div>
+</div>
+
+<div class="filter-card guest-filter">
+    <form method="get" action="/Admin/Guest" class="guest-search" role="search">
+        @if (filter != null)
+        {
+            <input type="hidden" name="filter" value="@filter" />
+        }
+        <label class="visually-hidden" for="guestSearch">Göster</label>
+        <input type="search" id="guestSearch" name="q" value="@search" class="form-control form-control-sm"
+               placeholder="Ad, telefon ya da e-posta" autocomplete="off" />
+        <button type="submit" class="btn btn-sm btn-admin-primary"><i class="bi bi-search"></i><span class="visually-hidden">Göster</span></button>
+    </form>
+    <div class="guest-chips" role="group" aria-label="Süzgeç">
+        @foreach (var f in filters)
+        {
+            var active = f.Value == filter;
+            <a class="btn btn-sm @(active ? "btn-admin-primary" : "btn-admin-outline")" href="@GuestController.ListUrl(search, f.Value, 1)"
+               aria-current="@(active ? "true" : null)">@f.Label</a>
+        }
+    </div>
+</div>
+
+<div class="table-card">
+    @if (Model.Items.Count == 0)
+    {
+        <p class="text-muted mb-0">
+            @(string.IsNullOrWhiteSpace(search) && filter == null ? "Henüz telefonu ya da e-postası olan bir misafir yok." : "Aramaya uyan misafir yok.")
+        </p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="admin-table panel-list-table" id="guestTable">
+                <thead>
+                    <tr>
+                        <th>Misafir</th>
+                        <th class="text-end">Konaklama</th>
+                        <th class="guest-wide text-end">Gece</th>
+                        <th class="guest-wide text-end">Gelir</th>
+                        <th>Son / sonraki</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var g in Model.Items)
+                    {
+                        <tr class="@(g.IsBlacklisted ? "is-blacklisted" : null)">
+                            <td class="list-card-title">
+                                <a href="/Admin/Guest/@g.ReservationId" class="guest-name">@g.GuestName</a>
+                                @if (g.IsBlacklisted)
+                                {
+                                    <span class="guest-blacklist-badge"><i class="bi bi-slash-circle" aria-hidden="true"></i> Kara liste</span>
+                                }
+                                @if (g.HasNote)
+                                {
+                                    <i class="bi bi-sticky text-muted" title="Not var" aria-label="Not var"></i>
+                                }
+                                <small class="d-block text-muted" dir="ltr">@(g.GuestPhone ?? g.GuestEmail)</small>
+                            </td>
+                            <td class="text-end" data-label="Konaklama">
+                                <strong>@g.StayCount</strong>
+                                @if (g.CancelledCount > 0)
+                                {
+                                    <small class="d-block text-muted">@g.CancelledCount iptal</small>
+                                }
+                                @if (g.NoShowCount > 0)
+                                {
+                                    <small class="d-block text-muted">@g.NoShowCount gelmedi</small>
+                                }
+                            </td>
+                            <td class="guest-wide text-end" data-label="Gece">@g.Nights</td>
+                            <td class="guest-wide text-end" data-label="Gelir">@Money(g.Revenue)</td>
+                            <td class="text-nowrap" data-label="Son / sonraki">
+                                @if (g.NextStay != null)
+                                {
+                                    <span class="guest-next"><i class="bi bi-arrow-right-circle" aria-hidden="true"></i> @g.NextStay.Value.ToString("d MMM yyyy", tr)</span>
+                                }
+                                @if (g.LastStay != null)
+                                {
+                                    <small class="d-block text-muted">son @g.LastStay.Value.ToString("d MMM yyyy", tr)</small>
+                                }
+                                @if (g.NextStay == null && g.LastStay == null)
+                                {
+                                    <small class="text-muted">–</small>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (Model.TotalPages > 1)
+        {
+            <nav class="guest-pager" aria-label="Sayfalar">
+                <span class="text-muted">@Model.TotalCount misafir · sayfa @Model.Page / @Model.TotalPages</span>
+                <span>
+                    @if (Model.HasPreviousPage)
+                    {
+                        <a class="btn btn-sm btn-admin-outline" href="@GuestController.ListUrl(search, filter, Model.Page - 1)">Önceki</a>
+                    }
+                    @if (Model.HasNextPage)
+                    {
+                        <a class="btn btn-sm btn-admin-outline" href="@GuestController.ListUrl(search, filter, Model.Page + 1)">Sonraki</a>
+                    }
+                </span>
+            </nav>
+        }
+        else
+        {
+            <p class="text-muted guest-count">@Model.TotalCount misafir</p>
+        }
+    }
+</div>

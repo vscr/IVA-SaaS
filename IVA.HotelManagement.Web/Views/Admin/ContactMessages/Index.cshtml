@@ -1,0 +1,167 @@
+@model IVA.HotelManagement.Core.DTOs.PagedResult<IVA.HotelManagement.Core.Entities.ContactMessage>
+@using IVA.HotelManagement.Web.Controllers.Admin
+@inject IVA.HotelManagement.Core.Interfaces.IPermissionService Permissions
+@{
+    ViewData["Title"] = "Misafir Mesajları";
+    ViewData["ActiveMenu"] = "ContactMessages";
+    Layout = "_AdminLayout";
+    var canEdit = User.IsInRole("Admin") || (User.IsInRole("Manager") && await Permissions.HasPermissionAsync("Manager", "reservations.edit"));
+    var unread = (int)(ViewBag.UnreadCount ?? 0);
+    var filter = ViewBag.Filter as string ?? "all";
+    var unreadOnly = filter == "unread";
+    var totalPages = Math.Max(1, Model.TotalPages);
+
+    // Sayfa numaraları: ilk, son ve etkin sayfanın iki yanı; aradaki boşluklar "…" (null).
+    var pageLinks = new List<int?>();
+    for (var p = 1; p <= totalPages; p++)
+    {
+        if (p == 1 || p == totalPages || Math.Abs(p - Model.Page) <= 1)
+            pageLinks.Add(p);
+        else if (pageLinks.Count > 0 && pageLinks[^1] != null)
+            pageLinks.Add(null);
+    }
+    var first = Model.TotalCount == 0 ? 0 : (Model.Page - 1) * Model.PageSize + 1;
+    var last = Math.Min(Model.Page * Model.PageSize, Model.TotalCount);
+}
+
+@* 26.09.2026: Sitedeki iletişim formundan gelen mesajlar (YOL_HARITASI 2.5). Okunmamışlar üstte.
+   Mesaj metni ham HTML değil; Razor kodlar, satır sonları CSS ile korunur.
+   27.09.2026: Sayfalı (20'şer), "Tümü / Okunmamış" sekmeleri; işlemler aynı sayfaya döner. *@
+
+<div class="admin-page-header">
+    <h1 class="admin-page-title">Misafir Mesajları</h1>
+    <p class="admin-page-subtitle">
+        Sitedeki iletişim formundan gelen mesajlar.
+        <strong data-contact-unread>@unread okunmamış.</strong>
+        Yanıtı e-posta ile verin; yanıtlanan mesajı "okundu" işaretleyin.
+    </p>
+</div>
+
+@* Bu sayfa açıkken yeni mesaj gelirse (üst çubuk yoklaması, admin-inbox.js) listeyi zorla yenilemek yerine
+   bir düğme çıkar. *@
+@* hidden, d-flex ile aynı elemanda olursa Bootstrap'ın display:flex !important'ı onu ezer; iç kutuda. *@
+<div class="alert alert-info" id="contactNewNotice" hidden style="font-size:0.88rem; border-radius:8px;">
+    <div class="d-flex align-items-center justify-content-between gap-2">
+        <span><i class="bi bi-envelope-plus me-1"></i> Yeni mesaj geldi.</span>
+        <button type="button" class="btn btn-sm btn-admin-primary" data-contact-reload>Listeyi yenile</button>
+    </div>
+</div>
+
+
+<div class="contact-list-bar">
+    <nav class="contact-tabs" aria-label="Mesaj filtresi">
+        <a href="@ContactMessageController.ListUrl(1, null)" class="contact-tab @(!unreadOnly ? "active" : "")" aria-current="@(!unreadOnly ? "page" : null)">Tümü</a>
+        <a href="@ContactMessageController.ListUrl(1, "unread")" class="contact-tab @(unreadOnly ? "active" : "")" aria-current="@(unreadOnly ? "page" : null)">
+            Okunmamış <span class="contact-tab-count" data-contact-count hidden="@(unread == 0)">@unread</span>
+        </a>
+    </nav>
+    @if (Model.TotalCount > 0)
+    {
+        <span class="contact-list-range" data-contact-range>@first–@last / @Model.TotalCount mesaj</span>
+    }
+</div>
+
+@if (Model.TotalCount == 0)
+{
+    <div class="table-card text-center text-muted py-5">
+        <i class="bi bi-envelope-open" style="font-size:2rem;"></i>
+        <p class="mt-2 mb-0">@(unreadOnly ? "Okunmamış mesaj yok." : "Henüz mesaj yok.")</p>
+    </div>
+}
+
+@foreach (var m in Model.Items)
+{
+    <div class="table-card mb-3 contact-msg" id="msg-@m.Id" style="padding:1.25rem; @(m.IsRead ? "opacity:0.75;" : "border-left:3px solid var(--admin-primary);")">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div>
+                <strong>@m.Name</strong>
+                @if (!m.IsRead)
+                {
+                    <span class="status-badge pending ms-1" data-message-new>Yeni</span>
+                }
+                <div class="text-muted" style="font-size:0.82rem;">
+                    <a href="mailto:@m.Email?subject=@Uri.EscapeDataString("Yanıt: iletişim mesajınız")">@m.Email</a>
+                    @if (!string.IsNullOrWhiteSpace(m.Phone))
+                    {
+                        <span> · <a href="tel:@m.Phone" dir="ltr">@m.Phone</a></span>
+                    }
+                    · @(m.Language?.ToUpperInvariant() ?? "—")
+                    · @HotelClock.Local(Context, m.CreatedAt).ToString("dd.MM.yyyy HH:mm")
+                </div>
+            </div>
+            <div class="d-flex gap-1">
+                <button type="button" class="btn btn-sm btn-admin-outline" data-message-view="@m.Id" title="Mesajı görüntüle" aria-label="Mesajı görüntüle"><i class="bi bi-eye"></i></button>
+                @if (canEdit)
+                {
+                <form method="post" action="/Admin/ContactMessage/SetRead/@m.Id">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="isRead" value="@(m.IsRead ? "false" : "true")" />
+                    <input type="hidden" name="page" value="@Model.Page" />
+                    <input type="hidden" name="filter" value="@filter" />
+                    <button type="submit" class="btn btn-sm btn-admin-outline" title="@(m.IsRead ? "Okunmadı işaretle" : "Okundu işaretle")">
+                        <i class="bi @(m.IsRead ? "bi-envelope" : "bi-envelope-open")"></i>
+                        @(m.IsRead ? "Okunmadı" : "Okundu")
+                    </button>
+                </form>
+                <form method="post" action="/Admin/ContactMessage/Delete/@m.Id"
+                      data-confirm="Bu mesaj kalıcı olarak silinecek. Emin misiniz?">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="page" value="@Model.Page" />
+                    <input type="hidden" name="filter" value="@filter" />
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Sil"><i class="bi bi-trash"></i></button>
+                </form>
+                }
+            </div>
+        </div>
+        <div class="mt-2" style="white-space:pre-wrap; font-size:0.9rem;">@m.Message</div>
+    </div>
+}
+
+@if (totalPages > 1)
+{
+    <nav class="admin-pagination contact-pagination" aria-label="Sayfalar">
+        <ul class="pagination pagination-sm mb-0">
+            <li class="page-item @(!Model.HasPreviousPage ? "disabled" : "")">
+                <a class="page-link" href="@ContactMessageController.ListUrl(Model.Page - 1, filter)" aria-label="Önceki sayfa"><i class="bi bi-chevron-left"></i></a>
+            </li>
+            @foreach (var p in pageLinks)
+            {
+                if (p == null)
+                {
+                    <li class="page-item disabled"><span class="page-link">…</span></li>
+                }
+                else
+                {
+                    <li class="page-item @(p == Model.Page ? "active" : "")">
+                        <a class="page-link" href="@ContactMessageController.ListUrl(p.Value, filter)" aria-current="@(p == Model.Page ? "page" : null)">@p</a>
+                    </li>
+                }
+            }
+            <li class="page-item @(!Model.HasNextPage ? "disabled" : "")">
+                <a class="page-link" href="@ContactMessageController.ListUrl(Model.Page + 1, filter)" aria-label="Sonraki sayfa"><i class="bi bi-chevron-right"></i></a>
+            </li>
+        </ul>
+    </nav>
+}
+
+<dialog id="contactMessageDialog" class="contact-message-dialog" aria-labelledby="contactMessageTitle"
+        data-can-edit="@canEdit.ToString().ToLowerInvariant()">
+    <div class="d-flex justify-content-between align-items-center gap-3 mb-3">
+        <h2 id="contactMessageTitle" class="h5 mb-0">Mesajı görüntüle</h2>
+        <button type="button" class="btn-close" data-message-close aria-label="Kapat"></button>
+    </div>
+    <div data-message-status role="status" aria-live="polite"></div>
+    <div data-message-details hidden>
+        <strong data-message-name></strong>
+        <p class="small text-muted" data-message-info></p>
+        <div class="contact-message-text" data-message-body></div>
+    </div>
+    <button type="button" class="btn btn-sm btn-admin-outline mt-3" data-message-close>Kapat</button>
+</dialog>
+<div hidden id="contactMessageToken">@Html.AntiForgeryToken()</div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-contact-messages.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/pages/admin-contact-messages.js" asp-append-version="true"></script>
+}

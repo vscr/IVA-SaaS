@@ -1,0 +1,85 @@
+﻿@using IVA.HotelManagement.Core.Enums
+@{
+    var kind = (FeatureKind)ViewBag.Kind;
+    var isAmenity = kind == FeatureKind.Amenity;
+    ViewData["Title"] = isAmenity ? "Yeni Olanak" : "Yeni Özellik";
+    ViewData["ActiveMenu"] = "FeatureCatalog";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    var iconVal = (ViewBag.IconClass as string) ?? "bi bi-house";
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <h1 class="admin-page-title">
+            <i class="@(isAmenity ? "bi bi-stars" : "bi bi-box-seam") me-2"></i>
+            @(isAmenity ? "Yeni Olanak" : "Yeni Özellik")
+        </h1>
+        <a href="/Admin/FeatureCatalog" class="btn btn-sm btn-admin-outline">
+            <i class="bi bi-arrow-left me-1"></i> Geri Dön
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-6">
+        <div class="table-card" style="padding:2rem;">
+            <form action="/Admin/FeatureCatalog/Create" method="post">
+                @Html.AntiForgeryToken()
+                @if (!ViewData.ModelState.IsValid)
+                {
+                    <div class="alert alert-danger py-2 small" role="alert">Kaydedilmedi: @string.Join(" ", ViewData.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).Distinct())</div>
+                }
+                <input type="hidden" name="kind" value="@kind" />
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">İkon <span class="text-danger">*</span></label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i id="iconPreview" class="@iconVal fs-5"></i></span>
+                        <input type="text" name="iconClass" id="iconClassInput" class="form-control form-control-sm"
+                               placeholder="bi bi-house" value="@iconVal" />
+                        <button type="button" id="iconPickerTrigger" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-grid-3x3-gap me-1"></i> İkon Seç
+                        </button>
+                    </div>
+                    <div class="form-text">
+                        Kataloğa girmeyen nadir bir ikon gerekirse
+                        <a href="https://icons.getbootstrap.com/" target="_blank">Bootstrap Icons listesi</a>'nden
+                        adını bulup yukarıya elle de yazabilirsin.
+                    </div>
+                    <span class="text-danger small">@ViewData.ModelState["iconClass"]?.Errors.FirstOrDefault()?.ErrorMessage</span>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Türkçe İsim <span class="text-danger">*</span></label>
+                    <input type="text" name="nameTr" class="form-control form-control-sm"
+                           value="@ViewBag.NameTr" placeholder="@(isAmenity ? "Ücretsiz Wi-Fi" : "Çift Kişilik Yatak")" />
+                    <span class="text-danger small">@ViewData.ModelState["nameTr"]?.Errors.FirstOrDefault()?.ErrorMessage</span>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">İngilizce İsim</label>
+                    <input type="text" name="nameEn" class="form-control form-control-sm"
+                           value="@ViewBag.NameEn" placeholder="@(isAmenity ? "Free Wi-Fi" : "Double Bed")" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Arapça İsim</label>
+                    <input type="text" name="nameAr" class="form-control form-control-sm"
+                           dir="rtl" value="@ViewBag.NameAr" placeholder="@(isAmenity ? "واي فاي مجاني" : "سرير مزدوج")" />
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-check-lg me-1"></i> Kaydet
+                    </button>
+                    <a href="/Admin/FeatureCatalog" class="btn btn-sm btn-admin-outline">İptal</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/icon-picker.js" asp-append-version="true"></script>
+}

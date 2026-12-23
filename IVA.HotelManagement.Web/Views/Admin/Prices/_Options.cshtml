@@ -1,0 +1,149 @@
+@model IVA.HotelManagement.Web.Models.PricesPageViewModel
+@using IVA.HotelManagement.Core.DTOs
+@using IVA.HotelManagement.Core.Helpers
+@using IVA.HotelManagement.Web.Models
+@using System.Globalization
+@*
+    3. Seçenekler (fiyat seçenekleri): en üstte sabit "Standart" satırı, altında her seçenek tek satır — ad, kısa açıklama
+    ("%10 ucuz · iade edilmez · kahvaltı dahil"), ilk oda tipinin gecelik fiyatıyla örnek tutar, "Aktif" anahtarı ve "Düzenle".
+    Düzenle satırın altında 3 adımlı formu açar (_OptionFields). Kayıtlar RatePlanController uçlarına gider (partial-submit);
+    reddedilen kayıt aynı formda girilenler ve alan hatasıyla döner. Değişiklik mevcut rezervasyonları etkilemez.
+*@
+@{
+    var o = Model.Options!;
+    var edit = Model.CanEditPricing;
+    var plans = o.Plans;
+    var addOpen = o.PostedId == 0;
+    var std = o.StandardIncludesBreakfast;
+    string Pct(decimal v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+    var standardMeal = RatePlanSummary.MealText(null, std);
+}
+<section class="prices-section" id="secenekler" aria-labelledby="secenekler-title">
+    <div class="prices-section-head">
+        <span class="prices-step" aria-hidden="true">@Model.OptionNo</span>
+        <div>
+            <h2 class="prices-section-title" id="secenekler-title">Seçenekler</h2>
+            <p class="prices-section-hint">Misafir oda seçerken Standart fiyatın yanında bu seçenekleri de görür. Fark yüzdeyle hesaplanır; sezon fiyatı değişince seçenek de kendiliğinden değişir. Mevcut rezervasyonlar etkilenmez.</p>
+        </div>
+    </div>
+
+    <div id="secenekListe" class="option-list">
+        <div class="option-row option-standard" data-option-standard>
+            <div class="option-info">
+                <div class="option-name"><strong>Standart</strong> <span class="status-badge confirmed">her zaman</span></div>
+                <p class="option-short">gecelik fiyat · iptal koşulu sezona göre · @standardMeal.ToLower(MoneyFormat.Culture)</p>
+                @if (o.ExamplePrice > 0)
+                {
+                    <p class="option-example">@o.ExampleName: <strong>@MoneyFormat.N2(o.ExamplePrice) ₺</strong> / gece</p>
+                }
+            </div>
+            <div class="option-side">
+                <a class="btn btn-sm btn-link" href="/Admin/CancellationPolicy">İptal koşulu</a>
+            </div>
+        </div>
+
+        @if (plans.Count == 0)
+        {
+            <div class="prices-empty" data-option-empty>
+                <i class="bi bi-ui-checks" aria-hidden="true"></i>
+                <p><strong>Henüz ek seçenek yok.</strong> Misafire yalnız Standart fiyat gösteriliyor.@(edit ? " İlk seçeneği ekleyin: ör. iade edilmez, %10 ucuz." : "")</p>
+            </div>
+        }
+        @foreach (var plan in plans)
+        {
+            var editing = o.PostedId == plan.Id;
+            var values = o.FormValues(plan);
+            var sellsOnSites = RatePlanSummary.OnSites(plan.SellOnChannels, plan.IsActive);
+            o.Examples.TryGetValue(plan.Id, out var example);
+            var deleteConfirm = $"\"{plan.Name}\" seçeneği silinecek. Mevcut rezervasyonların seçeneği ve koşulu değişmez."
+                + (sellsOnSites ? " Rezervasyon sitelerinde satışa kapatılır." : "");
+            var toggleConfirm = plan.SellOnChannels
+                ? (plan.IsActive
+                    ? $"\"{plan.Name}\" misafire sunulmayacak ve rezervasyon sitelerinde satışa kapatılacak. Mevcut rezervasyonlar değişmez."
+                    : $"\"{plan.Name}\" misafire sunulacak ve rezervasyon sitelerinde satışa açılacak.")
+                : null;
+            <article id="plan-@plan.Id" class="option-row@(plan.IsActive ? "" : " is-off")" data-rate-plan="@plan.Id">
+                <div class="option-info">
+                    <div class="option-name">
+                        <strong>@plan.Name</strong>
+                        @if (!plan.IsActive) { <span class="status-badge cancelled">Kapalı</span> }
+                        @if (sellsOnSites) { <span class="status-badge confirmed"><i class="bi bi-globe2 me-1" aria-hidden="true"></i>Sitelerde satışta</span> }
+                    </div>
+                    <p class="option-short" data-option-short>@o.Short(plan)</p>
+                    @if (example != null)
+                    {
+                        <p class="option-example">@example</p>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(plan.IncludesNote))
+                    {
+                        <p class="option-example"><i class="bi bi-check2 me-1" aria-hidden="true"></i>@plan.IncludesNote</p>
+                    }
+                    @foreach (var warning in plan.Warnings)
+                    {
+                        <p class="option-warning" data-rate-plan-warnings="@plan.Id"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>@warning</p>
+                    }
+                </div>
+                <div class="option-side">
+                    @if (edit)
+                    {
+                        <form method="post" action="/Admin/RatePlan/SetActive/@plan.Id" class="option-toggle"
+                              data-partial-submit data-partial-targets="#secenekListe" data-partial-anchor="#plan-@plan.Id">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" name="isActive" value="@(plan.IsActive ? "false" : "true")" class="option-switch@(plan.IsActive ? " is-on" : "")"
+                                    role="switch" aria-checked="@(plan.IsActive ? "true" : "false")" aria-label="Aktif: @plan.Name"
+                                    data-confirm="@toggleConfirm" data-confirm-title="@(toggleConfirm != null ? "Rezervasyon siteleri de değişsin mi?" : null)"
+                                    data-confirm-ok="@(toggleConfirm != null ? (plan.IsActive ? "Kapat" : "Aç") : null)">
+                                <span class="option-switch-track" aria-hidden="true"><span class="option-switch-thumb"></span></span>
+                                <span class="option-switch-text">@(plan.IsActive ? "Aktif" : "Kapalı")</span>
+                            </button>
+                        </form>
+                    }
+                    else
+                    {
+                        <span class="prices-muted">@(plan.IsActive ? "Aktif" : "Kapalı")</span>
+                    }
+                </div>
+                @if (edit)
+                {
+                    <details class="option-edit" id="plan-edit-@plan.Id" open="@editing">
+                        <summary class="option-edit-toggle"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Düzenle</summary>
+                        <form method="post" action="/Admin/RatePlan/Update/@plan.Id" class="option-form" novalidate data-partial-submit
+                              data-partial-targets="#secenekListe" data-partial-anchor="#plan-@plan.Id"
+                              data-rate-plan-form data-plan-name="@plan.Name" data-sell-initial="@(plan.SellOnChannels ? "true" : "false")"
+                              data-active-initial="@(plan.IsActive ? "true" : "false")" data-pct-initial="@Pct(plan.AdjustmentPercent)">
+                            @Html.AntiForgeryToken()
+                            @await Html.PartialAsync("~/Views/Admin/Prices/_OptionFields.cshtml", new RatePlanFormModel(o, plan.Id, "p" + plan.Id, values))
+                            <div class="prices-actions">
+                                <button type="submit" class="btn btn-admin-primary" data-rate-plan-save><i class="bi bi-check2 me-1" aria-hidden="true"></i> Kaydet</button>
+                                <button type="button" class="btn btn-link prices-cancel" data-close-details>Vazgeç</button>
+                                <button type="submit" class="btn btn-link prices-danger ms-auto" formaction="/Admin/RatePlan/Delete/@plan.Id" formnovalidate
+                                        data-confirm="@deleteConfirm" data-confirm-title="Seçenek silinsin mi?" data-confirm-ok="Sil">
+                                    <i class="bi bi-trash me-1" aria-hidden="true"></i>Sil
+                                </button>
+                            </div>
+                        </form>
+                    </details>
+                }
+            </article>
+        }
+    </div>
+
+    @if (edit)
+    {
+        <div id="secenekYeni" class="option-new">
+            <details class="option-new-panel" open="@addOpen">
+                <summary class="btn btn-admin-outline"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@(plans.Count == 0 ? "İlk seçeneği ekleyin" : "Yeni seçenek ekle")</summary>
+                <form method="post" action="/Admin/RatePlan/Create" id="ratePlanCreate" class="option-form option-new-body" novalidate data-partial-submit
+                      data-partial-targets="#secenekListe,#secenekYeni" data-partial-anchor="#secenekYeni"
+                      data-rate-plan-form data-plan-name="" data-sell-initial="false" data-active-initial="false" data-pct-initial="0" data-new-plan="true">
+                    @Html.AntiForgeryToken()
+                    @await Html.PartialAsync("~/Views/Admin/Prices/_OptionFields.cshtml", new RatePlanFormModel(o, 0, "new", o.NewFormValues()))
+                    <div class="prices-actions">
+                        <button type="submit" class="btn btn-admin-primary" data-rate-plan-save><i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Seçeneği ekle</button>
+                        <button type="button" class="btn btn-link prices-cancel" data-close-details>Vazgeç</button>
+                    </div>
+                </form>
+            </details>
+        </div>
+    }
+</section>

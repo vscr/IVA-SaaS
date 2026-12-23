@@ -1,0 +1,66 @@
+@model IVA.HotelManagement.Core.DTOs.AgencyStatementDto
+@using IVA.HotelManagement.Core.Enums
+@{
+    Layout = "_AgencyLayout";
+    ViewData["Title"] = "Ekstre";
+    string Money(decimal amount) => "₺" + amount.ToString("N2", MoneyFormat.Culture);
+    string PaymentLabel(PaymentEntryKind kind) => kind switch
+    {
+        PaymentEntryKind.Refund => "İade",
+        PaymentEntryKind.Reversal => "Geri alınan tahsilat",
+        PaymentEntryKind.Opening => "Açılış kaydı",
+        _ => "Tahsilat"
+    };
+}
+<div class="agency-card-head agency-statement-heading">
+    <h1>Ekstre</h1>
+    <button class="agency-button agency-button-outline" type="button" data-agency-print>
+        <i class="bi bi-printer" aria-hidden="true"></i> Yazdır
+    </button>
+</div>
+<div class="agency-stack">
+    <dl class="agency-panel agency-totals agency-statement-totals">
+        <div><dt>Toplam</dt><dd data-statement-total>@Money(Model.TotalAmount)</dd></div>
+        <div><dt>Ödenen</dt><dd data-statement-paid>@Money(Model.TotalPaid)</dd></div>
+        <div><dt>Kalan</dt><dd data-statement-remaining>@Money(Model.TotalRemaining)</dd></div>
+    </dl>
+    <p class="agency-muted">@Model.From.ToString("dd.MM.yyyy") – @Model.To.ToString("dd.MM.yyyy") · Giriş tarihine göre</p>
+    <form action="@Url.Content("~/Agency/Statement")" method="get" class="agency-panel agency-period">
+        <label>Başlangıç <input type="date" name="from" value="@Model.From.ToString("yyyy-MM-dd")" required /></label>
+        <label>Bitiş <input type="date" name="to" value="@Model.To.ToString("yyyy-MM-dd")" required /></label>
+        <button class="agency-button" type="submit">Dönemi göster</button>
+    </form>
+    @if (Model.Rows.Count == 0)
+    {
+        <p class="agency-panel">Bu dönemde ekstreye giren rezervasyon bulunmuyor.</p>
+    }
+    @foreach (var row in Model.Rows)
+    {
+        <article class="agency-panel agency-stack" data-statement-reservation="@row.ReservationId">
+            <header class="agency-card-head">
+                <div>
+                    <h2>@row.GuestName</h2>
+                    <p>@row.RoomName · @row.RoomCode</p>
+                </div>
+                <span class="agency-status" data-status="@row.Status">@AgencyPortalViewModel.StatusLabel(row.Status)</span>
+            </header>
+            <p>@row.CheckInDate.ToString("dd.MM.yyyy") – @row.CheckOutDate.ToString("dd.MM.yyyy") · @row.Nights gece</p>
+            @if (BoardTypes.DescribeTurkish(row.BoardType, row.BreakfastIncluded) is { } board) { <p>@board</p> }
+            @if (row.RatePlanName != null) { <p>Fiyat seçeneği: @row.RatePlanName</p> }
+            <dl class="agency-totals">
+                <div><dt>Tutar</dt><dd>@Money(row.Amount)</dd></div>
+                <div><dt>Ödenen</dt><dd>@Money(row.Paid)</dd></div>
+                <div><dt>Kalan</dt><dd>@Money(row.Remaining)</dd></div>
+            </dl>
+            @if (row.Payments.Count > 0)
+            {
+                <ul class="agency-payments" aria-label="Ödeme hareketleri">
+                    @foreach (var payment in row.Payments)
+                    {
+                        <li><time datetime="@payment.Date.ToString("yyyy-MM-dd")">@payment.Date.ToString("dd.MM.yyyy")</time> · @PaymentLabel(payment.Kind) · @Money(payment.Amount)</li>
+                    }
+                </ul>
+            }
+        </article>
+    }
+</div>

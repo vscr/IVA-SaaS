@@ -1,0 +1,193 @@
+/* iCal Takvim Senkronizasyonu — oda bazlı ayar ekranı
+   24.09.2026: 14 odalı kurulumda sayfa 14 kart × 3 platform = 42 alan olarak açılıyordu.
+   Odalar katlanır hale getirildi; açık/kapalı durum ve filtre bu dosyadaki sınıflarla yönetiliyor. */
+
+/* ===== ARAÇ ÇUBUĞU ===== */
+.ical-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: #fff;
+    border: 1px solid #eee;
+    border-radius: 12px;
+    padding: 0.65rem 0.85rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.ical-toolbar .ical-search {
+    max-width: 260px;
+}
+
+.ical-filter-empty {
+    display: none;
+    padding: 1.5rem;
+    text-align: center;
+    color: #888;
+    font-size: 0.85rem;
+}
+
+/* ===== ODA KARTI ===== */
+.ical-room-card {
+    border: 1px solid #eee;
+    border-radius: 12px;
+    background: #fff;
+    margin-bottom: 0.6rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.ical-room-card.is-hidden {
+    display: none;
+}
+
+.ical-room-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    width: 100%;
+    padding: 0.7rem 0.9rem;
+    border: 0;
+    background: transparent;
+    text-align: start;
+    cursor: pointer;
+    border-radius: 12px;
+}
+
+.ical-room-head:hover {
+    background: #fafbfc;
+}
+
+.ical-room-head .ical-caret {
+    transition: transform 0.15s ease;
+    color: #999;
+}
+
+.ical-room-head[aria-expanded="true"] .ical-caret {
+    transform: rotate(90deg);
+}
+
+.ical-room-code {
+    background: #1B2A4A;
+    color: #fff;
+    border-radius: 6px;
+    padding: 0.18rem 0.5rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.ical-room-name {
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: #1B2A4A;
+}
+
+/* Başlıktaki platform rozetleri — kart kapalıyken durumu tek bakışta gösterir */
+.ical-chips {
+    display: flex;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+    margin-inline-start: auto;
+}
+
+.ical-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.15rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+/* Üç durum görsel olarak ayrışmalı:
+   on   = URL var + senkron açık        → yeşil, dolu nokta
+   off  = URL var ama panelden kapatıldı → amber, "duraklatıldı" anlamında
+   none = hiç URL girilmemiş             → soluk, kesikli çerçeve, noktasız */
+.ical-chip::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+}
+
+.ical-chip.on {
+    background: #e8f5e9;
+    color: #2e7d32;
+    border-color: #c8e6c9;
+}
+
+.ical-chip.on::before {
+    background: #2e7d32;
+}
+
+.ical-chip.off {
+    background: #fff8e1;
+    color: #a1701a;
+    border-color: #ffe4a3;
+}
+
+.ical-chip.off::before {
+    background: #d9a323;
+}
+
+.ical-chip.none {
+    background: transparent;
+    color: #c2c2c2;
+    border-style: dashed;
+    border-color: #e2e2e2;
+}
+
+.ical-chip.none::before {
+    display: none;
+}
+
+.ical-room-body {
+    padding: 0 0.9rem 0.9rem;
+    border-top: 1px solid #f2f2f2;
+}
+
+/* ===== PLATFORM KUTUSU ===== */
+.platform-box {
+    border: 1px solid #eee;
+    border-radius: 10px;
+    padding: 0.75rem;
+    height: 100%;
+    transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.platform-box.platform-off {
+    opacity: 0.55;
+    background: #fafafa;
+}
+
+.platform-box.platform-off textarea.auto-grow-url {
+    background: #f0f0f0;
+}
+
+/* Import URL alanları — richtextbox gibi, yazı uzadıkça aşağı doğru büyür */
+textarea.auto-grow-url {
+    resize: none;
+    overflow: hidden;
+    min-height: 34px;
+    line-height: 1.4;
+    word-break: break-all;
+}
+
+/* ===== KAYDET ÇUBUĞU ===== */
+/* 14 odada form uzuyor; kaydet düğmesi en altta kalmasın diye yapışkan. */
+.ical-save-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    background: #fff;
+    border: 1px solid #eee;
+    border-radius: 12px;
+    padding: 0.6rem 0.85rem;
+    margin-top: 0.9rem;
+    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.05);
+}

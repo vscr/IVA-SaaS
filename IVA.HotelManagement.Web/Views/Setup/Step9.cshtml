@@ -1,0 +1,34 @@
+@using IVA.HotelManagement.Core.Helpers
+@{
+    Layout = "_SetupLayout";
+    var readiness = (PublishReadinessResult)ViewBag.Readiness;
+    var allDone = ViewBag.AllStepsDone is true;
+}
+<div class="card setup-card">
+    <div class="card-body p-4">
+        <p class="hint">Siteniz yayına hazır mı, aşağıdan kontrol edin. Gerekli maddeler tamamsa siteyi hemen yayınlayabilirsiniz. Eksik varsa önce paneli açıp siteyi sonra yayınlayabilirsiniz; o zamana kadar misafirler "Yakında" sayfasını görür.</p>
+        <partial name="~/Views/Shared/_PublishChecklist.cshtml" model="readiness" />
+    </div>
+</div>
+
+@if (!allDone)
+{
+    <div class="alert alert-warning rounded-4" role="status">Bitirmek için önceki adımları kaydedin (atlanabilir adımları atlayabilirsiniz).</div>
+}
+else
+{
+    @* Dar ekranda: [←][Paneli aç…] bir satır, yayın düğmesi tam genişlik altında; neden satırı düğmeye bağlı. *@
+    <form method="post" action="/Setup/Finish" class="setup-actions setup-finish d-flex flex-wrap align-items-center gap-2">
+        @Html.AntiForgeryToken()
+        <a class="btn btn-outline-secondary me-sm-auto" href="/Setup/Step/8" aria-label="Geri"><i class="bi bi-arrow-left" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Geri</span></a>
+        <button type="submit" name="mode" value="panel" class="btn btn-outline-dark" id="setup-finish-panel">Paneli aç, siteyi sonra yayınla</button>
+        <button type="submit" name="mode" value="publish" class="btn btn-dark px-4" id="setup-finish-publish" disabled="@(!readiness.CanPublish)"
+                aria-describedby="@(readiness.CanPublish ? null : "setup-finish-publish-reason")">
+            <i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>Siteyi yayınla ve paneli aç
+        </button>
+        @if (!readiness.CanPublish)
+        {
+            <div class="small text-danger w-100 text-sm-end" id="setup-finish-publish-reason">Önce kırmızı maddeleri tamamlayın.</div>
+        }
+    </form>
+}

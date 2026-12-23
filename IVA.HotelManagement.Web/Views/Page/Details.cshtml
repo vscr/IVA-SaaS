@@ -1,0 +1,121 @@
+@model IVA.HotelManagement.Core.DTOs.PageDetailDto
+@using IVA.HotelManagement.Core.Enums
+@using IVA.HotelManagement.Core.Helpers
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+
+@{
+    ViewData["Title"] = string.IsNullOrWhiteSpace(Model.MetaTitle) ? Model.Title : Model.MetaTitle;
+    if (!string.IsNullOrWhiteSpace(Model.MetaDescription))
+    {
+        ViewData["MetaDescription"] = Model.MetaDescription;
+    }
+
+    var isGallery = Model.PageType == PageType.Gallery && Model.Images.Count > 0;
+
+    // 04.10.2026 (2.6): kategori filtresi sunucuda (?category=room); bilinmeyen ya da görseli olmayan değer = Tümü.
+    IReadOnlyList<GalleryCategory> galleryCategories = isGallery ? GalleryCategories.Available(Model.Images.Select(i => i.Category)) : [];
+    var activeCategory = GalleryCategories.Parse(Context.Request.Query[GalleryCategories.QueryKey]);
+    if (activeCategory is { } ac && !galleryCategories.Contains(ac)) activeCategory = null;
+    var galleryImages = activeCategory is { } filter
+        ? Model.Images.Where(i => i.Category == filter).ToList()
+        : Model.Images;
+    var fallbackLanguage = Model.FallbackLanguageCode;
+
+    // Başlık bandı arka planı yalnızca panelde seçilen kapak görseli. 25.09.2026: Galeride kapak
+    // yokken ilk fotoğrafa düşülüyordu; istenmedi, kapak yoksa düz başlık bandı basılır.
+    var headerImage = string.IsNullOrWhiteSpace(Model.CoverImagePath) ? null : Model.CoverImagePath;
+
+    // 16.11.2026 (docs/GUEST_CONTACT_ABOUT.md §3): Hakkımızda sayfası kendi düzeniyle (_AboutPage); diğer sayfalar aşağıda.
+    var about = ViewBag.About as AboutPageModel;
+}
+
+@if (about != null)
+{
+    <partial name="_AboutPage" model="about" />
+}
+else
+{
+
+@* 25.09.2026: Kapak görseli başlık bandının arka planı (oda detayıyla aynı desen).
+   Ölçüler Heritage'la aynı; görsel varyant servisi taşınana kadar MediaUrl kaynak yolu döndürür. *@
+<section class="page-header @(headerImage == null ? "" : "page-header-image")" data-parallax="@(headerImage == null ? null : "true")">
+    @if (headerImage != null)
+    {
+        <img class="page-header-bg"
+             src="@MediaUrl.Image(headerImage, 1600, 700)"
+             srcset="@MediaUrl.Image(headerImage, 768, 700) 768w, @MediaUrl.Image(headerImage, 1600, 700) 1600w"
+             sizes="100vw" width="1600" height="700" alt="" fetchpriority="high" decoding="async" />
+    }
+    <div class="container">
+        <nav class="page-breadcrumb">
+            <a href="@T.Url("/")">@T["nav.home"]</a>
+            <i class="bi bi-chevron-right"></i>
+            <span>@Model.Title</span>
+        </nav>
+        <h1 class="page-header-title">@Model.Title</h1>
+    </div>
+</section>
+
+if (!string.IsNullOrWhiteSpace(Model.Content) || fallbackLanguage != null)
+{
+    <div class="container cms-page @(isGallery ? "cms-page-intro" : "")">
+        @* 02.10.2026 (Bulgular B-13): bu dilde çeviri yoksa özgün metin gösterilir; misafir bunu bilmeli
+           (yasal metinlerle aynı desen ve görünüm). *@
+        @if (fallbackLanguage != null)
+        {
+            <p class="legal-lang-note" id="pageUntranslatedNote">
+                <i class="bi bi-info-circle me-1"></i>@T["page.untranslated_note"]
+            </p>
+        }
+        @if (!string.IsNullOrWhiteSpace(Model.Content))
+        {
+            @* ⚠️ İçerik ham HTML değil — SimpleMarkup kodlanmış metinden HTML kuruyor.
+               Yedek metin Arapça (RTL) sayfada sağdan sola akmasın: özgün dilin yönü ve kodu. *@
+            <div class="markup-content" dir="@(fallbackLanguage != null ? "ltr" : null)" lang="@fallbackLanguage" data-reveal-children="@(Model.LegalDocument == null ? "true" : null)">
+                @Html.Raw(IVA.HotelManagement.Core.Helpers.SimpleMarkup.ToHtml(Model.Content))
+            </div>
+        }
+    </div>
+}
+
+if (isGallery)
+{
+    @* Galeri tam genişlikte (okuma sütunu değil); temadaki 4-3-2 ızgara.
+       25.09.2026: Ara başlık ("Fotoğraflar" / "Bir Bakışta Otelimiz") kaldırıldı; sayfa başlığı
+       bandı yeterli, ızgara doğrudan başlar. *@
+    <section class="gallery-section gallery-section-page">
+        <div class="container">
+            @if (galleryCategories.Count > 0)
+            {
+                <nav class="gallery-filter" id="galleryFilter" aria-label="@T["gallery.filter.label"]">
+                    <a href="@T.Url($"/{Model.Slug}")" class="gallery-filter-chip @(activeCategory == null ? "is-active" : "")"
+                       aria-current="@(activeCategory == null ? "page" : null)">@T["gallery.filter.all"]</a>
+                    @foreach (var cat in galleryCategories)
+                    {
+                        <a href="@T.Url($"/{Model.Slug}")?@GalleryCategories.QueryKey=@GalleryCategories.Slug(cat)"
+                           class="gallery-filter-chip @(activeCategory == cat ? "is-active" : "")"
+                           aria-current="@(activeCategory == cat ? "page" : null)" rel="nofollow">@T[GalleryCategories.TranslationKey(cat)]</a>
+                    }
+                </nav>
+            }
+            <partial name="_GalleryGrid" model="new GalleryGridModel(galleryImages, Model.Title, ShowCaptions: true, EagerCount: 4)" />
+        </div>
+    </section>
+}
+
+}
+
+@* @section yalnızca view'ın en üst seviyesinde tanımlanabilir — koşul içeride. *@
+@section Styles {
+    @if (about != null)
+    {
+        <link rel="stylesheet" href="~/css/pages/guest-info.css" asp-append-version="true" />
+    }
+}
+
+@section Scripts {
+    @if (isGallery || about?.Gallery != null)
+    {
+        <script src="~/js/pages/cms-gallery.js" asp-append-version="true"></script>
+    }
+}

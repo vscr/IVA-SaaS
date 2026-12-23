@@ -1,0 +1,162 @@
+@model List<IVA.HotelManagement.Web.Controllers.Admin.LookupController.Row>
+@using IVA.HotelManagement.Web.Controllers.Admin
+@{
+    ViewData["PanelLists"] = true;
+    ViewData["Title"] = "Tanım Listeleri";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var tabs = (List<LookupController.Tab>)ViewBag.Tabs;
+    var current = (LookupController.Tab)ViewBag.Tab;
+    var canEdit = ViewBag.CanEdit == true;
+    var purpose = current.Key == "sources" ? "Rezervasyonun nereden geldiğini seçmek için kullanılır." : current.Key == "payment-types" ? "Tahsilatı nasıl aldığınızı belirtmek için kullanılır." : "Giderleri türlerine göre ayırmak için kullanılır.";
+    var usedIn = current.Kind == null ? "gider" : "kayıt";
+}
+
+@* Heritage (27.09.2026): rezervasyon kaynağı, ödeme yöntemi, gider kategorisi burada yönetilir. Kayıtlar kodu saklar; ad değişince
+   geçmiş kayıtlar da yeni adla görünür. Sistem (korumalı) kayıtların kodunu yazılım kullanır (misafir, acente, online ödeme):
+   silinemez, pasife alınamaz. Yalnız Türkçe ad; OTA'lar (Booking, Airbnb …) silinebilir.
+   SaaS: gider kategorileri ayrı tabloda (kod yok); sekmeler izne göre görünür. *@
+
+<div class="admin-page-header">
+    <h1 class="admin-page-title">Tanım Listeleri</h1>
+    <p class="admin-page-subtitle">Rezervasyon ve gider formlarındaki seçenekler. Ad değişince geçmiş kayıtlar da yeni adla görünür.</p>
+</div>
+
+@* Ekle/kaydet/sil sayfa yenilenmeden yapılır (sekme aynı kalır); sonuç kısa bildirimdir (toast). *@
+
+@if (current.Kind == IVA.HotelManagement.Core.Enums.LookupKind.PaymentMethod)
+{
+    @* Tahsilat Türleri: rezervasyon ve ödeme kayıtlarında seçilen tahsilat şekli. Online ödeme sağlayıcısı, IBAN ve ödeme
+       süre aşımı ayrı ekranda (Finans → Ödeme Yöntemleri). *@
+    <p class="text-muted small mb-3" id="collectionTypesHelp">
+        <i class="bi bi-info-circle me-1"></i>
+        Tahsilat türleri, rezervasyon ve ödeme kayıtlarında seçilen tahsilat şekilleridir (nakit, havale, kredi kartı …).
+        Online ödeme, IBAN ve ödeme süre aşımı ayarları <a href="@IVA.HotelManagement.Web.Infrastructure.AdminMenu.SettingsUrl("odeme")">Finans → Ödeme Yöntemleri</a> ekranındadır.
+    </p>
+}
+
+<div class="contact-list-bar">
+    <nav class="contact-tabs lookup-tabs" aria-label="Liste">
+        @foreach (var t in tabs)
+        {
+            <a href="/Admin/Lookup?tab=@t.Key" class="contact-tab @(t.Key == current.Key ? "active" : "")" aria-current="@(t.Key == current.Key ? "page" : null)">
+                <i class="bi @t.Icon"></i> @t.Title
+            </a>
+        }
+    </nav>
+</div>
+
+<p class="admin-page-subtitle">@purpose</p>
+<div id="lookupList" data-flash-section>
+@if (canEdit)
+{
+    <form method="post" action="/Admin/Lookup/Create" class="table-card lookup-add" data-partial-submit data-partial-targets="#lookupList">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="tab" value="@current.Key" />
+        <div class="lookup-add-title"><i class="bi bi-plus-circle me-1"></i> Yeni ekle</div>
+        <div class="row g-2 align-items-end">
+            <div class="col-md-9 col-lg-10">
+                <label class="form-label small fw-500" for="newName">Ad *</label>
+                <input id="newName" name="name" class="form-control form-control-sm" maxlength="100" required placeholder="ör. Instagram" />
+            </div>
+            <div class="col-md-3 col-lg-2">
+                <button type="submit" class="btn btn-sm btn-admin-primary w-100"><i class="bi bi-plus-lg me-1"></i> Ekle</button>
+            </div>
+        </div>
+    </form>
+}
+
+<div class="table-card panel-list-container">
+    <div class="table-responsive">
+        <table class="admin-table lookup-table panel-list-table">
+            <thead>
+                <tr>
+                    <th style="width:5.5rem;">Sıra</th>
+                    <th>Ad</th>
+                    <th>Kullanım</th>
+                    <th style="width:6.5rem;">Durum</th>
+                    <th style="width:8.5rem;"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model)
+                {
+                    var key = item.Code ?? item.Id.ToString();
+                    var formId = $"lk-{key}";
+                    var editable = canEdit && item.Id > 0;
+                    <tr class="@(item.IsActive ? "" : "lookup-inactive")" data-code="@key" id="lkrow-@key">
+                        <td class="lookup-sort"><input form="@formId" name="sortOrder" type="number" min="0" max="9999" value="@item.SortOrder" class="form-control form-control-sm" disabled="@(!editable)" aria-label="Sıra" /></td>
+                        <td class="list-card-title lookup-name">
+                            <strong class="list-mobile-name">@item.Name</strong>
+                            <input form="@formId" name="name" value="@item.Name" maxlength="100" required class="form-control form-control-sm" disabled="@(!editable)" aria-label="Ad" />
+                            @if (item.Code != null)
+                            {
+                                <div class="lookup-code">
+                                    <code>@item.Code</code>
+                                    @if (item.IsSystem)
+                                    {
+                                        <span class="lookup-badge" title="Yazılım bu kodu kullanır: silinemez, pasife alınamaz">Sistem</span>
+                                    }
+                                    else if (item.IsOta)
+                                    {
+                                        <span class="lookup-badge ota" title="Rezervasyon sitesi bağlantısı kullanılmıyorsa silebilirsiniz">Rezervasyon sitesi</span>
+                                    }
+                                </div>
+                            }
+                        </td>
+                        <td class="lookup-usage list-card-meta">@(item.Used > 0 ? $"{item.Used.ToString("N0", MoneyFormat.Culture)} {usedIn}" : "—")</td>
+                        <td class="list-card-status lookup-state">
+                            <span class="list-mobile-name">@(item.IsActive ? "Aktif" : "Pasif")</span>
+                            <div class="form-check form-switch m-0">
+                                <input form="@formId" name="isActive" value="true" type="checkbox" class="form-check-input" id="act-@key"
+                                       checked="@item.IsActive" disabled="@(!editable || item.IsSystem)" />
+                                <label class="form-check-label small" for="act-@key">@(item.IsActive ? "Aktif" : "Pasif")</label>
+                            </div>
+                            @if (item.IsSystem)
+                            {
+                                @* disabled kutu gönderilmez; sistem kaydı daima aktif *@
+                                <input form="@formId" type="hidden" name="isActive" value="true" />
+                            }
+                        </td>
+                        <td class="text-end" data-list-actions="lk-@key">
+                            @if (editable)
+                            {
+                                <button type="button" class="btn btn-admin-outline list-mobile-edit" data-list-edit>Düzenle</button>
+                                @if (!item.IsSystem) {
+                                    <button type="button" class="btn btn-admin-outline list-mobile-edit" data-list-toggle="act-@key">@(item.IsActive ? "Pasife al" : "Aktif et")</button>
+                                }
+                                <form id="@formId" method="post" action="/Admin/Lookup/Update/@item.Id" class="d-inline"
+                                      data-partial-submit data-partial-targets="#lookupList" data-partial-anchor="#lkrow-@key">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="tab" value="@current.Key" />
+                                    <input type="hidden" name="wasActive" value="@(item.IsActive ? "true" : "false")" />
+                                    <button type="submit" class="btn btn-sm btn-admin-outline lookup-save" title="Kaydet"><i class="bi bi-check-lg"></i> @item.Name kaydet</button>
+                                </form>
+                                @if (!item.IsSystem && item.Used == 0)
+                                {
+                                    <form method="post" action="/Admin/Lookup/Delete/@item.Id" class="d-inline"
+                                          data-partial-submit data-partial-targets="#lookupList"
+                                          data-confirm="Bu kayıt silinecek. Emin misiniz?">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="tab" value="@current.Key" />
+                                        <input type="hidden" name="itemName" value="@item.Name" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Sil" aria-label="Sil"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                }
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <p class="lookup-note">
+        <i class="bi bi-info-circle me-1"></i>
+        @if (current.Kind != null)
+        {
+            <strong>Sistem</strong> @:kayıtlarını yazılım kullanır (web sitesi, acente, online ödeme gibi): yalnız adı ve sırası değişir.
+            <strong>Rezervasyon sitesi</strong> @:kayıtları (Booking, Airbnb …) kanal bağlantısı kullanılmıyorsa silinebilir.
+        }
+        Kullanılan bir kayıt silinemez; listede görünmesin istiyorsanız pasife alın, mevcut kayıtlarda adı görünmeye devam eder.
+    </p>
+</div>
+</div>

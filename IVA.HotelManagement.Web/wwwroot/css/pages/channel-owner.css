@@ -1,0 +1,70 @@
+/* Kanal Yönetimi (otel sahibi). Telefon önce: tek sütun, büyük dokunma alanları; yalnız admin.css değişkenleri. */
+.channel-owner { max-width: 880px; margin: 0 auto; display: grid; gap: 16px; min-width: 0; }
+.channel-card { background: var(--admin-white); color: var(--admin-text); border: 1px solid var(--admin-border); border-radius: 14px; padding: 20px; min-width: 0; overflow-wrap: anywhere; box-shadow: var(--admin-shadow); }
+.channel-card h2 { font-size: var(--admin-fs-md); font-weight: 700; margin: 0 0 14px; display: flex; align-items: center; gap: 8px; }
+.channel-card p:last-child { margin-bottom: 0; }
+.channel-help { color: var(--admin-text-light); font-size: .85rem; margin-top: 12px; }
+.channel-empty { color: var(--admin-text-light); margin: 0; }
+.channel-owner .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+
+/* Durum: büyük simge + tek cümle, tonu OwnerTone verir. */
+.channel-status { --channel-tone: var(--admin-neutral); --channel-tone-bg: var(--admin-neutral-bg);
+    border-inline-start: 5px solid var(--channel-tone); display: grid; gap: 14px; justify-items: start; }
+.channel-status.success { --channel-tone: var(--admin-success); --channel-tone-bg: var(--admin-success-bg); }
+.channel-status.warning { --channel-tone: var(--admin-warning); --channel-tone-bg: var(--admin-warning-bg); }
+.channel-status.danger { --channel-tone: var(--admin-danger); --channel-tone-bg: var(--admin-danger-bg); }
+.channel-status-head { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.channel-status-icon { flex: none; width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--channel-tone-bg); color: var(--channel-tone); font-size: 2rem; line-height: 1; }
+.channel-status-body { min-width: 0; }
+.channel-status h2 { margin: 0 0 2px; font-size: var(--admin-fs-sm); font-weight: 600; color: var(--admin-text-light); }
+.channel-status-text { margin: 0; font-size: 1.125rem; font-weight: 700; line-height: 1.35; color: var(--channel-tone); }
+.channel-status .channel-help { margin: 0; }
+
+/* Bağlı siteler: site başına çip (harf rozeti + ad). */
+.channel-sites { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.channel-site { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 5px 14px 5px 5px;
+    border: 1px solid var(--admin-border); border-radius: var(--admin-radius-pill); background: var(--admin-surface-muted); font-weight: 600; }
+.channel-site-mark { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--admin-primary-soft); color: var(--admin-primary); font-size: var(--admin-fs-sm); font-weight: 700; }
+
+/* Son rezervasyonlar: kompakt satır (misafir, site çipi + tarih, durum rozeti). */
+.channel-booking { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 4px; color: var(--admin-text);
+    border-top: 1px solid var(--admin-border); text-decoration: none; border-radius: var(--admin-radius-sm); }
+.channel-card h2 + .channel-booking { border-top: 0; }
+.channel-booking:hover, .channel-booking:focus-visible { background: var(--admin-surface-muted); color: var(--admin-text); }
+.channel-booking:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); }
+.channel-booking-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.channel-booking-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel-booking-main small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--admin-text-light); font-size: var(--admin-fs-sm); }
+.channel-chip { padding: 1px 8px; border-radius: var(--admin-radius-pill); background: var(--admin-neutral-bg); color: var(--admin-text); font-size: var(--admin-fs-xs); font-weight: 600; }
+.channel-badge { flex: none; padding: 3px 10px; border-radius: var(--admin-radius-pill); font-size: var(--admin-fs-xs); font-weight: 700;
+    background: var(--admin-info-bg); color: var(--admin-info); }
+.channel-badge.warning { background: var(--admin-warning-bg); color: var(--admin-warning); }
+.channel-badge.danger { background: var(--admin-danger-bg); color: var(--admin-danger); }
+.channel-booking > .bi { flex: none; color: var(--admin-text-muted); }
+
+/* Yapmanız gerekenler: boşsa olumlu tek cümle, doluysa dikkat rengi. */
+.channel-ok { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--admin-success); font-weight: 600; }
+.channel-ok .bi { font-size: 1.25rem; }
+.channel-tasks.has-tasks { border-color: var(--admin-warning); border-inline-start: 5px solid var(--admin-warning); }
+.channel-tasks.has-tasks h2 > .bi { color: var(--admin-warning); }
+.channel-count { min-width: 24px; height: 24px; padding: 0 7px; border-radius: var(--admin-radius-pill); display: inline-grid; place-items: center;
+    background: var(--admin-warning-bg); color: var(--admin-warning); font-size: var(--admin-fs-xs); font-weight: 700; }
+.channel-task { padding: 14px; border-radius: var(--admin-radius); background: var(--admin-warning-bg); }
+.channel-task + .channel-task { margin-top: 10px; }
+.channel-task > p { margin: 0 0 12px; font-weight: 600; }
+.channel-actions form { margin: 0; }
+.channel-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.channel-actions .channel-help { margin: 0; }
+
+/* Destek: en altta, sade. */
+.channel-support-card { background: var(--admin-surface-muted); box-shadow: none; }
+.channel-owner details form { margin-top: 16px; }
+.channel-owner textarea { margin-top: 8px; }
+
+@media (max-width: 575px) {
+    .channel-card { padding: 16px; }
+    .channel-status-icon { width: 52px; height: 52px; font-size: 1.75rem; }
+    .channel-status .btn, .channel-actions .btn, .channel-actions form { width: 100%; }
+}

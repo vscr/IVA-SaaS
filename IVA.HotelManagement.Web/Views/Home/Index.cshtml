@@ -1,0 +1,247 @@
+@inject IVA.HotelManagement.Web.Tenancy.TenantRequest TenantRequest
+@model IEnumerable<IVA.HotelManagement.Core.DTOs.RoomListDto>
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SettingService
+
+@{
+    ViewData["Title"] = T["nav.home"];
+    // Yüzen düğmeler ilk karede arama formunun üstünde görünmesin (_Layout, .is-over-hero).
+    ViewData["HeroSearch"] = true;
+
+    var settings = ViewBag.SiteSettings as Dictionary<string, string?> ?? new Dictionary<string, string?>();
+    // Katalog başlığı işletme türüne göre (docs/GUEST_ROOM_CARDS.md §4); otelin kendi yazdığı başlık önce gelir.
+    var lodging = await LodgingText.ForRequestAsync(Context, SettingService);
+    var roomCards = RoomGrouping.Group(Model, room => room, room => (room.CurrentPrice, room.BasePrice));
+    var taxesIncluded = TaxPolicy.FromSettings(settings).Active;
+    var roomsSectionTag = lodging.Label("home.rooms.title", T["home.rooms.title"]);
+
+    // 25.09.2026: hero tek görsel yerine panelden yönetilen slaytlar (Site Ayarları → Hero
+    // Slaytları). Liste boşken eski hero_image tek slayt sayılır; o da yoksa renk geçişi.
+    var heroSlides = IVA.HotelManagement.Core.Helpers.HeroSlides.FromSettings(settings);
+    var homeVideo = IVA.HotelManagement.Core.Helpers.HomePromoVideo.FromSettings(settings);
+    // Existing tenants receive readable controls before the next translation seed/update.
+    string VideoText(string key, string tr, string en, string ar)
+    {
+        var translated = T[key];
+        return translated == $"[{key}]" ? T.Lang switch { "en" => en, "ar" => ar, _ => tr } : translated;
+    }
+    var videoTitle = VideoText("home.video.title", "Tanıtım filmi", "Hotel film", "فيلم الفندق");
+    var heroOverlay = settings.GetValueOrDefault("hero_overlay_opacity") ?? "0.55";
+    var heroOverlaySafe = heroOverlay.Replace(",", ".");
+
+    // Arama çubuğu: çocuk seçimi yalnızca en az bir oda çocuk kabul ediyorsa görünür
+    // (rezervasyon formundaki kuralın aynısı).
+    var maxChildOption = Model.Any() ? Model.Max(r => r.MaxChildren) : 0;
+    var gallery = ViewBag.HomeGallery as HomeGalleryModel;
+    // Oda bölümünün arkasındaki büyük soluk filigran (tema); ad girilmemişse basılmaz.
+    var siteName = IVA.HotelManagement.Core.Helpers.SiteBranding.Name(settings, TenantRequest.Tenant?.Name);
+    // Arama kutusu otelin bugünü / ertesi günle dolu açılır (sunucu UTC; otel saat dilimi). Alt sınır değişmedi.
+    var hotelToday = IVA.HotelManagement.Web.Helpers.HotelClock.Today(Context);
+    var searchCheckIn = hotelToday.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    var searchCheckOut = hotelToday.AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    // Telefonda ilk ekranda arama kutusunun altında kısa tanıtım: otelin sloganı (tek dil, Türkçe) ya da o dilin
+    // site açıklaması. İkisi de yoksa bölüm basılmaz.
+    var tagline = T.Lang == "tr" ? settings.GetValueOrDefault("site_tagline")?.Trim() : null;
+    var introText = !string.IsNullOrWhiteSpace(tagline) ? tagline : settings.GetValueOrDefault($"meta_description_{T.Lang}")?.Trim();
+}
+
+<!-- ===== HERO (slider + rezervasyon kutusu) ===== -->
+<section class="hero-section hero-slider @(heroSlides.Count > 0 ? "has-hero-image" : "")" id="heroSlider" data-parallax>
+    @for (var i = 0; i < heroSlides.Count; i++)
+    {
+        var slide = heroSlides[i];
+        <div class="hero-slide @(i == 0 ? "is-active" : "")" aria-hidden="@(i == 0 ? "false" : "true")">
+            @* Yalnız genişlikli varyant: sunucu kırpmaz/büyütmez, tek kırpma CSS'teki object-fit:cover.
+               Dikey ekranda fotoğraf yüksekliğe göre büyütüldüğü için gereken genişlik ~ekran
+               yüksekliği x en-boy oranıdır (sizes'taki 160vh). *@
+            <img class="hero-background-image"
+                 src="@MediaUrl.Image(slide, 2048)"
+                 srcset="@MediaUrl.Image(slide, 768) 768w, @MediaUrl.Image(slide, 1280) 1280w, @MediaUrl.Image(slide, 2048) 2048w"
+                 sizes="(orientation: portrait) 160vh, 100vw" width="1600" height="900" alt=""
+                 fetchpriority="@(i == 0 ? "high" : "low")"
+                 loading="@(i == 0 ? "eager" : "lazy")"
+                 decoding="async" />
+        </div>
+    }
+    <div class="hero-overlay" style="@(heroSlides.Count > 0 ? $"background:rgba(0,0,0,{heroOverlaySafe});" : "")"></div>
+
+    <div class="container hero-content">
+        @* Görünür başlık yok (yalnızca rezervasyon kutusu); arama motoru ve ekran okuyucu için var. *@
+        <h1 class="visually-hidden">@(string.IsNullOrWhiteSpace(siteName) ? T["home.hero.title"] : siteName)</h1>
+
+        @* Müsaitlik arama: rezervasyon formunu tarih ve kişi sayısı dolu açar. *@
+        @* Tema düzeni: koyu yarı saydam hap kap + beyaz hap alanlar, simge alanın içinde.
+           Etiketler görsel olarak gizli (ekran okuyucu için var); seçimler "2 kişi / 0 çocuk"
+           biçiminde kendini anlatır. *@
+        <form class="hero-search" method="get" action="@T.Url("/Reservation/Create")" id="heroSearch">
+            <div class="hero-search-field">
+                <label for="heroCheckIn" class="visually-hidden">@T["reservation.checkin"]</label>
+                <i class="bi bi-calendar-event hero-search-icon" aria-hidden="true"></i>
+                <input type="text" id="heroCheckIn" name="checkIn" class="hero-search-input" required
+                       autocomplete="off" placeholder="@T["reservation.checkin"]" value="@searchCheckIn"
+                       data-min-date="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="hero-search-field">
+                <label for="heroCheckOut" class="visually-hidden">@T["reservation.checkout"]</label>
+                <i class="bi bi-calendar-check hero-search-icon" aria-hidden="true"></i>
+                <input type="text" id="heroCheckOut" name="checkOut" class="hero-search-input" required
+                       autocomplete="off" placeholder="@T["reservation.checkout"]" value="@searchCheckOut"
+                       data-min-date="@DateTime.Today.AddDays(1).ToString("yyyy-MM-dd")" />
+            </div>
+            <div class="hero-search-field">
+                <label for="heroGuests" class="visually-hidden">@T["reservation.guest_count"]</label>
+                <i class="bi bi-people hero-search-icon" aria-hidden="true"></i>
+                <select id="heroGuests" name="guests" class="hero-search-input">
+                    @for (int i = 1; i <= 12; i++)
+                    {
+                        <option value="@i" selected="@(i == 2)">@GuestCountLabel.Persons(T, i)</option>
+                    }
+                </select>
+            </div>
+            @if (maxChildOption > 0)
+            {
+                <div class="hero-search-field">
+                    <label for="heroChildren" class="visually-hidden">@T["home.search.children"]</label>
+                    <i class="bi bi-balloon hero-search-icon" aria-hidden="true"></i>
+                    <select id="heroChildren" name="children" class="hero-search-input">
+                        @for (int i = 0; i <= maxChildOption; i++)
+                        {
+                            <option value="@i">@i @T["home.search.children"]</option>
+                        }
+                    </select>
+                </div>
+            }
+            <button type="submit" class="btn hero-search-btn">
+                <span>@T["home.search.button"]</span><i class="bi bi-search"></i>
+            </button>
+        </form>
+    </div>
+
+    @if (heroSlides.Count > 1)
+    {
+        <button type="button" class="hero-nav hero-nav-prev" data-hero-prev aria-label="@T["common.previous"]">
+            <i class="bi bi-chevron-left icon-flip-rtl"></i>
+        </button>
+        <button type="button" class="hero-nav hero-nav-next" data-hero-next aria-label="@T["common.next"]">
+            <i class="bi bi-chevron-right icon-flip-rtl"></i>
+        </button>
+        <div class="hero-dots" role="tablist">
+            @for (var i = 0; i < heroSlides.Count; i++)
+            {
+                <button type="button" class="hero-dot @(i == 0 ? "is-active" : "")" data-hero-dot="@i"
+                        aria-label="@(i + 1) / @heroSlides.Count"></button>
+            }
+        </div>
+    }
+</section>
+
+@* Yalnız telefonda (CSS): kısaltılmış hero'nun altında, arama kutusuyla aynı ilk ekranda görünen kısa tanıtım. *@
+@if (!string.IsNullOrWhiteSpace(introText) || !string.IsNullOrWhiteSpace(siteName))
+{
+    <section class="home-intro-mobile" aria-label="@siteName">
+        <div class="container">
+            @if (!string.IsNullOrWhiteSpace(siteName))
+            {
+                <p class="home-intro-name">@siteName</p>
+            }
+            @if (!string.IsNullOrWhiteSpace(introText))
+            {
+                <p class="home-intro-text">@introText</p>
+            }
+        </div>
+    </section>
+}
+
+@if (homeVideo.IsVisible)
+{
+    <iframe class="home-video" data-home-video src="@homeVideo.EmbedUrl" title="@videoTitle"
+            allow="accelerometer; autoplay; encrypted-media; gyroscope;"
+            referrerpolicy="strict-origin-when-cross-origin"></iframe>
+}
+
+<!-- ===== ODALAR (tümü, kaydırmalı) — tema düzeni ===== -->
+<section class="rooms-section" id="rooms">
+    <div class="container">
+        <div class="section-header" data-reveal="up">
+            <span class="section-tag">@roomsSectionTag</span>
+            <h2 class="section-title">@TitleAccent.Render(T["home.rooms.subtitle"])</h2>
+        </div>
+
+        @* Yeni kurulumda oda tohum verisi gelmez; liste boşken bölüm boş görünmesin. *@
+        @if (!Model.Any())
+        {
+            <div class="text-center text-muted py-4">@T["rooms.no_rooms"]</div>
+        }
+        else
+        {
+            <div class="rail-wrap">
+                <button type="button" class="rail-btn rail-btn-prev" data-rail-prev="roomRail" aria-label="@T["common.previous"]">
+                    <i class="bi bi-chevron-left icon-flip-rtl"></i>
+                </button>
+                <div class="rail rail-rows-3" id="roomRail" tabindex="0" aria-label="@roomsSectionTag">
+                    @foreach (var page in roomCards.Chunk(9))
+                    {
+                        <div class="guest-room-rail-page">
+                            @foreach (var group in page)
+                            {
+                                var countLabel = RoomGrouping.CountTemplate(T, lodging).Replace("{0}", group.Count.ToString());
+                                <div class="rail-item" data-reveal="up">
+                                    @await Html.PartialAsync("_RoomCard", new RoomCardViewModel("tile", group[0], group.Count, countLabel, taxesIncluded))
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+                <button type="button" class="rail-btn rail-btn-next" data-rail-next="roomRail" aria-label="@T["common.next"]">
+                    <i class="bi bi-chevron-right icon-flip-rtl"></i>
+                </button>
+            </div>
+
+            <div class="section-cta" data-reveal="up">
+                <a href="@T.Url("/Room")" class="btn btn-pill-icon">
+                    <span class="btn-pill-text"><span>@lodging.Label("rooms.title", T["rooms.title"])</span></span>
+                    <span class="btn-pill-icon-circle"><i class="bi bi-arrow-right icon-flip-rtl"></i></span>
+                </a>
+            </div>
+        }
+    </div>
+</section>
+
+<!-- ===== GALERİ (panelde yönetilen galeri sayfasından) — tema düzeni ===== -->
+@if (gallery != null)
+{
+    <section class="gallery-section home-gallery-section" id="gallery">
+        <div class="container">
+            <div class="section-header" data-reveal="up">
+                @* Etiket = panelde galeri sayfasına verilen ad; başlık genel slogan. *@
+                <span class="section-tag">@gallery.Title</span>
+                <h2 class="section-title">@TitleAccent.Render(T["home.gallery.title"])</h2>
+            </div>
+
+            <partial name="_GalleryGrid" model="new GalleryGridModel(gallery.Images, gallery.Title)" />
+
+            <div class="section-cta" data-reveal="up">
+                <a href="@T.Url($"/{gallery.Slug}")" class="btn btn-pill-icon">
+                    <span class="btn-pill-text"><span>@T["home.gallery.view_all"]@(gallery.TotalCount > gallery.Images.Count ? $" ({gallery.TotalCount})" : "")</span></span>
+                    <span class="btn-pill-icon-circle"><i class="bi bi-arrow-right icon-flip-rtl"></i></span>
+                </a>
+            </div>
+        </div>
+    </section>
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/room-card.css" asp-append-version="true" />
+    @if (homeVideo.IsVisible)
+    {
+        <link rel="stylesheet" href="~/css/pages/home-video.css" asp-append-version="true" />
+    }
+}
+
+@section Scripts {
+    <script src="~/js/pages/home-pms.js" asp-append-version="true"></script>
+    @if (gallery != null)
+    {
+        <script src="~/js/pages/cms-gallery.js" asp-append-version="true"></script>
+    }
+}

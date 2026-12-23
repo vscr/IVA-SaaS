@@ -1,0 +1,16 @@
+@model IReadOnlyDictionary<string, string?>
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@*
+    Tanıtım (demo) şeridi (docs/GUEST_ROOM_CARDS.md §5): _Layout ve _BookingLayout'ta menünün üstünde, akışta. Yalnız
+    platform yöneticisi açar (site_demo_notice = "1"); metin site_demo_notice_text_{dil}, boşsa dilin varsayılanı.
+    Ayar her istekte okunur (önbellek yok). Stil site.css (.site-demo-notice); e-posta ve PDF'te yok.
+*@
+@if (IVA.HotelManagement.Core.Helpers.SiteDemoNotice.IsOn(Model))
+{
+    <div class="site-demo-notice" role="note" data-demo-notice>
+        <div class="container site-demo-notice-inner">
+            <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+            <span>@IVA.HotelManagement.Core.Helpers.SiteDemoNotice.Text(Model, T.Lang)</span>
+        </div>
+    </div>
+}

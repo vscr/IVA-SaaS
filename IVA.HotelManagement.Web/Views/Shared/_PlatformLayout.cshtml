@@ -1,0 +1,148 @@
+@using IVA.HotelManagement.Web.Infrastructure
+@inject IVA.HotelManagement.Infrastructure.Services.Tenancy.PlatformLeadService Leads
+@inject Microsoft.Extensions.Options.IOptions<IVA.HotelManagement.Web.Tenancy.TenantHostingOptions> HostingOptions
+@inject IVA.HotelManagement.Web.Tenancy.TenantRequest TenantRequest
+@inject IVA.HotelManagement.Web.Platform.ReleaseIdentity Release
+@{
+    Layout = null;
+    var owner = User.Identity?.Name;
+    // İşlem sonucu yalnız kısa bildirim (toast) olarak gösterilir (_Toasts.cshtml, wwwroot/js/toast.js). Denetleyicinin
+    // sayfayı yeniden çizerken verdiği ViewBag sonucu da TempData'dakilerle birlikte bildirime gider.
+    ToastMessages.Add(ViewData, ToastMessages.Success, ViewBag.Message as string);
+    ToastMessages.Add(ViewData, ToastMessages.Error, ViewBag.Error as string);
+    var nav = ViewData["PlatformNav"] as string ?? "";
+    var crumb = ViewData["PlatformCrumb"] as string;
+    // İletişim talepleri yalnız çok kiracılı platform host'unda vardır; menü rozeti "Yeni" sayısı.
+    var leadsAvailable = HostingOptions.Value.EnableMultiTenantHosting && TenantRequest.IsPlatform;
+    int? newLeads = null;
+    if (leadsAvailable)
+    {
+        try { newLeads = await Leads.CountNewAsync(Context.RequestAborted); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { newLeads = null; }
+    }
+    var leadsNav = nav == "leads";
+    var releasesNav = nav == "releases";
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" />
+    <script src="~/js/keep-place.js" asp-append-version="true"></script>
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#0b1020" />
+    <title>@(ViewData["Title"] ?? "IVA Platform")</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="~/css/platform.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/toast.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="pf-shell">
+        <aside class="pf-side" id="pfSide" aria-label="Platform menüsü">
+            <a class="pf-side-brand" href="/Platform">
+                <span class="pf-mark" aria-hidden="true">IVA</span>
+                <span><b>IVA Platform</b><small>Yönetim Konsolu</small></span>
+            </a>
+            <nav class="pf-nav">
+                <div class="pf-nav-label">Otel ağı</div>
+                <a href="/Platform" class="@(nav == "hotels" ? "active" : null)" aria-current="@(nav == "hotels" ? "page" : null)">
+                    <i class="bi bi-buildings" aria-hidden="true"></i><span>Oteller</span>
+                </a>
+                <a href="/Platform/New" class="@(nav == "new" ? "active" : null)" aria-current="@(nav == "new" ? "page" : null)">
+                    <i class="bi bi-plus-square" aria-hidden="true"></i><span>Yeni otel</span>
+                </a>
+                @if (leadsAvailable)
+                {
+                    <div class="pf-nav-label">Satış</div>
+                    <a href="/Platform/Leads" class="@(leadsNav ? "active" : null)" aria-current="@(leadsNav ? "page" : null)">
+                        <i class="bi bi-inbox" aria-hidden="true"></i><span>İletişim talepleri</span>
+                        @if (newLeads > 0) { <span class="count" id="nav-leads-new" title="Yeni iletişim talebi">@newLeads</span> }
+                    </a>
+                    <div class="pf-nav-label">Sistem</div>
+                    <a href="/Platform/Releases" class="@(releasesNav ? "active" : null)" aria-current="@(releasesNav ? "page" : null)">
+                        <i class="bi bi-box-seam" aria-hidden="true"></i><span>Yayınlar</span>
+                    </a>
+                    <div class="pf-nav-label">Hesap</div>
+                }
+                <a href="@IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.PlatformRecoveryCodes"><i class="bi bi-shield-lock" aria-hidden="true"></i><span>Kurtarma kodları</span></a>
+            </nav>
+            <div class="pf-side-foot">
+                <span class="env"><span class="dot" aria-hidden="true"></span> Platform konsolu</span>
+                <span class="host" title="@Context.Request.Host.Host">@Context.Request.Host.Host</span>
+                @* Çalışan sürüm (kısa commit); yalnız oturum açmış platform kullanıcısına. *@
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <span class="host" id="running-release" title="@(Release.Commit ?? "")">Sürüm @(Release.ShortCommit ?? "bilinmiyor")</span>
+                }
+            </div>
+        </aside>
+        <div class="pf-backdrop" id="pfBackdrop" aria-hidden="true"></div>
+
+        <div class="pf-main">
+            <header class="pf-topbar" data-toast-anchor>
+                <button type="button" class="pf-menu-btn" id="pfMenuBtn" aria-controls="pfSide" aria-expanded="false" aria-label="Menüyü aç">
+                    <i class="bi bi-list" aria-hidden="true"></i>
+                </button>
+                <nav class="pf-crumbs" id="pfCrumbs" aria-label="Konum">
+                    <a href="/Platform">Platform</a>
+                    @if (leadsNav)
+                    {
+                        if (string.IsNullOrEmpty(crumb)) { <span class="sep">/</span><span class="current">İletişim talepleri</span> }
+                        else { <span class="sep">/</span><a href="/Platform/Leads">İletişim talepleri</a><span class="sep">/</span><span class="current">@crumb</span> }
+                    }
+                    else if (releasesNav)
+                    {
+                        <span class="sep">/</span><span class="current">Yayınlar</span>
+                    }
+                    else if (nav == "hotels" && string.IsNullOrEmpty(crumb))
+                    {
+                        <span class="sep">/</span><span class="current">Oteller</span>
+                    }
+                    else
+                    {
+                        <span class="sep">/</span><a href="/Platform">Oteller</a>
+                        <span class="sep">/</span><span class="current">@(crumb ?? "")</span>
+                    }
+                </nav>
+                <div class="spacer"></div>
+                <div class="pf-user">
+                    @if (!string.IsNullOrEmpty(owner))
+                    {
+                        <div class="pf-user-chip" title="@owner">
+                            <span class="avatar @PlatformUi.ColorClass(owner)" aria-hidden="true">@PlatformUi.Initials(owner)</span>
+                            <span>@owner</span>
+                        </div>
+                    }
+                    <form class="inline" action="@IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.PlatformLogout" method="post">
+                        @Html.AntiForgeryToken()
+                        <button class="btn btn-sm btn-ghost" type="submit" title="Oturumu kapat"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Çıkış</span></button>
+                    </form>
+                </div>
+            </header>
+
+            <main class="pf-content" id="main">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+    <script>
+        (() => {
+            const btn = document.getElementById('pfMenuBtn');
+            const backdrop = document.getElementById('pfBackdrop');
+            const set = open => { document.body.classList.toggle('nav-open', open); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); };
+            btn.addEventListener('click', () => set(!document.body.classList.contains('nav-open')));
+            backdrop.addEventListener('click', () => set(false));
+            document.addEventListener('keydown', e => { if (e.key === 'Escape') set(false); });
+        })();
+    </script>
+    @* İşlem sonucu bildirimleri: gövdeden sonra toplanır (sayfa kendi sonucunu ToastMessages.Add ile ekleyebilir). *@
+    <partial name="~/Views/Shared/_Toasts.cshtml" />
+    <script src="~/js/toast.js" asp-append-version="true"></script>
+    @* Kısmi form gönderimi: yalnız data-partial-submit işaretli formlar; sayfa betiklerinden önce yüklenir. *@
+    <script src="~/js/partial-submit.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

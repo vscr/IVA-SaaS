@@ -1,0 +1,80 @@
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SettingService
+@inject IVA.HotelManagement.Web.Tenancy.TenantRequest TenantRequest
+@inject IVA.HotelManagement.Web.Services.ThemeResolver ThemeResolver
+@{
+    var settings = await SettingService.GetAllAsync();
+    var theme = ThemeResolver.Resolve(settings);
+    var hotel = SiteBranding.NameOrProduct(settings, TenantRequest.Tenant?.Name);
+    var logo = settings.GetValueOrDefault("logo_url");
+    var agency = ViewData["AgencyName"] as string;
+    var section = ViewData["AgencySection"] as string;
+    var portal = Url.Content("~/Agency");
+    var tabs = new[]
+    {
+        (Id: "search", Url: portal, Label: "Ara", Icon: "bi-search"),
+        (Id: "reservations", Url: portal + "?tab=reservations", Label: "Rezervasyonlarım", Icon: "bi-calendar-check"),
+        (Id: "statement", Url: portal + "/Statement", Label: "Ekstre", Icon: "bi-receipt")
+    };
+}
+<!DOCTYPE html>
+<html lang="tr" @IVA.HotelManagement.Web.Services.ThemeMarkup.HtmlAttributes(theme)>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>@ViewData["Title"] · @hotel</title>
+    <link rel="icon" href="@(settings.GetValueOrDefault("favicon_url") ?? "/favicon.ico")" />
+    <partial name="_ThemeHead" model="theme" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/room-card.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pages/agency-portal.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" />
+    <script src="~/js/pages/agency-portal.js" asp-append-version="true" defer></script>
+</head>
+<body class="agency-body">
+    <a class="agency-skip" href="#agency-main">İçeriğe geç</a>
+    <header class="agency-header">
+        <div class="agency-wrap agency-header-inner">
+            <div class="agency-brand">
+                @if (!string.IsNullOrWhiteSpace(logo))
+                {
+                    <img src="@logo" alt="" class="agency-logo" />
+                }
+                <span>@hotel</span>
+            </div>
+            @if (agency != null)
+            {
+                <div class="agency-account">
+                    <div><strong>Acente: @agency</strong><span>@ViewData["AgencyUserName"]</span></div>
+                    <form action="@(portal + "/Logout")" method="post" asp-antiforgery="true">
+                        <button class="agency-button agency-button-outline" type="submit">Çıkış</button>
+                    </form>
+                </div>
+            }
+        </div>
+    </header>
+    @if (agency != null)
+    {
+        <nav class="agency-nav" aria-label="Acente portalı">
+            <div class="agency-wrap agency-tabs">
+                @foreach (var tab in tabs)
+                {
+                    <a href="@tab.Url" aria-current="@(section == tab.Id ? "page" : null)">
+                        <i class="bi @tab.Icon" aria-hidden="true"></i> @tab.Label
+                    </a>
+                }
+            </div>
+        </nav>
+    }
+    <main id="agency-main" class="agency-wrap agency-main">
+        @if (TempData["ErrorMessage"] is string error)
+        {
+            <p class="agency-message" role="alert">@error</p>
+        }
+        @if (TempData["SuccessMessage"] is string success)
+        {
+            <p class="agency-message" role="status">@success</p>
+        }
+        @RenderBody()
+    </main>
+</body>
+</html>

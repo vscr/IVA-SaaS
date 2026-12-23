@@ -1,0 +1,68 @@
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Host=YOUR_PG_HOST;Port=5432;Database=IVA_HotelManagement;Username=YOUR_DB_USER;Password=YOUR_DB_PASSWORD;SSL Mode=Require"
+  },
+  "Database": {
+    "ApplyMigrationsOnStartup": false,
+    "SeedDataOnStartup": true,
+    "FailStartupOnDatabaseError": true
+  },
+  "Tenancy": {
+    "EnableMultiTenantHosting": true,
+    "PilotConfirmed": true,
+    "RequireSecureCookies": true,
+    "KnownProxies": []
+  },
+  "Platform": {
+    "Owners": [
+      "owner@example.com"
+    ],
+    "Hosts": [
+      "panel.example.com"
+    ]
+  },
+  "Logging": {
+    "LogLevel": {
+      "Default": "Warning",
+      "Microsoft.AspNetCore": "Warning",
+      "Microsoft.EntityFrameworkCore": "Warning"
+    }
+  },
+  "SmtpSettings": {
+    "Host": "smtp.example.com",
+    "Port": 587,
+    "Username": "CHANGE_ME",
+    "Password": "CHANGE_ME",
+    "FromEmail": "no-reply@example.com",
+    "FromName": "Hotel Management",
+    "UseSsl": true,
+    "IsEnabled": false,
+    "AdminEmail": "admin@example.com",
+    "ReminderDaysBefore": 1
+  },
+  "Payment": {
+    "ActiveProvider": "Iyzico"
+  },
+  "Iyzico": {
+    "ApiKey": "CHANGE_ME",
+    "SecretKey": "CHANGE_ME",
+    "BaseUrl": "https://api.iyzipay.com",
+    "IsEnabled": false
+  },
+  "SeedAdmin": {
+    "Enabled": false
+  },
+  "AllowedHosts": "*",
+  "NestPay": {
+    "Banks": {
+      "isbank": {
+        "Name": "İş Bankası",
+        "Verified": false,
+        "TestGateway": "TEYIT_EDILECEK_TEST_3D_ADRESI",
+        "TestApi": "TEYIT_EDILECEK_TEST_API_ADRESI",
+        "LiveGateway": "TEYIT_EDILECEK_CANLI_3D_ADRESI",
+        "LiveApi": "TEYIT_EDILECEK_CANLI_API_ADRESI"
+      }
+    }
+  }
+}

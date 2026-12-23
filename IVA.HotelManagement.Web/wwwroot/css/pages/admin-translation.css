@@ -1,0 +1,49 @@
+﻿.translation-cell {
+    position: relative;
+}
+
+    .translation-cell.missing input {
+        background: #fff3cd;
+        border-color: #ffc107;
+    }
+
+.translation-input {
+    font-size: 0.8rem !important;
+    padding: 4px 8px !important;
+    border: 1px solid #dee2e6;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+    .translation-input:focus {
+        border-color: var(--admin-primary);
+        box-shadow: 0 0 0 2px rgba(27, 42, 74, 0.15);
+    }
+
+.save-indicator {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 0.85rem;
+}
+
+#translationGrid td {
+    padding: 6px 8px;
+    vertical-align: middle;
+}
+
+#translationGrid th {
+    font-size: 0.8rem;
+    padding: 8px;
+    position: sticky;
+    top: 0;
+    background: white;
+    z-index: 2;
+}
+
+/* Telefonda satır karttır (panel-lists.css): hücre boşluğu kartın iç boşluğuna bırakılır. */
+@media (max-width: 767px) {
+    #translationGrid td {
+        padding: 4px 0;
+    }
+}

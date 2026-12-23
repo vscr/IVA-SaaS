@@ -1,0 +1,66 @@
+@model IVA.HotelManagement.Web.Models.Setup.SetupContentModel
+@{
+    Layout = "_SetupLayout";
+}
+<form method="post" action="/Setup/Step/6">
+    @Html.AntiForgeryToken()
+
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-3">Tanıtım metinleri (Türkçe)</h3>
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label" for="tagline">Ana sayfa sloganı</label>
+                    <input class="form-control" id="tagline" name="Tagline" value="@Model.Tagline" maxlength="200" placeholder="Örn: Doğanın içinde huzurlu bir tatil" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="meta">Arama motorlarında görünecek kısa tanım</label>
+                    <input class="form-control" id="meta" name="MetaDescription" value="@Model.MetaDescription" maxlength="300" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="footer">Sayfa altı metni</label>
+                    <textarea class="form-control" id="footer" name="FooterText" rows="2" maxlength="500">@Model.FooterText</textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-1">Site dilleri</h3>
+            <p class="hint">Türkçe her zaman açıktır. Açtığınız her dilde oda tiplerinin adı gerekli; açıklamalar isteğe bağlıdır. Diğer metinlerin çevirisini sonra panelden tamamlayabilirsiniz.</p>
+            @if (Model.Languages.Count == 0)
+            {
+                <p class="mb-0 hint">Eklenebilecek başka dil yok.</p>
+            }
+            @for (var l = 0; l < Model.Languages.Count; l++)
+            {
+                var language = Model.Languages[l];
+                <div class="border rounded-4 p-3 mb-3" data-language="@language.Code">
+                    <input type="hidden" name="Languages[@l].Code" value="@language.Code" />
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" id="lang-@language.Code" name="Languages[@l].Enabled" value="true" checked="@language.Enabled" />
+                        <label class="form-check-label fw-semibold" for="lang-@language.Code">@language.Name</label>
+                    </div>
+                    @for (var t = 0; t < language.TypeNames.Count; t++)
+                    {
+                        var typeName = language.TypeNames[t];
+                        <div class="row g-2 mb-2">
+                            <input type="hidden" name="Languages[@l].TypeNames[@t].RoomTypeId" value="@typeName.RoomTypeId" />
+                            <div class="col-md-4">
+                                <label class="form-label small" for="tn-@language.Code-@t">@typeName.TurkishName: adı</label>
+                                <input class="form-control" id="tn-@language.Code-@t" name="Languages[@l].TypeNames[@t].Name" value="@typeName.Name" maxlength="100" dir="auto" />
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label small" for="td-@language.Code-@t">Açıklama</label>
+                                <textarea class="form-control" id="td-@language.Code-@t" name="Languages[@l].TypeNames[@t].Description" rows="1" maxlength="2000" dir="auto">@typeName.Description</textarea>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <partial name="_SetupActions" />
+</form>

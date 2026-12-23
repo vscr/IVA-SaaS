@@ -1,0 +1,134 @@
+{
+  "_comment": "SubscriptionPolicy ile wwwroot/js/license-dates.js ortak örnekleri; C#: SubscriptionPolicyTests, JS: license-dates.test.js",
+  "warningDays": 14,
+  "graceDays": 14,
+  "policy": [
+    {
+      "end": "2026-12-31",
+      "warningStart": "2026-12-18",
+      "graceEnd": "2027-01-14",
+      "readOnlyFrom": "2027-01-15"
+    },
+    {
+      "end": "2027-01-01",
+      "warningStart": "2026-12-19",
+      "graceEnd": "2027-01-15",
+      "readOnlyFrom": "2027-01-16"
+    },
+    {
+      "end": "2027-02-28",
+      "warningStart": "2027-02-15",
+      "graceEnd": "2027-03-14",
+      "readOnlyFrom": "2027-03-15"
+    },
+    {
+      "end": "2028-02-29",
+      "warningStart": "2028-02-16",
+      "graceEnd": "2028-03-14",
+      "readOnlyFrom": "2028-03-15"
+    },
+    {
+      "end": "2026-03-05",
+      "warningStart": "2026-02-20",
+      "graceEnd": "2026-03-19",
+      "readOnlyFrom": "2026-03-20"
+    },
+    {
+      "end": "2027-10-26",
+      "warningStart": "2027-10-13",
+      "graceEnd": "2027-11-09",
+      "readOnlyFrom": "2027-11-10"
+    }
+  ],
+  "extendEnd": [
+    {
+      "end": "2027-01-31",
+      "months": 1,
+      "next": "2027-02-28"
+    },
+    {
+      "end": "2028-01-31",
+      "months": 1,
+      "next": "2028-02-29"
+    },
+    {
+      "end": "2026-12-31",
+      "months": 12,
+      "next": "2027-12-31"
+    },
+    {
+      "end": "2028-02-29",
+      "months": 12,
+      "next": "2029-02-28"
+    },
+    {
+      "end": "2027-02-28",
+      "months": 1,
+      "next": "2027-03-31"
+    },
+    {
+      "end": "2027-03-15",
+      "months": 1,
+      "next": "2027-04-15"
+    },
+    {
+      "end": "2027-08-31",
+      "months": 6,
+      "next": "2028-02-29"
+    },
+    {
+      "end": "2027-11-30",
+      "months": 3,
+      "next": "2028-02-29"
+    },
+    {
+      "end": "2027-12-15",
+      "months": 1,
+      "next": "2028-01-15"
+    }
+  ],
+  "periodEnd": [
+    {
+      "start": "2027-01-01",
+      "months": 12,
+      "end": "2027-12-31",
+      "days": 365
+    },
+    {
+      "start": "2028-01-01",
+      "months": 12,
+      "end": "2028-12-31",
+      "days": 366
+    },
+    {
+      "start": "2027-01-31",
+      "months": 1,
+      "end": "2027-02-28",
+      "days": 29
+    },
+    {
+      "start": "2028-01-31",
+      "months": 1,
+      "end": "2028-02-29",
+      "days": 30
+    },
+    {
+      "start": "2027-01-15",
+      "months": 1,
+      "end": "2027-02-14",
+      "days": 31
+    },
+    {
+      "start": "2028-02-29",
+      "months": 12,
+      "end": "2029-02-28",
+      "days": 366
+    },
+    {
+      "start": "2027-03-01",
+      "months": 3,
+      "end": "2027-05-31",
+      "days": 92
+    }
+  ]
+}

@@ -1,0 +1,226 @@
+[
+  {
+    "name": "eski kayıt, takımsız, açık",
+    "themeId": null,
+    "paletteId": null,
+    "values": {
+      "primary": "#4A3728",
+      "accent": "#D4956A",
+      "bg": "#FDF8F4",
+      "surface": "#FFFFFF",
+      "text": "#2A1F18",
+      "muted": "#8A6A55",
+      "border": "#EAD8C8",
+      "fontHeading": "Raleway",
+      "fontBody": "Nunito",
+      "btnRadius": "9px",
+      "cardRadius": "12px",
+      "mode": "light"
+    },
+    "dark": {
+      "bg": "#15100B",
+      "surface": "#1F1710",
+      "text": "#F0E8DC",
+      "muted": "#A89070",
+      "border": "#3A2E22",
+      "field": "#2A2018",
+      "deep": "#0D0905",
+      "accentOnDark": null
+    },
+    "defaultAccent": "#C9A96E",
+    "fontsUrl": "https://fonts.googleapis.com/css2?family=Raleway:wght@300;400;500;600;700&family=Nunito:wght@300;400;500;600;700&display=swap",
+    "css": ":root {\n    --iva-primary: #4A3728;\n    --iva-accent: #D4956A;\n    --iva-bg: #FDF8F4;\n    --iva-surface: #FFFFFF;\n    --iva-text: #2A1F18;\n    --iva-text-muted: #8A6A55;\n    --iva-border: #EAD8C8;\n    --iva-primary-ink: #FFFFFF;\n    --iva-accent-ink: #141414;\n    --iva-accent-text: #D4956A;\n    --iva-font-heading: 'Raleway', Georgia, serif;\n    --iva-font-body: 'Nunito', system-ui, sans-serif;\n    --iva-btn-radius: 9px;\n    --iva-card-radius: 12px;\n}\n:root[data-mode=\"dark\"] {\n    color-scheme: dark;\n    --iva-bg: #15100B;\n    --iva-surface: #1F1710;\n    --iva-text: #F0E8DC;\n    --iva-text-muted: #A89070;\n    --iva-border: #3A2E22;\n    --iva-dark-deep: #0D0905;\n    --iva-dark-field: #2A2018;\n    --iva-accent-text: #D4956A;\n}"
+  },
+  {
+    "name": "eski kayıt, takımsız, koyu (Heritage koyu paleti)",
+    "themeId": null,
+    "paletteId": null,
+    "values": {
+      "primary": "#4a3728",
+      "accent": "#abc",
+      "bg": "#FDF8F4",
+      "surface": "#FFFFFF",
+      "text": "#2A1F18",
+      "muted": "#8A6A55",
+      "border": "#EAD8C8",
+      "fontHeading": "Lora",
+      "fontBody": "Inter",
+      "btnRadius": "0px",
+      "cardRadius": "32px",
+      "mode": "dark"
+    },
+    "dark": {
+      "bg": "#15100B",
+      "surface": "#1F1710",
+      "text": "#F0E8DC",
+      "muted": "#A89070",
+      "border": "#3A2E22",
+      "field": "#2A2018",
+      "deep": "#0D0905",
+      "accentOnDark": null
+    },
+    "defaultAccent": "#C9A96E",
+    "fontsUrl": "https://fonts.googleapis.com/css2?family=Lora:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap",
+    "css": ":root {\n    --iva-primary: #4A3728;\n    --iva-accent: #AABBCC;\n    --iva-bg: #FDF8F4;\n    --iva-surface: #FFFFFF;\n    --iva-text: #2A1F18;\n    --iva-text-muted: #8A6A55;\n    --iva-border: #EAD8C8;\n    --iva-primary-ink: #FFFFFF;\n    --iva-accent-ink: #141414;\n    --iva-accent-text: #AABBCC;\n    --iva-font-heading: 'Lora', Georgia, serif;\n    --iva-font-body: 'Inter', system-ui, sans-serif;\n    --iva-btn-radius: 0px;\n    --iva-card-radius: 32px;\n}\n:root[data-mode=\"dark\"] {\n    color-scheme: dark;\n    --iva-bg: #15100B;\n    --iva-surface: #1F1710;\n    --iva-text: #F0E8DC;\n    --iva-text-muted: #A89070;\n    --iva-border: #3A2E22;\n    --iva-dark-deep: #0D0905;\n    --iva-dark-field: #2A2018;\n    --iva-accent-text: #AABBCC;\n}"
+  },
+  {
+    "name": "Sade Modern tema, takımsız, koyu, temanın vurgusu (accentOnDark)",
+    "themeId": "modern",
+    "paletteId": null,
+    "values": {
+      "primary": "#22303C",
+      "accent": "#2F6690",
+      "bg": "#FFFFFF",
+      "surface": "#F4F6F8",
+      "text": "#1A2228",
+      "muted": "#56626B",
+      "border": "#DDE3E8",
+      "fontHeading": "Montserrat",
+      "fontBody": "DM Sans",
+      "btnRadius": "6px",
+      "cardRadius": "8px",
+      "mode": "dark"
+    },
+    "dark": {
+      "bg": "#0F1418",
+      "surface": "#182027",
+      "text": "#E8EDF1",
+      "muted": "#9AA7B1",
+      "border": "#2A343C",
+      "field": "#212B33",
+      "deep": "#090C0F",
+      "accentOnDark": "#7FB0D8"
+    },
+    "defaultAccent": "#2F6690",
+    "fontsUrl": "https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700&family=DM%20Sans:wght@300;400;500;600;700&display=swap",
+    "css": ":root {\n    --iva-primary: #22303C;\n    --iva-accent: #2F6690;\n    --iva-bg: #FFFFFF;\n    --iva-surface: #F4F6F8;\n    --iva-text: #1A2228;\n    --iva-text-muted: #56626B;\n    --iva-border: #DDE3E8;\n    --iva-primary-ink: #FFFFFF;\n    --iva-accent-ink: #FFFFFF;\n    --iva-accent-text: #2F6690;\n    --iva-font-heading: 'Montserrat', Georgia, serif;\n    --iva-font-body: 'DM Sans', system-ui, sans-serif;\n    --iva-btn-radius: 6px;\n    --iva-card-radius: 8px;\n}\n:root[data-mode=\"dark\"] {\n    color-scheme: dark;\n    --iva-bg: #0F1418;\n    --iva-surface: #182027;\n    --iva-text: #E8EDF1;\n    --iva-text-muted: #9AA7B1;\n    --iva-border: #2A343C;\n    --iva-dark-deep: #090C0F;\n    --iva-dark-field: #212B33;\n    --iva-accent-text: #7FB0D8;\n}"
+  },
+  {
+    "name": "petrol takımı, koyu",
+    "themeId": "heritage",
+    "paletteId": "petrol",
+    "values": {
+      "primary": "#174B4B",
+      "accent": "#9ED2C0",
+      "bg": "#EFF5F3",
+      "surface": "#FAFDFC",
+      "text": "#102826",
+      "muted": "#4C6663",
+      "border": "#CFE0DC",
+      "fontHeading": "Playfair Display",
+      "fontBody": "Inter",
+      "btnRadius": "4px",
+      "cardRadius": "12px",
+      "mode": "dark"
+    },
+    "dark": {
+      "bg": "#0A1E1F",
+      "surface": "#10292A",
+      "text": "#E4F1EE",
+      "muted": "#93B5AF",
+      "border": "#1F3D3E",
+      "field": "#163435",
+      "deep": "#051213",
+      "accentOnDark": null
+    },
+    "defaultAccent": "#9ED2C0",
+    "fontsUrl": "https://fonts.googleapis.com/css2?family=Playfair%20Display:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap",
+    "css": ":root {\n    --iva-primary: #174B4B;\n    --iva-accent: #9ED2C0;\n    --iva-bg: #EFF5F3;\n    --iva-surface: #FAFDFC;\n    --iva-text: #102826;\n    --iva-text-muted: #4C6663;\n    --iva-border: #CFE0DC;\n    --iva-primary-ink: #FFFFFF;\n    --iva-accent-ink: #141414;\n    --iva-accent-text: #9ED2C0;\n    --iva-font-heading: 'Playfair Display', Georgia, serif;\n    --iva-font-body: 'Inter', system-ui, sans-serif;\n    --iva-btn-radius: 4px;\n    --iva-card-radius: 12px;\n}\n:root[data-mode=\"dark\"] {\n    color-scheme: dark;\n    --iva-bg: #0A1E1F;\n    --iva-surface: #10292A;\n    --iva-text: #E4F1EE;\n    --iva-text-muted: #93B5AF;\n    --iva-border: #1F3D3E;\n    --iva-dark-deep: #051213;\n    --iva-dark-field: #163435;\n    --iva-accent-text: #9ED2C0;\n}"
+  },
+  {
+    "name": "accentOnDark'lı takım, vurgu aynı, koyu",
+    "themeId": "resort",
+    "paletteId": "modern",
+    "values": {
+      "primary": "#22303C",
+      "accent": "#2F6690",
+      "bg": "#FFFFFF",
+      "surface": "#F4F6F8",
+      "text": "#1A2228",
+      "muted": "#56626B",
+      "border": "#DDE3E8",
+      "fontHeading": "Raleway",
+      "fontBody": "Open Sans",
+      "btnRadius": "50px",
+      "cardRadius": "20px",
+      "mode": "dark"
+    },
+    "dark": {
+      "bg": "#0F1418",
+      "surface": "#182027",
+      "text": "#E8EDF1",
+      "muted": "#9AA7B1",
+      "border": "#2A343C",
+      "field": "#212B33",
+      "deep": "#090C0F",
+      "accentOnDark": "#7FB0D8"
+    },
+    "defaultAccent": "#2F6690",
+    "fontsUrl": "https://fonts.googleapis.com/css2?family=Raleway:wght@300;400;500;600;700&family=Open%20Sans:wght@300;400;500;600;700&display=swap",
+    "css": ":root {\n    --iva-primary: #22303C;\n    --iva-accent: #2F6690;\n    --iva-bg: #FFFFFF;\n    --iva-surface: #F4F6F8;\n    --iva-text: #1A2228;\n    --iva-text-muted: #56626B;\n    --iva-border: #DDE3E8;\n    --iva-primary-ink: #FFFFFF;\n    --iva-accent-ink: #FFFFFF;\n    --iva-accent-text: #2F6690;\n    --iva-font-heading: 'Raleway', Georgia, serif;\n    --iva-font-body: 'Open Sans', system-ui, sans-serif;\n    --iva-btn-radius: 50px;\n    --iva-card-radius: 20px;\n}\n:root[data-mode=\"dark\"] {\n    color-scheme: dark;\n    --iva-bg: #0F1418;\n    --iva-surface: #182027;\n    --iva-text: #E8EDF1;\n    --iva-text-muted: #9AA7B1;\n    --iva-border: #2A343C;\n    --iva-dark-deep: #090C0F;\n    --iva-dark-field: #212B33;\n    --iva-accent-text: #7FB0D8;\n}"
+  },
+  {
+    "name": "accentOnDark'lı takım, vurgu değişti, koyu",
+    "themeId": "resort",
+    "paletteId": "modern",
+    "values": {
+      "primary": "#22303C",
+      "accent": "#7FD1B9",
+      "bg": "#FFFFFF",
+      "surface": "#F4F6F8",
+      "text": "#1A2228",
+      "muted": "#56626B",
+      "border": "#DDE3E8",
+      "fontHeading": "Raleway",
+      "fontBody": "Open Sans",
+      "btnRadius": "50px",
+      "cardRadius": "20px",
+      "mode": "dark"
+    },
+    "dark": {
+      "bg": "#0F1418",
+      "surface": "#182027",
+      "text": "#E8EDF1",
+      "muted": "#9AA7B1",
+      "border": "#2A343C",
+      "field": "#212B33",
+      "deep": "#090C0F",
+      "accentOnDark": "#7FB0D8"
+    },
+    "defaultAccent": "#2F6690",
+    "fontsUrl": "https://fonts.googleapis.com/css2?family=Raleway:wght@300;400;500;600;700&family=Open%20Sans:wght@300;400;500;600;700&display=swap",
+    "css": ":root {\n    --iva-primary: #22303C;\n    --iva-accent: #7FD1B9;\n    --iva-bg: #FFFFFF;\n    --iva-surface: #F4F6F8;\n    --iva-text: #1A2228;\n    --iva-text-muted: #56626B;\n    --iva-border: #DDE3E8;\n    --iva-primary-ink: #FFFFFF;\n    --iva-accent-ink: #141414;\n    --iva-accent-text: #7FD1B9;\n    --iva-font-heading: 'Raleway', Georgia, serif;\n    --iva-font-body: 'Open Sans', system-ui, sans-serif;\n    --iva-btn-radius: 50px;\n    --iva-card-radius: 20px;\n}\n:root[data-mode=\"dark\"] {\n    color-scheme: dark;\n    --iva-bg: #0F1418;\n    --iva-surface: #182027;\n    --iva-text: #E8EDF1;\n    --iva-text-muted: #9AA7B1;\n    --iva-border: #2A343C;\n    --iva-dark-deep: #090C0F;\n    --iva-dark-field: #212B33;\n    --iva-accent-text: #7FD1B9;\n}"
+  },
+  {
+    "name": "açık takım, açık mod",
+    "themeId": "nature",
+    "paletteId": "travertine",
+    "values": {
+      "primary": "#3D3935",
+      "accent": "#B9A48A",
+      "bg": "#F3F0EA",
+      "surface": "#FAF8F4",
+      "text": "#24211E",
+      "muted": "#615A52",
+      "border": "#DED8CE",
+      "fontHeading": "Libre Baskerville",
+      "fontBody": "Source Sans 3",
+      "btnRadius": "10px",
+      "cardRadius": "16px",
+      "mode": "light"
+    },
+    "dark": {
+      "bg": "#161514",
+      "surface": "#1E1D1C",
+      "text": "#EBEBEA",
+      "muted": "#A7A5A4",
+      "border": "#3A3937",
+      "field": "#282725",
+      "deep": "#0F0E0D",
+      "accentOnDark": null
+    },
+    "defaultAccent": "#B9A48A",
+    "fontsUrl": "https://fonts.googleapis.com/css2?family=Libre%20Baskerville:wght@300;400;500;600;700&family=Source%20Sans%203:wght@300;400;500;600;700&display=swap",
+    "css": ":root {\n    --iva-primary: #3D3935;\n    --iva-accent: #B9A48A;\n    --iva-bg: #F3F0EA;\n    --iva-surface: #FAF8F4;\n    --iva-text: #24211E;\n    --iva-text-muted: #615A52;\n    --iva-border: #DED8CE;\n    --iva-primary-ink: #FFFFFF;\n    --iva-accent-ink: #141414;\n    --iva-accent-text: #B9A48A;\n    --iva-font-heading: 'Libre Baskerville', Georgia, serif;\n    --iva-font-body: 'Source Sans 3', system-ui, sans-serif;\n    --iva-btn-radius: 10px;\n    --iva-card-radius: 16px;\n}\n:root[data-mode=\"dark\"] {\n    color-scheme: dark;\n    --iva-bg: #161514;\n    --iva-surface: #1E1D1C;\n    --iva-text: #EBEBEA;\n    --iva-text-muted: #A7A5A4;\n    --iva-border: #3A3937;\n    --iva-dark-deep: #0F0E0D;\n    --iva-dark-field: #282725;\n    --iva-accent-text: #B9A48A;\n}"
+  }
+]

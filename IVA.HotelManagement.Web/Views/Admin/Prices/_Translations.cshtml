@@ -1,0 +1,19 @@
+@model List<IVA.HotelManagement.Core.DTOs.RatePlanTranslationInput>
+@* Seçenek adının diğer dillerdeki karşılığı (eski RatePlan/_Translations). Boşsa misafire pansiyon adı (öğün seçiliyse) ya da
+   genel etiket gösterilir ("İade edilmez" / "Özel fiyat"); Türkçe ad ve not yabancı dilde görünmez. Alanlar seçenek formunun parçasıdır. *@
+<div class="option-grid">
+    @for (var i = 0; i < Model.Count; i++)
+    {
+        var t = Model[i];
+        var code = t.LangCode.ToUpperInvariant();
+        <input type="hidden" name="Translations[@i].LangCode" value="@t.LangCode" />
+        <label class="prices-field">
+            <span>Ad — @t.LangName (@code)</span>
+            <input name="Translations[@i].Name" value="@t.Name" class="form-control" maxlength="100" dir="auto" placeholder="Boşsa: öğün adı ya da genel etiket" />
+        </label>
+        <label class="prices-field">
+            <span>Dahil olanlar — @t.LangName (@code)</span>
+            <input name="Translations[@i].IncludesNote" value="@t.IncludesNote" class="form-control" maxlength="200" dir="auto" placeholder="Boşsa gösterilmez" />
+        </label>
+    }
+</div>

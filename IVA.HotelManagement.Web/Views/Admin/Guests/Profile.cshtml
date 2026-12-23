@@ -1,0 +1,117 @@
+@model IVA.HotelManagement.Core.DTOs.GuestProfileDto
+
+@{
+    ViewData["Title"] = $"Misafir: {Model.GuestName}";
+    ViewData["ActiveMenu"] = "Guests";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    // Heritage misafir profili (Faz 6.8b) — geçmiş, not, kara liste. SaaS: "Gelmedi" durumu yok.
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+    string Money(decimal amount) => "₺" + amount.ToString("N2", tr);
+    var canEdit = ViewBag.CanEdit == true;
+    string StatusClass(string raw) => raw switch
+    {
+        "Pending" => "pending",
+        "Confirmed" => "confirmed",
+        "CheckedIn" => "checkedin",
+        "CheckedOut" => "checkedout",
+        _ => "cancelled"
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-guests.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h1 class="admin-page-title">
+                @Model.GuestName
+                @if (Model.IsBlacklisted)
+                {
+                    <span class="guest-blacklist-badge"><i class="bi bi-slash-circle" aria-hidden="true"></i> Kara liste</span>
+                }
+            </h1>
+            <p class="admin-page-subtitle" dir="ltr">
+                @string.Join(" · ", new[] { Model.GuestPhone, Model.GuestEmail }.Where(v => !string.IsNullOrWhiteSpace(v)))
+            </p>
+        </div>
+        <a href="/Admin/Guest" class="btn btn-sm btn-admin-outline"><i class="bi bi-arrow-left me-1"></i> Misafirler</a>
+    </div>
+</div>
+
+
+@if (Model.IsAgency)
+{
+    <div class="alert alert-secondary">Acente rezervasyonu: misafir profili tutulmaz (telefon ve e-posta acenteye ait olabilir).
+        <a href="/Admin/ReservationManagement/Detail/@Model.ReservationId">Rezervasyona dön</a></div>
+}
+else if (!Model.HasKey)
+{
+    <div class="alert alert-secondary">Bu rezervasyonda telefon ya da e-posta yok; misafir tanınamıyor.
+        <a href="/Admin/ReservationManagement/Detail/@Model.ReservationId">Rezervasyona dön</a></div>
+}
+else
+{
+    <div class="guest-stats" id="guestStats">
+        <div class="guest-stat"><span>Konaklama</span><strong>@Model.StayCount</strong></div>
+        <div class="guest-stat"><span>Gece</span><strong>@Model.Nights</strong></div>
+        <div class="guest-stat"><span>Gelir</span><strong>@Money(Model.Revenue)</strong></div>
+        <div class="guest-stat"><span>Alınan</span><strong class="text-success">@Money(Model.Paid)</strong></div>
+        <div class="guest-stat"><span>Açık bakiye</span><strong class="@(Model.Balance > 0 ? "text-danger" : null)">@Money(Model.Balance)</strong></div>
+        <div class="guest-stat"><span>İptal</span><strong>@Model.CancelledCount</strong></div>
+        <div class="guest-stat"><span>Gelmedi</span><strong>@Model.NoShowCount</strong></div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-4">
+            <div class="table-card guest-note-card" id="guestNote">
+                <h2 class="guest-section-title"><i class="bi bi-sticky me-1"></i> Not ve kara liste</h2>
+                <partial name="~/Views/Admin/Guests/_GuestNoteForm.cshtml" model="Model" view-data="@(new ViewDataDictionary(ViewData) { ["CanEdit"] = canEdit, ["ReturnTo"] = "profile" })" />
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="table-card">
+                <h2 class="guest-section-title">Rezervasyonlar <span class="text-muted">@Model.Reservations.Count</span></h2>
+                <div class="table-responsive">
+                    <table class="admin-table" id="guestReservations">
+                        <thead>
+                            <tr>
+                                <th>Tarih</th>
+                                <th>Oda</th>
+                                <th>Durum</th>
+                                <th class="guest-wide">Kaynak</th>
+                                <th class="text-end">Tutar</th>
+                                <th class="guest-wide text-end">Alınan</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in Model.Reservations)
+                            {
+                                <tr class="@(r.Id == Model.ReservationId ? "is-current" : null)">
+                                    <td class="text-nowrap">
+                                        <a href="/Admin/ReservationManagement/Detail/@r.Id">@r.CheckInDate.ToString("d MMM yyyy", tr)</a>
+                                        <small class="d-block text-muted">@r.Nights gece · #@r.Id</small>
+                                    </td>
+                                    <td><span title="@r.RoomName">@r.RoomCode</span></td>
+                                    <td><span class="status-badge @StatusClass(r.StatusRaw)">@r.Status</span></td>
+                                    <td class="guest-wide">@r.Source</td>
+                                    <td class="text-end text-nowrap">@Money(r.TotalPrice)</td>
+                                    <td class="guest-wide text-end text-nowrap">@Money(r.PaidAmount)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                @if (Model.Reservations.Select(r => r.GuestName).Distinct(StringComparer.CurrentCultureIgnoreCase).Count() > 1)
+                {
+                    <p class="text-muted guest-hint mb-0">
+                        Bu rezervasyonlarda farklı adlar var (@string.Join(", ", Model.Reservations.Select(r => r.GuestName).Distinct(StringComparer.CurrentCultureIgnoreCase))).
+                        Aynı telefon farklı kişilerce kullanılmış olabilir.
+                    </p>
+                }
+            </div>
+        </div>
+    </div>
+}

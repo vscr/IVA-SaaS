@@ -1,0 +1,11 @@
+@model IVA.HotelManagement.Core.DTOs.AgencyCreateDto
+@* "Talepleri otomatik onayla" (Agency.CanCreateConfirmedReservations). Gizli "false" alanı işaretsiz anahtarı kapalı kaydeder. *@
+<div class="agency-switch">
+    <div class="form-check form-switch">
+        <input id="CanCreateConfirmedReservations" name="CanCreateConfirmedReservations" value="true" class="form-check-input"
+               type="checkbox" role="switch" aria-describedby="agency-confirmation-help" checked="@Model.CanCreateConfirmedReservations" />
+        <input type="hidden" name="CanCreateConfirmedReservations" value="false" />
+        <label for="CanCreateConfirmedReservations" class="form-check-label">Talepleri otomatik onayla</label>
+    </div>
+    <p id="agency-confirmation-help" class="form-text">Açıksa bu acentenin yeni rezervasyonları ve güncellemeleri otel onayı beklemeden onaylanır (onaylı rezervasyon oluşturabilir). Kapalıysa talep "Onay bekleyenler" bölümüne düşer. Mevcut rezervasyonların durumu bu ayarla değişmez.</p>
+</div>

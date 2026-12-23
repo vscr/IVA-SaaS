@@ -1,0 +1,142 @@
+@inject IVA.HotelManagement.Core.Interfaces.IPermissionService ListPermissions
+@model List<IVA.HotelManagement.Core.DTOs.ExtraServiceDto>
+
+@{
+    ViewData["PanelLists"] = true;
+    var canEdit = User.IsInRole("Admin") || (User.IsInRole("Manager") && await ListPermissions.HasPermissionAsync("Manager", "extraservices.edit"));
+    ViewData["Title"] = "Ek Hizmetler";
+    ViewData["ActiveMenu"] = "ExtraServices";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    // Rezervasyonda kullanıldığı için silinemeyen hizmet (fiyat testi H4): satırın altında açıklama ve "Pasife al".
+    var inUseId = int.TryParse(TempData[IVA.HotelManagement.Web.Controllers.Admin.ExtraServiceController.InUseKey] as string, out var parsedInUse) ? parsedInUse : 0;
+    var inUseCount = int.TryParse(TempData[IVA.HotelManagement.Web.Controllers.Admin.ExtraServiceController.InUseCountKey] as string, out var parsedCount) ? parsedCount : 0;
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h1 class="admin-page-title"><i class="bi bi-stars me-2"></i>Ek Hizmetler</h1>
+            <p class="admin-page-subtitle">Rezervasyonlara eklenebilecek ek hizmetleri yönetin</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+        @if (ViewBag.ReturnUrl is string returnUrl)
+        {
+            <a href="@returnUrl" class="btn btn-sm btn-admin-outline">
+                <i class="bi bi-arrow-left me-1"></i> Önceki Ekrana Dön
+            </a>
+        }
+        @if (canEdit) {
+        <a asp-action="Create" asp-route-returnUrl="@ViewBag.ReturnUrl" class="btn btn-sm btn-admin-primary">
+            <i class="bi bi-plus-lg me-1"></i> Yeni Ek Hizmet
+        </a>
+        }
+        </div>
+    </div>
+</div>
+
+@* Oluştur/düzenle buraya #es-{id} ile döner (satır vurgulanır); sonuç kısa bildirimdir (toast). *@
+
+<div class="table-card panel-list-container" id="extraServiceList" data-flash-section>
+    @if (!Model.Any())
+    {
+        <div class="text-center py-5 text-muted">
+            <i class="bi bi-stars" style="font-size:2rem;"></i>
+            <p class="mt-2">Henüz ek hizmet tanımlanmamış.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="admin-table panel-list-table">
+                <thead>
+                    <tr>
+                        <th>Sıra</th>
+                        <th>İkon</th>
+                        <th>Ad</th>
+                        <th>Açıklama</th>
+                        <th>Fiyat Tipi</th>
+                        <th>Durum</th>
+                        <th>İşlem</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in Model)
+                    {
+                        <tr id="es-@s.Id">
+                            <td>@s.SortOrder</td>
+                            <td>
+                                @if (!string.IsNullOrEmpty(s.IconClass))
+                                {
+                                    <i class="@s.IconClass fs-5"></i>
+                                }
+                            </td>
+                            <td class="list-card-title"><strong>@s.Name</strong></td>
+                            <td style="font-size:0.85rem;color:#666;">@(s.Description ?? "-")</td>
+                            <td class="list-card-meta">
+                                @if (s.PricingType == IVA.HotelManagement.Core.Enums.ExtraServicePricingType.PerPersonPerNight)
+                                {
+                                    <span class="status-badge confirmed">Yetişkin/Gece</span>
+                                }
+                                else
+                                {
+                                    <span class="status-badge pending">Sabit/Rezervasyon</span>
+                                }
+                            </td>
+                            <td class="list-card-status">
+                                @if (s.IsActive)
+                                {
+                                    <span class="status-badge confirmed">Aktif</span>
+                                }
+                                else
+                                {
+                                    <span class="status-badge cancelled">Pasif</span>
+                                }
+                            </td>
+                            <td data-list-actions="es-@s.Id">
+                                @if (canEdit) {
+                                <div class="action-buttons">
+                                    <a asp-action="Edit" asp-route-id="@s.Id" asp-route-returnUrl="@ViewBag.ReturnUrl" class="btn-action" title="Düzenle">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    <form asp-controller="ExtraService" asp-action="Delete" asp-route-id="@s.Id" asp-route-returnUrl="@ViewBag.ReturnUrl"
+                                          method="post" class="d-inline" data-partial-submit data-partial-targets="#extraServiceList"
+                                          data-confirm="Bu ek hizmeti silmek istediğinize emin misiniz?">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn-action" style="color:#c62828;" title="Sil">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                                }
+                            </td>
+                        </tr>
+                        @if (canEdit && s.Id == inUseId)
+                        {
+                            <tr data-extra-in-use="@s.Id">
+                                <td colspan="7">
+                                    <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2 mb-0" role="alert">
+                                        <span>@IVA.HotelManagement.Web.Controllers.Admin.ExtraServiceController.InUseMessage(inUseCount)</span>
+                                        @if (s.IsActive)
+                                        {
+                                            <form asp-controller="ExtraService" asp-action="Deactivate" asp-route-id="@s.Id" asp-route-returnUrl="@ViewBag.ReturnUrl"
+                                                  method="post" class="d-inline" data-partial-submit data-partial-targets="#extraServiceList">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit" class="btn btn-sm btn-admin-outline">
+                                                    <i class="bi bi-eye-slash me-1"></i> Pasife al
+                                                </button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <span class="status-badge cancelled">Zaten pasif</span>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

@@ -1,0 +1,38 @@
+.payment-redirect {
+    max-inline-size: 36rem;
+    margin-inline: auto;
+    padding: clamp(1.25rem, 5vw, 3rem);
+    text-align: center;
+    color: var(--iva-text);
+    background: var(--iva-surface);
+    border: 1px solid var(--iva-border);
+    border-radius: 1.25rem;
+    overflow-wrap: anywhere;
+}
+.payment-redirect-icon {
+    display: inline-grid;
+    place-items: center;
+    inline-size: 3.5rem;
+    block-size: 3.5rem;
+    margin-block-end: 1rem;
+    color: var(--iva-accent-text);
+    background: var(--iva-bg);
+    border-radius: 50%;
+    font-size: 1.75rem;
+}
+.payment-redirect h2 { font-size: clamp(1.3rem, 3vw, 1.8rem); }
+.payment-redirect p { color: var(--iva-text-muted); }
+.payment-redirect button { max-inline-size: 100%; white-space: normal; }
+.payment-redirect-note { margin-block: 1.25rem 0; font-size: .875rem; }
+
+.payment-redirect .btn {
+    color: var(--iva-accent-ink);
+    background: var(--iva-accent);
+    border-color: var(--iva-accent);
+}
+.payment-redirect .btn:is(:hover, :focus-visible, :active) {
+    color: var(--iva-primary-ink);
+    background: var(--iva-primary);
+    border-color: var(--iva-accent);
+}
+.payment-redirect-icon svg { inline-size: 1.75rem; block-size: 1.75rem; }

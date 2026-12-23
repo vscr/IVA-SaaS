@@ -1,0 +1,15 @@
+@model IVA.HotelManagement.Core.DTOs.PaymentInitResultDto
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+<div class="payment-redirect" role="status">
+    <span class="payment-redirect-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true" focusable="false"><path d="M12 2 3.5 5.5V11c0 5.5 5.4 9.3 8.5 11 3.1-1.7 8.5-5.5 8.5-11V5.5L12 2Z"/><rect x="8" y="10" width="8" height="6" rx="1"/><path d="M9.5 10V8a2.5 2.5 0 0 1 5 0v2"/></svg></span>
+    <h2>@T["payment.redirect_title"]</h2>
+    <p>@T["payment.redirect_intro"]</p>
+    <form method="post" action="@Model.RedirectUrl" asp-antiforgery="false" data-payment-redirect>
+        @foreach (var field in Model.RedirectFields ?? new Dictionary<string, string?>())
+        {
+            <input type="hidden" name="@field.Key" value="@field.Value" />
+        }
+        <button type="submit" class="btn btn-primary">@T["payment.redirect_continue"]</button>
+    </form>
+    <p class="payment-redirect-note">@T["payment.redirect_card_notice"]</p>
+</div>

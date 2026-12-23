@@ -1,0 +1,115 @@
+@model IVA.HotelManagement.Core.DTOs.ReservationConfirmDto
+@using IVA.HotelManagement.Core.Enums
+@inject IVA.HotelManagement.Core.Interfaces.IPermissionService TodayPermissions
+@{
+    var canStatus = ViewBag.TodayCanStatus == true;
+    var canEdit = ViewBag.TodayCanEdit == true;
+    var showFinance = User.IsInRole("Admin") || (User.IsInRole("Manager") && await TodayPermissions.HasPermissionAsync("Manager", "dashboard.finance"));
+    var ledger = ViewBag.TodayLedger as IVA.HotelManagement.Core.DTOs.PaymentLedgerDto;
+    var back = ViewBag.ReturnUrl as string ?? "/Admin/Dashboard?tab=today";
+    var detail = Url.Action("Detail", "ReservationManagement", new { id = Model.ReservationId, returnUrl = back });
+    var phone = WhatsAppLink.Number(Model.GuestPhone);
+    var today = HotelClock.Today(Context);
+    var checkIn = canStatus && Model.StatusRaw == "Confirmed" && Model.CheckInDate.Date == today;
+    var checkOut = canStatus && Model.StatusRaw == "CheckedIn" && Model.CheckOutDate.Date <= today;
+    var legacyStatus = canStatus && Model.StatusRaw is "Confirmed" or "Pending" or "CheckedIn"
+        && (Model.StatusRaw == "CheckedIn" || (Model.StatusRaw == "Confirmed" || canEdit) && Model.CheckInDate.Date <= today);
+    var collect = canEdit && ledger is { CanCollect: true };
+    var primaryCollect = !checkIn && !checkOut && Model.StatusRaw == "CheckedIn" && collect;
+    var kbs = ((string?)ViewBag.TodayKbs ?? "").Replace("Konaklayan kimliği henüz eklenmedi.", "Kimlik henüz girilmedi")
+        .Replace("konaklayan", "kişi").Replace("giriş bildirimi", "giriş").Replace("çıkış bildirimi", "çıkış").Replace(" · bildirim hatası 0", "");
+    var people = Model.ChildCount > 0 ? $"{Model.GuestCount}+{Model.ChildCount} kişi" : $"{Model.GuestCount} kişi";
+    var tr = MoneyFormat.Culture;
+}
+<div data-today-actions="@Model.ReservationId" data-primary-collect="@(primaryCollect ? "true" : "false")">
+    <header class="today-actions-head">
+        <span class="today-room">@Model.RoomCode</span>
+        <div><h3 id="todayActionsTitle">@Model.GuestName</h3><p>@Model.CheckInDate.ToString(Model.CheckInDate.Year == Model.CheckOutDate.Year && Model.CheckInDate.Month == Model.CheckOutDate.Month ? "%d" : "d MMM", tr) → @Model.CheckOutDate.ToString("d MMM", tr) · @Model.NightCount gece · @people</p></div>
+        <button type="button" class="today-close btn btn-admin-outline" data-today-close aria-label="Kapat"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+    </header>
+    @if (Model.GroupKey != null) { <p class="today-group-note">İşlemler bu oda içindir. Grubun diğer odalarını detaydan açabilirsiniz.</p> }
+    @if (showFinance) {
+        <div class="today-amount-strip">
+            <div><span>Toplam</span><strong>₺@MoneyFormat.N2(Model.TotalPrice)</strong></div>
+            <div><span>Ödenen</span><strong>₺@MoneyFormat.N2(Model.PaidAmount)</strong></div>
+            <div><span>Kalan</span><strong>₺@MoneyFormat.N2(Math.Max(0, Model.TotalPrice - Model.PaidAmount))</strong></div>
+        </div>
+    }
+    <div class="today-main-action">
+    @if (checkIn || checkOut) {
+        <form action="/Admin/ReservationManagement/TodayStatus" method="post" data-today-form>
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.ReservationId" />
+            <input type="hidden" name="newStatus" value="@((int)(checkOut ? ReservationStatus.CheckedOut : ReservationStatus.CheckedIn))" />
+            <button class="btn btn-admin-primary" type="submit">@(checkOut ? "Çıkış yap" : "Giriş yap")</button>
+        </form>
+    } else if (canEdit && Model.StatusRaw == "Pending") {
+        <a class="btn btn-admin-primary" href="@detail" data-preview="@Model.ReservationId">Onayla</a>
+    }
+    </div>
+    <nav class="today-action-links" aria-label="Rezervasyon işlemleri">
+    @if (collect) {
+        <details id="todayCollect" data-today-collect>
+            <summary class="today-action-row">
+                <i class="bi bi-cash-stack today-color-icon is-finance" aria-hidden="true"></i>
+                <span><strong>Tahsilat al</strong><small>₺@MoneyFormat.N2(ledger!.Remaining) kaldı</small></span>
+                <i class="bi bi-chevron-down today-chevron" aria-hidden="true"></i>
+            </summary>
+            <form action="/Admin/ReservationManagement/TodayCollect" method="post" data-today-form class="today-collect-form" data-remaining="@MoneyFormat.N2(ledger!.Remaining)">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="reservationId" value="@Model.ReservationId" />
+                <input type="hidden" name="version" value="@ViewBag.TodayVersion" />
+                <div class="today-segment" role="group" aria-label="Tahsilat tutarı">
+                    <button type="button" data-collect-mode="full" aria-pressed="true">Kalanın tamamı</button><button type="button" data-collect-mode="partial" aria-pressed="false">Kısmi</button>
+                </div>
+                <label for="todayAmount">Tutar (₺)</label>
+                <input class="form-control" id="todayAmount" name="amountText" inputmode="decimal" value="@MoneyFormat.N2(ledger.Remaining)" required />
+                <label id="todayMethodLabel" for="todayMethod">Ödeme yöntemi</label>
+                <select class="form-select today-method-select" id="todayMethod" name="method">
+                    @foreach (var method in ledger.Methods) { <option value="@method.Code" selected="@(method.Code == ledger.DefaultMethod)">@method.Name</option> }
+                </select>
+                <div class="today-methods" role="group" aria-labelledby="todayMethodLabel">
+                    @foreach (var method in ledger.Methods) { <button type="button" data-collect-method="@method.Code" aria-pressed="@(method.Code == ledger.DefaultMethod ? "true" : "false")">@method.Name</button> }
+                </div>
+                <label for="todayDate">Tarih</label>
+                <input class="form-control" id="todayDate" name="date" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                <label for="todayNote">Not</label>
+                <input class="form-control" id="todayNote" name="note" maxlength="@IVA.HotelManagement.Core.Entities.PaymentEntry.NoteMaxLength" />
+                <button class="btn btn-admin-primary today-collect-submit" type="submit"><span data-full-caption>₺@MoneyFormat.N2(ledger.Remaining) tahsil et</span><span data-partial-caption hidden>Tahsilatı kaydet</span></button>
+            </form>
+        </details>
+    }
+    @if (ViewBag.TodayCanKbs == true) {
+        <a class="today-action-row" href="/Admin/ReservationManagement/KbsDaily#res-@Model.ReservationId"><i class="bi bi-person-vcard today-color-icon is-kbs" aria-hidden="true"></i><span><strong>Kimlik bildirimi</strong><small>@kbs</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+    } else {
+        <p class="today-kbs-note">@kbs</p>
+    }
+    @if (phone.Length > 0) {
+        <div class="today-contact-actions">
+            <a class="btn btn-admin-outline" href="tel:+@phone"><i class="bi bi-telephone" aria-hidden="true"></i>Ara</a>
+            <a class="btn btn-admin-outline is-whatsapp" href="https://wa.me/@phone" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i>WhatsApp</a>
+        </div>
+    }
+        <a class="today-action-row" href="@detail"><i class="bi bi-file-earmark-text today-color-icon is-rooms" aria-hidden="true"></i><span><strong>Detayı aç</strong></span><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+    @if (canEdit) {
+        <a class="today-action-row" href="@Url.Action("Edit", "ReservationManagement", new { id = Model.ReservationId, returnUrl = back })"><i class="bi bi-pencil today-color-icon is-recent" aria-hidden="true"></i><span><strong>Düzenle</strong></span><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+    }
+    @if (legacyStatus && !checkIn && !checkOut) {
+        <form action="/Admin/ReservationManagement/TodayStatus" method="post" data-today-form class="today-secondary-status">
+            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.ReservationId" />
+            <input type="hidden" name="newStatus" value="@((int)(Model.StatusRaw == "CheckedIn" ? ReservationStatus.CheckedOut : ReservationStatus.CheckedIn))" />
+            <button type="submit" class="today-action-row"><i class="bi bi-door-open today-color-icon is-rooms" aria-hidden="true"></i><span><strong>@(Model.StatusRaw == "CheckedIn" ? "Çıkış yap" : "Giriş yap")</strong></span></button>
+        </form>
+    }
+    @if (canEdit && Model.StatusRaw is "Pending" or "Confirmed" or "CheckedIn") {
+        <details id="todayCancel" class="today-cancel">
+            <summary>Rezervasyonu iptal et</summary>
+            <p>Alınan tutar korunur. İade gerekiyorsa rezervasyon detayından işlem yapın.</p>
+            <form action="/Admin/ReservationManagement/TodayStatus" method="post" data-today-form>
+                @Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.ReservationId" /><input type="hidden" name="newStatus" value="@((int)ReservationStatus.Cancelled)" />
+                <button type="submit" class="btn btn-admin-outline">İptali onayla</button>
+            </form>
+        </details>
+    }
+    </nav>
+</div>

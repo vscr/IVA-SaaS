@@ -1,0 +1,402 @@
+@model IVA.HotelManagement.Core.DTOs.DashboardDto
+@using IVA.HotelManagement.Core.DTOs
+
+@{
+    ViewData["Title"] = "Bugün";
+    ViewData["ActiveMenu"] = "Dashboard";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    // Heritage T3c: Dashboard yalnızca GÜNLÜK. Yıllık/aylık grafikler Raporlar sayfasında.
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+    var showFinance = ViewBag.ShowFinance == true;
+    var showReports = ViewBag.ShowReports == true;
+    // Bugün / Takvim sekmeleri — Takvim sayfa değişmeden, ilk açıldığında sayfa içinde (menüsüz gömülü görünüm)
+    // yüklenir; mobilde parmakla kaydırılır. JS yoksa sekme normal bağlantı gibi takvime gider. 16.11.2026: Raporlar
+    // sekmesi kaldırıldı (Raporlar menüden açılır); eski #raporlar adresi Bugün'de açılır.
+    var showCalendar = ViewBag.ShowCalendar == true;
+    var panes = new List<(string Id, string Label, string Icon, string Href, string Hash)> { ("today", "Bugün", "bi-sun", "/Admin/Dashboard", "") };
+    if (showCalendar) panes.Add(("calendar", "Takvim", "bi-calendar3", "/Admin/Calendar", "takvim"));
+    var usePager = panes.Count > 1;
+    // Heritage T3c-2: onay bekleyen satıra tıklanınca önizleme (+ onayla) — admin-dashboard-approval.js
+    var canPreview = ViewBag.CanPreview == true;
+    // Razor data-* özniteliğini değer null olsa da basar; önizleme işaretini yalnız gerekince üret.
+    Microsoft.AspNetCore.Html.IHtmlContent PreviewAttr(int id, bool when) =>
+        new Microsoft.AspNetCore.Html.HtmlString(canPreview && when ? $"data-preview=\"{id}\" aria-haspopup=\"dialog\"" : "");
+
+    // B3 (20.11.2026): tutar gizleme kaldırıldı; tutarlar her zaman açık. Kim görür kuralı aynı (showFinance).
+    string Money(decimal amount) => "₺" + MoneyFormat.N2(amount);
+
+    string People(DashboardStayDto s) => s.ChildCount > 0 ? $"{s.GuestCount}+{s.ChildCount} kişi" : $"{s.GuestCount} kişi";
+    var allowedFilters = new[] { "arrivals", "departures", "inhouse", "pending", "overdue", "upcoming" };
+    var selectedFilter = Context.Request.Query["f"].ToString();
+    if (selectedFilter == "late") selectedFilter = "overdue";
+    if (!allowedFilters.Contains(selectedFilter)) selectedFilter = Model.Arrivals.Count > 0 ? "arrivals"
+        : Model.Departures.Count > 0 ? "departures" : Model.InHouse.Count > 0 ? "inhouse"
+        : Model.OverdueDepartures.Count > 0 ? "overdue"
+        : Model.PendingReservations == 0 && Model.Upcoming.Count > 0 ? "upcoming" : "pending";
+    string ReturnUrl(int id) => $"/Admin/Dashboard?tab=today&f={selectedFilter}#res-{id}";
+    string DetailUrl(int id) => Url.Action("Detail", "ReservationManagement", new { id, returnUrl = ReturnUrl(id) })!;
+    var anchored = new HashSet<int>();
+
+    var arrivalsWaiting = Model.Arrivals.Count(a => a.StatusClass != "checkedin");
+    var departuresWaiting = Model.Departures.Count(d => d.StatusClass != "checkedout");
+
+    // B2 only chooses presentation; existing TodayActions permissions and server transitions remain authoritative.
+    var isStaffOnly = StaffAccess.IsStaffOnly(User);
+    // Match the existing TodayActions GET and write permissions before offering a panel action.
+    var canTodayActions = isStaffOnly || canPreview;
+    var canTodayStatus = canTodayActions && (isStaffOnly || ViewBag.CanApprove == true);
+    var inHouseWaiting = Model.InHouse.Count(s => s.StatusClass != "checkedin");
+    // Tone: liste kartının başlık simgesinin rengi (yalnız görünüm; --admin-* durum renkleri).
+    var dailyGroups = new[]
+    {
+        (Key: "arrivals", Title: "Bugün girişler", Stat: "Giriş", Icon: "bi-box-arrow-in-right", Css: "arrival", Tone: "success", List: Model.Arrivals,
+            Note: arrivalsWaiting > 0 ? $"{arrivalsWaiting} misafir bekleniyor" : "hepsi giriş yaptı"),
+        (Key: "departures", Title: "Bugün çıkışlar", Stat: "Çıkış", Icon: "bi-box-arrow-right", Css: "departure", Tone: "warning", List: Model.Departures,
+            Note: departuresWaiting > 0 ? $"{departuresWaiting} çıkış bekleniyor" : "hepsi çıkış yaptı"),
+        (Key: "inhouse", Title: "Bu gece konaklayanlar", Stat: "Bu gece", Icon: "bi-moon-stars", Css: "occupied", Tone: "primary", List: Model.InHouse,
+            Note: inHouseWaiting > 0 ? $"{inHouseWaiting} kayıtta giriş yapılmadı" : ""),
+        (Key: "pending", Title: "Onay bekleyenler", Stat: "Onay bekleyen", Icon: "bi-hourglass-split", Css: "arrival", Tone: "warning", List: Model.PendingList, Note: ""),
+        (Key: "overdue", Title: "Çıkışı geçmiş konaklamalar", Stat: "Gecikmiş çıkış", Icon: "bi-exclamation-triangle", Css: "departure", Tone: "danger", List: Model.OverdueDepartures, Note: "Çıkış tarihi geçmiş; rezervasyon hâlâ Konaklıyor"),
+        // 21.11.2026 "Yaklaşan": yarından itibaren en yakın 10 giriş (Onaylı/Bekleyen); bugünküler "Giriş"te.
+        (Key: "upcoming", Title: "Yaklaşan girişler", Stat: "Yaklaşan", Icon: "bi-calendar-event", Css: "arrival", Tone: "primary", List: Model.Upcoming, Note: "")
+    };
+    var todayGroupsEmpty = dailyGroups.Where(g => g.Key != "upcoming").All(g => g.List.Count == 0);
+    var freeRooms = Model.Rooms.Count(r => r.State == DashboardRoomState.Free);
+    string StayDates(DateTime from, DateTime to) =>
+        from.ToString(from.Year == to.Year && from.Month == to.Month ? "%d" : "d MMM", tr) + " → " + to.ToString("d MMM", tr);
+
+    (string Label, string Css) RoomState(DashboardRoomState s) => s switch
+    {
+        DashboardRoomState.Occupied => ("Dolu", "occupied"),
+        DashboardRoomState.Arrival => ("Giriş", "arrival"),
+        DashboardRoomState.Departure => ("Çıkış", "departure"),
+        DashboardRoomState.Turnover => ("Çıkış → Giriş", "turnover"),
+        DashboardRoomState.Blocked => ("Kapalı", "blocked"),
+        _ => ("Boş", "free")
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-dashboard.css" asp-append-version="true" />
+    @* Rezervasyon önizlemesi (.dash-sheet, .rp-*): Doluluk Takvimi'nin gün bilgi penceresiyle ortak (26.11.2026). *@
+    <link rel="stylesheet" href="~/css/pages/admin-reservation-sheet.css" asp-append-version="true" />
+}
+
+@if (usePager)
+{
+    @:<div class="dash-shell">
+    <nav class="dash-tabs" role="tablist" aria-label="Bugün ve takvim">
+        @for (var i = 0; i < panes.Count; i++)
+        {
+            var p = panes[i];
+            <a class="dash-tab @(i == 0 ? "is-active" : "")" role="tab" id="tab-@p.Id" href="@p.Href"
+               data-pane-index="@i" data-hash="@p.Hash" aria-controls="pane-@p.Id"
+               aria-selected="@(i == 0 ? "true" : "false")" tabindex="@(i == 0 ? "0" : "-1")">
+                <i class="bi @p.Icon" aria-hidden="true"></i><span>@p.Label</span>
+            </a>
+        }
+        <span class="dash-tab-indicator" aria-hidden="true"></span>
+    </nav>
+    @:<div class="dash-pager" id="dashPager">
+    @:<section class="dash-pane dash-pane-today" id="pane-today" role="tabpanel" aria-labelledby="tab-today">
+}
+<div class="dash" id="dashRoot"
+     data-arrivals="@Model.Arrivals.Count" data-departures="@Model.Departures.Count"
+     data-pending="@Model.PendingReservations" data-occupied="@Model.OccupiedRooms">
+    @* B3: "Yeni rezervasyon" yalnız üst çubukta; başlıkta ikinci düğme ve tutar gizleme düğmesi yok. *@
+    <header class="dash-head">
+        <div>
+            <p class="dash-eyebrow">@Model.Date.ToString("dddd", tr)</p>
+            <h1 class="dash-date">@Model.Date.ToString("d MMMM yyyy", tr)</h1>
+        </div>
+    </header>
+
+    @if (ViewBag.ShowPaymentAttention == true && Model.PaymentAttentionCount > 0)
+    {
+        // Sağlayıcıda tahsil edilmiş ama rezervasyona işlenmemiş ya da iade sonucu bilinmeyen kart ödemeleri;
+        // önceden yalnız rezervasyon detayında görünüyordu (online ödeme testi B5).
+        <div class="alert alert-warning d-flex gap-2 align-items-start" role="status" id="paymentAttentionNotice">
+            <i class="bi bi-exclamation-triangle mt-1" aria-hidden="true"></i>
+            <div>
+                <strong>Karar bekleyen kart ödemesi: @Model.PaymentAttentionCount</strong>
+                — sağlayıcıdaki tahsilat rezervasyona işlenmedi ya da iade sonucu bilinmiyor. Rezervasyonun ödeme geçmişinden doğrulayın veya iade edin.
+                <ul class="mb-0 mt-1 ps-3">
+                    @foreach (var item in Model.PaymentAttention)
+                    {
+                        <li>
+                            <a href="/Admin/ReservationManagement/Detail/@item.ReservationId#paymentHistory">#@item.ReservationId @item.GuestName</a>
+                            <text> · </text>@(CurrencyDisplay.Symbol(item.Currency) + MoneyFormat.N2(item.Amount) + " " + item.Currency)
+                            · @(item.Status == "RefundUnknown" ? "İade sonucu bilinmiyor" : "İnceleme gerekli")
+                        </li>
+                    }
+                </ul>
+                @if (Model.PaymentAttentionCount > Model.PaymentAttention.Count)
+                {
+                    <div class="small mt-1">Son @Model.PaymentAttention.Count kayıt gösteriliyor.</div>
+                }
+            </div>
+        </div>
+    }
+
+    @if (ViewBag.NoGuestPaymentMethod == true)
+    {
+        <div class="today-payment-notice" role="status" id="noGuestPaymentNotice">
+            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+            <span class="today-mobile-copy">Sitede online rezervasyon kapalı</span>
+            <span class="today-desktop-copy">Sitede online rezervasyon kapalı: seçilebilecek ödeme yöntemi yok.</span>
+            <a href="/Admin/PaymentMethods"><span class="today-mobile-copy">Düzelt</span><span class="today-desktop-copy">Ödeme yöntemlerini aç</span></a>
+        </div>
+    }
+
+    @* B3 (20.11.2026): sağ sütun kalktı; tek sütun: filtreler → seçili liste → Kasa → Oda durumu → Son rezervasyonlar. *@
+    <section class="dash-card dash-daily" id="dashDaily" aria-label="Bugünkü rezervasyonlar">
+        <nav class="today-summary" aria-label="Rezervasyon filtresi">
+            @foreach (var g in dailyGroups.Where(g => g.Key != "overdue"))
+            {
+                <a role="button" href="/Admin/Dashboard?tab=today&f=@g.Key" aria-pressed="@(selectedFilter == g.Key ? "true" : "false")">
+                    <strong>@(g.Key == "pending" ? Model.PendingReservations : g.List.Count)</strong>
+                    <span>@(g.Key == "pending" ? "Onay" : g.Stat)</span>
+                    <small>
+                    @if (g.Key == "arrivals") { <text>@arrivalsWaiting bekliyor</text> }
+                    else if (g.Key == "departures") { <text>@departuresWaiting bekliyor</text> }
+                    else if (g.Key == "inhouse") { <text>@Model.TotalRooms odadan</text><span class="today-desktop-copy"> · @Model.InHouseGuests kişi</span> }
+                    else if (g.Key == "upcoming") { <text>@(Model.Upcoming.Count > 0 ? "en yakın " + Model.Upcoming[0].CheckInDate.ToString("d MMM", tr) : "yok")</text> }
+                    else { <text>bekliyor</text> }
+                    </small>
+                </a>
+            }
+        </nav>
+        @if (Model.OverdueDepartures.Count > 0)
+        {
+            <div class="today-overdues">
+            @foreach (var late in Model.OverdueDepartures.Take(2))
+            {
+                <article class="today-overdue">
+                    <i class="bi bi-clock-history today-color-icon is-danger" aria-hidden="true"></i>
+                    <div>
+                        <strong>Çıkışı kontrol et · @late.RoomCode</strong>
+                        <p>@late.GuestName @late.CheckOutDate.ToString("d MMM", tr)'te çıkmalıydı
+                        @if (showFinance)
+                        {
+                            <span class="today-desktop-copy"> · Kalan @Money(late.Balance)</span>
+                        }
+                        </p>
+                    </div>
+                    @if (canTodayStatus)
+                    {
+                        <button type="button" class="btn btn-admin-outline" data-today-open="@late.Id" data-return-url="@ReturnUrl(late.Id)" data-today-intent="status">Çıkış yap</button>
+                    }
+                </article>
+            }
+            @if (Model.OverdueDepartures.Count > 2) {
+                <a class="today-overdue-more" href="/Admin/Dashboard?tab=today&f=overdue">+@(Model.OverdueDepartures.Count - 2) daha · Tümünü gör</a>
+            }
+            </div>
+        }
+        @Html.AntiForgeryToken()
+        @foreach (var g in dailyGroups.OrderBy(g => g.Key != selectedFilter))
+        {
+            @* B3: seçili liste tek beyaz kart (table-card); başlıkta liste adı + sayı, satırlar ince çizgiyle ayrılır. *@
+            <section class="dash-daily-group table-card today-panel is-@g.Css" id="dashDaily-@g.Key" aria-labelledby="dashDaily-@g.Key-title" hidden="@(g.Key != selectedFilter)">
+                <header class="today-panel-head"><span class="today-panel-icon is-@g.Tone" aria-hidden="true"><i class="bi @g.Icon"></i></span><h2 class="table-card-title" id="dashDaily-@g.Key-title">@g.Title</h2><span class="today-panel-count">@g.List.Count rezervasyon</span></header>
+                @if (g.List.Count == 0) { <p class="dash-empty">@(g.Key == "upcoming" ? "Yaklaşan rezervasyon yok." : todayGroupsEmpty ? "Bugün giriş, çıkış ya da konaklayan misafir yok." : "Bu listede rezervasyon yok.")</p> }
+                <ul class="dash-list dash-daily-list">
+                @foreach (var s in g.List)
+                {
+                    var canStatus = canTodayStatus;
+                    var checkIn = canStatus && s.StatusCode == IVA.HotelManagement.Core.Enums.ReservationStatus.Confirmed && s.CheckInDate.Date == Model.Date;
+                    var checkOut = canStatus && s.StatusCode == IVA.HotelManagement.Core.Enums.ReservationStatus.CheckedIn && s.CheckOutDate.Date <= Model.Date;
+                    var approve = canPreview && ViewBag.CanApprove == true && s.StatusClass == "pending";
+                    var collect = canTodayActions && ViewBag.CanApprove == true && s.StatusCode == IVA.HotelManagement.Core.Enums.ReservationStatus.CheckedIn && s.Balance > 0.009m;
+                    var action = checkIn ? "Giriş yap" : checkOut ? "Çıkış yap" : approve ? "Onayla" : collect ? "Tahsilat al" : "İşlemler";
+                    <li class="dash-daily-row" data-daily-row="@s.Id" id="@(g.Key == selectedFilter && anchored.Add(s.Id) ? $"res-{s.Id}" : null)">
+                        <span class="today-room" title="@s.RoomName">@s.RoomCode</span>
+                        <div class="today-stay">
+                            <div class="today-guest-line"><a href="@DetailUrl(s.Id)" class="today-guest">@s.GuestName</a>
+                            @if (s.IsBlacklistedGuest) { <span class="guest-blacklist-badge" title="Misafir kara listede"><i class="bi bi-slash-circle" aria-hidden="true"></i> Kara liste</span> }</div>
+                            <p>@StayDates(s.CheckInDate, s.CheckOutDate) · @s.Nights gece · @People(s)<span class="today-inline-source"> · @s.Source</span></p>
+                            <small class="today-card-source">@s.Source</small>
+                        </div>
+                        <div class="today-state"><span class="status-badge @s.StatusClass">@(s.StatusClass == "pending" ? "Onay bekliyor" : s.Status)</span><partial name="_CardPaymentBadge" model="s.CardPaymentState" /></div>
+                        @if (showFinance) {
+                            <div class="today-balance @(s.Balance > 0 ? "is-due" : "is-paid")">@(s.Balance > 0 ? "Kalan " + Money(s.Balance) : "Ödendi")</div>
+                        }
+                        @if (canTodayActions) {
+                        @if (g.Key == "upcoming") {
+                            @* Gelecek giriş: "Giriş yap" yok; ana işlem detay (aynı returnUrl + #res-). ⋮ menüsü kalır: ara/WhatsApp, düzenle, ön ödeme, iptal. *@
+                            <a class="btn btn-admin-outline today-primary" href="@DetailUrl(s.Id)">Detayı aç</a>
+                        } else if (approve) {
+                            <a class="btn btn-admin-primary today-primary" href="@DetailUrl(s.Id)" @PreviewAttr(s.Id, true)>Onayla</a>
+                        } else {
+                            <button class="btn @(action == "İşlemler" ? "btn-admin-outline" : "btn-admin-primary") today-primary" type="button" data-today-open="@s.Id" data-return-url="@ReturnUrl(s.Id)"
+                                    data-today-intent="@(checkIn || checkOut ? "status" : collect ? "collect" : "actions")">@action</button>
+                        }
+                        <div class="today-menu-anchor">
+                            <button class="today-menu btn btn-admin-outline" type="button" data-today-open="@s.Id" data-return-url="@ReturnUrl(s.Id)" data-today-intent="menu" aria-expanded="false" aria-label="@s.GuestName için işlemler"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button>
+                            <div data-today-menu-host></div>
+                        </div>
+                        }
+                    </li>
+                }
+                </ul>
+            </section>
+        }
+    </section>
+    @if (Model.ArrivalCheckList.Count > 0)
+    {
+        @* Giriş günü geçmiş onaylı kayıtlar: giriş ya da Gelmedi. Otomatik işaretleme yok. *@
+        var canAnswer = ViewBag.CanAnswerArrival == true;
+        <section class="dash-card dash-arrival-check" id="dashArrivalCheck">
+            <h2 class="dash-card-title"><i class="bi bi-question-circle is-pending"></i> Geldi mi? <span class="dash-count">@Model.ArrivalCheckList.Count</span></h2>
+            <p class="dash-card-lead">Giriş günü geçti ama giriş yapılmadı. Gelmeyen misafiri işaretleyince geceler satışa açılır; alınan tutar korunur.</p>
+            <ul class="dash-list">
+                @foreach (var s in Model.ArrivalCheckList)
+                {
+                    var stayOver = s.CheckOutDate.Date <= Model.Date;
+                    <li class="dash-check-row" data-arrival-check="@s.Id" id="@(anchored.Add(s.Id) ? $"res-{s.Id}" : null)">
+                        <a href="@DetailUrl(s.Id)" class="dash-row">
+                            <span class="dash-room" title="@s.RoomName">@s.RoomCode</span>
+                            <span class="dash-row-main">
+                                <strong>@s.GuestName</strong>@if (s.IsBlacklistedGuest) {<text> </text><span class="guest-blacklist-badge" title="Misafir kara listede"><i class="bi bi-slash-circle" aria-hidden="true"></i> Kara liste</span>}
+                                <small>@s.CheckInDate.ToString("d MMM", tr) → @s.CheckOutDate.ToString("d MMM", tr) · @People(s) · @s.Source</small>
+                            </span>
+                        </a>
+                        @if (canAnswer)
+                        {
+                            <div class="dash-check-actions">
+                                <form action="/Admin/ReservationManagement/UpdateStatus" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@s.Id" />
+                                    <input type="hidden" name="newStatus" value="@((int)(stayOver ? IVA.HotelManagement.Core.Enums.ReservationStatus.CheckedOut : IVA.HotelManagement.Core.Enums.ReservationStatus.CheckedIn))" />
+                                    <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-door-open me-1"></i>@(stayOver ? "Konakladı" : "Giriş yaptı")</button>
+                                </form>
+                                @if (ViewBag.CanMarkNoShow == true)
+                                {
+                                    <form action="/Admin/ReservationManagement/UpdateStatus" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@s.Id" />
+                                        <input type="hidden" name="newStatus" value="@((int)IVA.HotelManagement.Core.Enums.ReservationStatus.NoShow)" />
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary"
+                                                data-confirm="Misafir Gelmedi olarak işaretlenecek; geceler satışa açılacak. Alınan tutar korunur. Devam edilsin mi?">Gelmedi</button>
+                                    </form>
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+
+    @* Kasa: tam genişlik ince şerit; değerler mevcut model alanları. Personel (showFinance yok) bu bölümü görmez. *@
+    @if (showFinance)
+    {
+        <section class="table-card today-panel today-cash" id="todayFinance" aria-labelledby="todayFinanceTitle">
+            <h2 class="table-card-title today-cash-title" id="todayFinanceTitle"><span class="today-panel-icon is-primary" aria-hidden="true"><i class="bi bi-wallet2"></i></span>Kasa</h2>
+            <div class="today-cash-item"><span>Bugün tahsil edilen</span><strong>@Money(Model.CashNet)</strong></div>
+            <div class="today-cash-item"><span>Açık bakiye</span><strong class="@(Model.OpenBalance > 0 ? "is-due" : null)">@Money(Model.OpenBalance)</strong></div>
+            <a class="today-cash-item" id="dashCash" href="@(showReports ? "/Admin/Cash" : null)"><span>Kasadaki para</span><strong>@Money(Model.CashNet)@if (showReports) {<i class="bi bi-chevron-right" aria-hidden="true"></i>}</strong></a>
+            <div class="today-cash-item"><span>Bugünkü gider</span><strong>@Money(Model.TodayExpenses)</strong></div>
+        </section>
+    }
+
+    @* Oda durumu: bu gecenin oda haritası. Çip = oda kodu + kısa durum; renk durum renginden. *@
+    <section class="table-card today-panel today-rooms-panel" id="todayRooms" aria-labelledby="todayRoomsTitle">
+        <header class="today-panel-head">
+            <span class="today-panel-icon is-primary" aria-hidden="true"><i class="bi bi-house-door"></i></span>
+            <div class="today-panel-heading"><h2 class="table-card-title" id="todayRoomsTitle">Oda durumu</h2><p class="today-panel-sub">Bu gece: @Model.OccupiedRooms dolu · @freeRooms boş · @Model.OverdueDepartures.Count çıkışı gecikti</p></div>
+        </header>
+        <div class="today-panel-body">
+        @if (Model.Rooms.Count == 0) { <p class="dash-empty">Henüz aktif oda yok.</p> }
+        else {
+            <div class="today-rooms">
+            @foreach (var r in Model.Rooms) {
+                var (label, css) = RoomState(r.State);
+                var overdue = r.OverdueReservationId;
+                var chipCss = overdue.HasValue ? "late" : css;
+                var chipLabel = overdue.HasValue ? "Çıkış gecikti" : label;
+                var roomHref = overdue.HasValue ? $"/Admin/Dashboard?tab=today&f=overdue#res-{overdue}" : r.ReservationId.HasValue ? DetailUrl(r.ReservationId.Value) : null;
+                if (roomHref != null) { <a class="today-room-chip is-@chipCss" href="@roomHref" title="@r.RoomName · @chipLabel"><strong>@r.RoomCode</strong><span>@chipLabel</span></a> }
+                else { <span class="today-room-chip is-@chipCss" title="@r.RoomName · @chipLabel"><strong>@r.RoomCode</strong><span>@chipLabel</span></span> }
+            }
+            </div>
+            <ul class="today-legend" aria-label="Renk açıklaması"><li class="is-arrival">Giriş</li><li class="is-departure">Çıkış</li><li class="is-occupied">Dolu</li><li class="is-free">Boş</li><li class="is-late">Çıkış gecikti</li><li class="is-blocked">Kapalı</li></ul>
+        }
+        </div>
+    </section>
+
+    <!-- Son rezervasyonlar -->
+    @* Masaüstünde açık tablo satırları (admin-dashboard-approval.js açık tutar); telefonda katlı başlar. *@
+    <details class="table-card today-panel today-recent" id="dashRecent">
+        <summary class="today-panel-head">
+            <span class="today-panel-icon is-primary" aria-hidden="true"><i class="bi bi-list-ul"></i></span>
+            <h2 class="table-card-title today-panel-heading">Son rezervasyonlar<small class="today-panel-sub">Son @Model.RecentList.Count kayıt</small></h2>
+            <i class="bi bi-chevron-down today-chevron" aria-hidden="true"></i>
+        </summary>
+        <div class="today-panel-body today-recent-body">
+        @if (Model.RecentList.Count == 0) { <p class="dash-empty">Henüz rezervasyon yok.</p> }
+        else {
+            <div class="today-recent-cols" aria-hidden="true"><span>Oda</span><span>Misafir</span><span>Tarih</span><span>Kaynak</span><span>Durum</span></div>
+            <ul class="today-recent-list">
+            @foreach (var s in Model.RecentList) {
+                <li id="@(anchored.Add(s.Id) ? $"res-{s.Id}" : null)">
+                    <a class="today-recent-row" href="@DetailUrl(s.Id)" @PreviewAttr(s.Id, s.StatusClass == "pending")>
+                        <span class="today-room is-compact" title="@s.RoomName">@(s.RoomCount > 1 ? $"{s.RoomCount} oda" : s.RoomCode)</span>
+                        <span class="today-recent-guest">@s.GuestName</span>
+                        <span class="today-recent-dates">@(s.MixedDates ? "Farklı konaklama tarihleri" : $"{s.CheckInDate.ToString("d MMM", tr)} → {s.CheckOutDate.ToString("d MMM", tr)}")</span>
+                        <span class="today-recent-source">@s.Source</span>
+                        <span class="today-recent-state"><span class="status-badge @s.StatusClass">@(s.StatusClass == "pending" ? "Onay bekliyor" : s.Status)</span><partial name="_CardPaymentBadge" model="s.CardPaymentState" /></span>
+                    </a>
+                </li>
+            }
+            </ul>
+            <a class="dash-more today-recent-all" href="/Admin/ReservationManagement">Tüm rezervasyonlar<i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        }
+        </div>
+    </details>
+    @if (ViewBag.LanguageGaps is List<IVA.HotelManagement.Core.Helpers.LanguageCoverage> { Count: > 0 } languageGaps) {
+        <p class="today-language-note" id="languageGapsNotice">Sitede çevirisi eksik @languageGaps.SelectMany(g => g.GateMissing).Select(i => i.Label).Distinct().Count() bölüm var · <a href="/Admin/RoomTranslation">Tamamla</a></p>
+    }
+
+</div>
+@if (usePager)
+{
+    @:</section>
+    @foreach (var p in panes.Skip(1))
+    {
+        <section class="dash-pane dash-pane-frame" id="pane-@p.Id" role="tabpanel" aria-labelledby="tab-@p.Id"
+                 data-src="@p.Href" data-title="@p.Label" inert>
+            <div class="dash-pane-loading" aria-hidden="true"><span class="spinner-border spinner-border-sm"></span> @p.Label yükleniyor…</div>
+        </section>
+    }
+    @:</div>
+    @:</div>
+}
+
+@* Heritage T3c-2: rezervasyon önizlemesi — masaüstünde ortada küçük pencere, mobilde alttan açılan panel.
+   İçerik /Admin/Dashboard/Preview/{id}'den gelir (_ReservationPreview / _GroupReservationPreview). *@
+@if (canPreview)
+{
+    <div class="modal fade dash-sheet" id="resPreview" tabindex="-1" aria-labelledby="resPreviewTitle" aria-modal="true" role="dialog">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="dash-sheet-grip" data-sheet-grip aria-hidden="true"><span></span></div>
+                <button type="button" class="dash-sheet-close" data-bs-dismiss="modal" aria-label="Kapat"><i class="bi bi-x-lg"></i></button>
+                <div class="dash-sheet-body" data-sheet-body aria-live="polite"></div>
+            </div>
+        </div>
+    </div>
+    @Html.AntiForgeryToken()
+}
+
+<div class="offcanvas offcanvas-bottom today-sheet" tabindex="-1" id="todayActions" aria-labelledby="todayActionsTitle">
+    <div class="today-sheet-grip" aria-hidden="true"></div>
+    <div class="offcanvas-header today-loading-head"><h2 class="offcanvas-title">Rezervasyon işlemleri</h2><button type="button" class="btn-close" data-today-close aria-label="Kapat"></button></div>
+    <div class="offcanvas-body" data-today-body></div>
+</div>
+@section Scripts {
+    <script src="~/js/pages/admin-today-actions.js" asp-append-version="true"></script>
+    <script src="~/js/pages/admin-dashboard-approval.js" asp-append-version="true"></script>
+    <script src="~/js/pages/admin-dashboard-daily.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,153 @@
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = "Yeni otel — IVA Platform";
+    ViewData["PlatformNav"] = "new";
+    ViewData["PlatformCrumb"] = "Yeni otel";
+    // Hata mesajı düzende gösterilir (ViewBag.Error); burada ikinci kez basılmaz.
+    var slug = ViewBag.Slug as string;
+    var name = ViewBag.Name as string;
+    var ownerEmail = ViewBag.OwnerEmail as string;
+    var ownerFullName = ViewBag.OwnerFullName as string;
+    var kind = ViewBag.Kind as IVA.HotelManagement.Core.Entities.TenantKind?;
+    // Sahip e-postası kayıtlı bir hesaba aitse otel oluşturulmadı; bağlama için açık onay istenir.
+    var existing = ViewBag.ExistingAccount as IVA.HotelManagement.Infrastructure.Services.Tenancy.ExistingOwnerAccountException;
+}
+
+<div class="pf-head">
+    <div>
+        <div class="eyebrow">Otel ağı</div>
+        <h1>Yeni otel</h1>
+        <p class="sub">Otel kaydı ve otelin tek sahibi hesabı birlikte oluşturulur. Otel, adresi doğrulanıp etkinleştirilene kadar yayına çıkmaz.</p>
+    </div>
+</div>
+
+<div class="form-layout">
+    <form class="card" method="post" action="/Platform/Create" id="platform-new-hotel">
+        @Html.AntiForgeryToken()
+        <div class="card-b">
+            <h2 class="form-section-title"><i class="bi bi-building" aria-hidden="true"></i> Otel bilgileri</h2>
+            <p class="form-section-sub">Otel adı panelde ve misafir sitesinde görünür; kısa ad teknik tanımlayıcıdır, sonradan değişmez.</p>
+            <div class="grid2">
+                <div class="field">
+                    <label class="f" for="name">Otel adı</label>
+                    <input id="name" type="text" name="name" value="@name" placeholder="Örn. Defne Villa Bungalov" maxlength="200" required autocomplete="off" />
+                </div>
+                <div class="field">
+                    <label class="f" for="slug">Kısa ad</label>
+                    <div class="prefix-input">
+                        <span aria-hidden="true">/</span>
+                        <input id="slug" type="text" name="slug" value="@slug" placeholder="defne-villa" required pattern="[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" maxlength="63" autocomplete="off" />
+                    </div>
+                    <div class="hint">Küçük harf, rakam ve tire. Otel adından önerilir.</div>
+                </div>
+            </div>
+            <fieldset class="field" style="border:0;padding:0;margin:12px 0 0">
+                <legend class="f">Otel türü</legend>
+                <div class="input-row" style="gap:18px;flex-wrap:wrap">
+                    <label class="check"><input type="radio" name="kind" value="live" required @(kind == IVA.HotelManagement.Core.Entities.TenantKind.Live ? "checked" : null) /> <span><b>Canlı</b> — gerçek otel, silinemez</span></label>
+                    <label class="check"><input type="radio" name="kind" value="demo" required @(kind == IVA.HotelManagement.Core.Entities.TenantKind.Demo ? "checked" : null) /> <span><b>Demo</b> — deneme oteli, sonradan tamamen silinebilir</span></label>
+                </div>
+                <div class="hint">Seçim zorunludur. Tür sonradan otel sayfasından değiştirilebilir.</div>
+            </fieldset>
+
+            <div class="divider"></div>
+
+            <h2 class="form-section-title"><i class="bi bi-person-badge" aria-hidden="true"></i> Otel sahibi hesabı</h2>
+            <p class="form-section-sub">Otelin tek sahibi. Personel ve diğer kullanıcıları otel sahibi kendi panelinden ekler.</p>
+            @if (existing != null)
+            {
+                <div class="alert warn" id="existingAccount" role="alert">
+                    <i class="bi bi-person-exclamation" aria-hidden="true"></i>
+                    <div>
+                        <b>Bu e-posta zaten kayıtlı.</b>
+                        @if (existing.OtherHotels.Count > 0)
+                        {
+                            <span>Hesap şu otellerde yetkili:</span>
+                            <ul style="margin:6px 0 6px 18px">
+                                @foreach (var h in existing.OtherHotels)
+                                {
+                                    <li>@h.Name <small>(/@h.Slug)</small> — @IVA.HotelManagement.Web.Controllers.PlatformController.RoleText(h.Role)@(h.IsActive ? "" : ", pasif")</li>
+                                }
+                            </ul>
+                        }
+                        else
+                        {
+                            <span>Hesap şu an hiçbir otele bağlı değil.</span>
+                        }
+                        <div>Bağlarsanız hesap bu otelin de sahibi olur. <b>Bu hesabın mevcut şifresi geçerli kalır</b>; şifre ve ad alanları kullanılmaz.
+                            @if (existing.PasswordProvided) { <b>Yazdığınız şifre kullanılmadı ve otel oluşturulmadı.</b> }</div>
+                    </div>
+                </div>
+                <input type="hidden" name="confirmedEmail" value="@existing.Email" />
+            }
+            <div class="grid2">
+                <div class="field">
+                    <label class="f" for="ownerFullName">Ad soyad</label>
+                    @if (existing != null)
+                    {
+                        <input id="ownerFullName" type="text" value="" placeholder="Mevcut hesabın adı korunur" disabled />
+                    }
+                    else
+                    {
+                        <input id="ownerFullName" type="text" name="ownerFullName" value="@ownerFullName" placeholder="Ahmet Yılmaz" autocomplete="off" />
+                    }
+                </div>
+                <div class="field">
+                    <label class="f" for="ownerEmail">E-posta</label>
+                    <input id="ownerEmail" type="email" name="ownerEmail" value="@ownerEmail" placeholder="sahip@otel.com" required autocomplete="off" />
+                    @if (existing != null) { <div class="hint">E-postayı değiştirirseniz yeni adres yeniden denetlenir.</div> }
+                </div>
+            </div>
+            @if (existing != null)
+            {
+                <label class="check" style="margin-top:8px">
+                    <input type="checkbox" name="linkExisting" value="true" required />
+                    <span>Bu kayıtlı hesabı yeni otele <b>sahip</b> olarak bağlamayı onaylıyorum.</span>
+                </label>
+            }
+            else
+            {
+                <div class="field">
+                    <label class="f" for="ownerPassword">İlk şifre</label>
+                    <input class="input-medium" id="ownerPassword" type="password" name="ownerPassword" minlength="@IVA.HotelManagement.Web.Security.PasswordPolicy.MinimumLength" placeholder="@IVA.HotelManagement.Web.Security.PasswordPolicy.Help" autocomplete="new-password" />
+                    <label class="check" style="margin-top:8px">
+                        <input type="checkbox" onclick="document.getElementById('ownerPassword').type = this.checked ? 'text' : 'password'" /> Şifreyi göster
+                    </label>
+                    <div class="hint">Yeni hesap için zorunludur. E-posta <strong>kayıtlı</strong> bir hesaba aitse otel hemen oluşturulmaz: hesabın bağlı olduğu oteller gösterilir ve bağlama için ayrıca onay istenir; o hesabın şifresi değişmez.</div>
+                </div>
+            }
+        </div>
+        <div class="card-f">
+            <button class="btn btn-primary" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> @(existing != null ? "Hesabı bağla ve oteli oluştur" : "Oteli oluştur")</button>
+            <a class="btn btn-ghost" href="/Platform">Vazgeç</a>
+        </div>
+    </form>
+
+    <aside class="card aside-card" aria-label="Sonraki adımlar">
+        <div class="card-h"><div><h2><i class="bi bi-signpost-split" aria-hidden="true"></i> Yayına çıkış</h2><div class="sub">Oluşturduktan sonra otel sayfasında:</div></div></div>
+        <div class="card-b">
+            <ol class="next-steps">
+                <li><span class="n">1</span><div><b>Adres ekleyin</b><small>Otelin tek genel adresi (alan adı).</small></div></li>
+                <li><span class="n">2</span><div><b>Adresi doğrulayın</b><small>Doğrulanana kadar adrese trafik yönlenmez.</small></div></li>
+                <li><span class="n">3</span><div><b>Paketi seçin</b><small>Varsayılan Standart; otel yöneticisi değiştiremez.</small></div></li>
+                <li><span class="n">4</span><div><b>Etkinleştirin</b><small>Misafir sitesi ve otel paneli açılır.</small></div></li>
+            </ol>
+        </div>
+    </aside>
+</div>
+
+@section Scripts {
+    <script>
+        // Kısa adı otel adından öner; kullanıcı kısa adı elle değiştirdiyse dokunma.
+        (() => {
+            const name = document.getElementById('name');
+            const slug = document.getElementById('slug');
+            let touched = slug.value.length > 0;
+            const map = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'i̇': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u' };
+            const toSlug = v => v.toLocaleLowerCase('tr-TR').replace(/[çğıöşüâîû]/g, c => map[c] || c)
+                .normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+            slug.addEventListener('input', () => { touched = slug.value.length > 0; });
+            name.addEventListener('input', () => { if (!touched) slug.value = toSlug(name.value); });
+        })();
+    </script>
+}

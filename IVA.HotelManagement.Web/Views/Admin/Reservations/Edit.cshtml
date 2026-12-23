@@ -1,0 +1,213 @@
+@model IVA.HotelManagement.Core.DTOs.ReservationEditDto
+
+@{
+    ViewData["Title"] = "Rezervasyon Düzenle";
+    ViewData["ActiveMenu"] = "Reservations";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var statusLocked = ViewBag.StatusLocked as bool? == true;
+    var maximumChildCount = (int?)ViewBag.MaximumChildCount ?? 4;
+    var childMaxAge = (int?)ViewBag.ChildMaxAge ?? 12;
+    var returnUrl = ViewBag.ReturnUrl as string ?? "/Admin/ReservationManagement";
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="admin-page-title">Rezervasyon #@Model.Id Düzenle</h1>
+            <p class="admin-page-subtitle">Rezervasyon bilgilerini güncelleyin</p>
+        </div>
+        <a href="@returnUrl" class="btn btn-sm btn-admin-outline">
+            <i class="bi bi-arrow-left me-1"></i> Listeye Dön
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="table-card" style="padding: 2rem;">
+            <form asp-action="Edit" method="post" data-reservation-reprice data-reprice-url="@Url.Action("RepriceSuggestion", "ReservationManagement", new { id = Model.Id })"
+                  data-reprice-closed="@(Model.Status is IVA.HotelManagement.Core.Enums.ReservationStatus.Cancelled or IVA.HotelManagement.Core.Enums.ReservationStatus.CheckedOut ? "true" : "false")">
+                @Html.AntiForgeryToken()
+                <input type="hidden" asp-for="Id" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                @* Row version this form was loaded with: saving after a concurrent change is refused, not overwritten. *@
+                <input type="hidden" asp-for="Version" />
+
+                <div asp-validation-summary="All" class="alert alert-danger" style="display:@(ViewData.ModelState.ErrorCount > 0 ? "block" : "none"); font-size:0.88rem; border-radius:8px;"></div>
+                <partial name="~/Views/Admin/Reservations/_StayRuleConfirm.cshtml" />
+
+                <!-- Oda & Durum -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label asp-for="RoomId" class="form-label">Oda *</label>
+                        <select asp-for="RoomId" asp-items="@ViewBag.Rooms" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Status" class="form-label">Durum *</label>
+                        @if (statusLocked)
+                        {
+                            <input type="hidden" asp-for="Status" />
+                            <select asp-for="Status" asp-items="@ViewBag.Statuses" class="form-select form-select-sm" disabled></select>
+                            <div class="form-text text-muted">Çıkış yapıldı statüsündeki rezervasyonların durumu değiştirilemez.</div>
+                        }
+                        else
+                        {
+                            <select asp-for="Status" asp-items="@ViewBag.Statuses" class="form-select form-select-sm"></select>
+                        }
+                    </div>
+                </div>
+
+                <!-- Tarihler -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label asp-for="CheckInDate" class="form-label">Giriş Tarihi *</label>
+                        <input asp-for="CheckInDate" type="date" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="CheckOutDate" class="form-label">Çıkış Tarihi *</label>
+                        <input asp-for="CheckOutDate" type="date" class="form-control form-control-sm" aria-describedby="checkOutError" />
+                        <span asp-validation-for="CheckOutDate" class="field-error" id="checkOutError" role="alert"></span>
+                    </div>
+                </div>
+
+                <!-- Misafir Bilgileri -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label asp-for="GuestName" class="form-label">Ad Soyad *</label>
+                        <input asp-for="GuestName" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="GuestPhone" class="form-label">Telefon</label>
+                        <input asp-for="GuestPhone" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-3">
+                        <label asp-for="GuestCount" class="form-label">Yetişkin Sayısı *</label>
+                        <select asp-for="GuestCount" class="form-select form-select-sm">
+                            @for (int i = 1; i <= 8; i++)
+                            {
+                                <option value="@i">@i</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-2">
+                        <label asp-for="ChildCount" class="form-label">Çocuk Sayısı</label>
+                        <select asp-for="ChildCount" class="form-select form-select-sm">
+                            @for (int i = 0; i <= maximumChildCount; i++)
+                            {
+                                <option value="@i">@i</option>
+                            }
+                        </select>
+                        <div class="form-text">0-@childMaxAge yaş</div>
+                    </div>
+                    <div class="col-12 row g-2 mx-0 px-0" id="childAgesArea" hidden></div>
+                    <span asp-validation-for="ChildAges" class="text-danger small"></span>
+                    @if (Model.ChildCount > 0 && Model.ChildAges is not { Count: > 0 })
+                    {
+                        <div class="form-text">Bu eski kayıtta çocuk yaşları yok. Çocuk sayısı değişirse yaşları seçin.</div>
+                    }
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="GuestEmail" class="form-label">E-posta</label>
+                    <input asp-for="GuestEmail" class="form-control form-control-sm" />
+                </div>
+
+                @* Heritage Faz 6.8b: tanınan / kara listedeki misafir uyarısı (js/guest-lookup.js); bu kayıt sayılmaz. *@
+                <div class="mb-3" data-guest-lookup data-exclude-id="@Model.Id" role="status" hidden></div>
+
+                <div class="mb-3">
+                    <label asp-for="PassportNumber" class="form-label">@IVA.HotelManagement.Core.Helpers.GuestIdentity.Label(Model.IdentityDocumentType)</label>
+                    <input asp-for="PassportNumber" class="form-control form-control-sm" autocomplete="off" dir="ltr" />
+                    <div class="form-text">T.C. kimlik no ya da pasaport no; otelinize özel şifreli saklanır.</div>
+                </div>
+
+                <!-- Kaynak & Ödeme -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label asp-for="Source" class="form-label">Kaynak</label>
+                        <select asp-for="Source" asp-items="@ViewBag.Sources" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="PaymentMethod" class="form-label">Ödeme Yöntemi</label>
+                        <select asp-for="PaymentMethod" asp-items="@ViewBag.PaymentMethods" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label asp-for="Currency" class="form-label">Para Birimi</label>
+                        <input asp-for="Currency" class="form-control form-control-sm" />
+                    </div>
+                </div>
+
+                <!-- Fiyat -->
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label asp-for="TotalPrice" class="form-label">Toplam Fiyat (₺) *</label>
+                        <input asp-for="TotalPrice" type="number" step="0.01" class="form-control form-control-sm" />
+                        <section class="reservation-reprice" data-reprice-box role="status" aria-live="polite" hidden>
+                            <strong data-reprice-line></strong>
+                            <p data-reprice-breakdown hidden></p>
+                            <p class="reservation-reprice-warning" data-reprice-credit hidden></p>
+                            <p class="reservation-reprice-warning" data-reprice-conflict hidden></p>
+                            <button type="button" class="btn btn-admin-outline" data-reprice-apply hidden>Uygula</button>
+                            <span data-reprice-applied hidden>Uygulandı</span>
+                        </section>
+                    </div>
+                    <div class="col-md-6">
+                        @* Heritage: ödenen tutar formdan yazılmaz; tahsilat defterinden gelir. *@
+                        <label class="form-label">Ödenen (₺)</label>
+                        <input type="hidden" asp-for="PaidAmount" />@* yalnız form yeniden basılırsa gösterim için; servis okumaz *@
+                        <div class="form-control form-control-sm bg-light">
+                            ₺@Model.PaidAmount.ToString("N2", MoneyFormat.Culture)
+                            @if (Model.TotalPrice > Model.PaidAmount)
+                            {
+                                <span class="text-muted">· kalan ₺@((Model.TotalPrice - Model.PaidAmount).ToString("N2", MoneyFormat.Culture))</span>
+                            }
+                        </div>
+                        <div class="form-text">
+                            Tahsilat almak ya da geri almak için
+                            <a href="@Url.Action("Detail", "ReservationManagement", new { id = Model.Id })#paymentLedger">rezervasyon detayındaki Tahsilatlar</a> bölümünü kullanın.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Notlar -->
+                <div class="mb-4">
+                    <label asp-for="Notes" class="form-label">Notlar</label>
+                    <textarea asp-for="Notes" class="form-control form-control-sm" rows="3"></textarea>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-check-lg me-1"></i> Kaydet
+                    </button>
+                    <a href="@returnUrl" class="btn btn-sm btn-admin-outline">İptal</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-reservation-reprice.css" asp-append-version="true" />
+}
+
+@section Scripts {
+    <partial name="_ChildAgesConfig" />
+    <script src="~/js/guest-lookup.js" asp-append-version="true"></script>
+    <script src="~/js/stay-dates.js" asp-append-version="true"></script>
+    <script>
+        // Ters tarih Çıkış Tarihi alanının altında anında yazılır (Yeni Rezervasyon ile ortak).
+        StayDates.bind(document.getElementById('CheckInDate'), document.getElementById('CheckOutDate'), document.getElementById('checkOutError'));
+        const count = document.getElementById('ChildCount');
+        const area = document.getElementById('childAgesArea');
+        const legacy = @(Model.ChildCount > 0 && Model.ChildAges is not { Count: > 0 } ? "true" : "false");
+        const initialCount = @Model.ChildCount;
+        function render(values) {
+            const n = parseInt(count.value, 10) || 0;
+            ChildAges.render(area, n, window.ChildAgesConfig, values, null,
+                { wrapClass: 'col-6 col-md-2', required: !legacy || n !== initialCount });
+        }
+        count.addEventListener('change', () => render());
+        render(@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ChildAges ?? new List<int>())));
+    </script>
+    <script src="~/js/pages/admin-reservation-reprice.js" asp-append-version="true"></script>
+}

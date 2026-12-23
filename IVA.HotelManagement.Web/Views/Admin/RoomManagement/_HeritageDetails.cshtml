@@ -1,0 +1,25 @@
+@model IVA.HotelManagement.Core.DTOs.RoomListDto
+
+<fieldset class="border rounded p-3 mb-3">
+    <legend class="float-none w-auto px-2 fs-6">Oda nitelikleri</legend>
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label asp-for="MaxChildren" class="form-label">Çocuk limiti</label>
+            <select asp-for="MaxChildren" class="form-select form-select-sm">
+                @for (var i = 0; i <= 6; i++) { <option value="@i">@i</option> }
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label asp-for="AreaSqm" class="form-label">Alan (m²)</label>
+            <input asp-for="AreaSqm" type="number" min="1" max="2000" class="form-control form-control-sm" />
+        </div>
+        <div class="col-md-4">
+            <label asp-for="BedLayout" class="form-label">Yatak düzeni</label>
+            <input asp-for="BedLayout" maxlength="200" class="form-control form-control-sm" placeholder="1 çift kişilik yatak" />
+        </div>
+        <div class="col-md-4">
+            <label asp-for="ViewDescription" class="form-label">Manzara</label>
+            <input asp-for="ViewDescription" maxlength="200" class="form-control form-control-sm" placeholder="Vadi manzaralı" />
+        </div>
+    </div>
+</fieldset>

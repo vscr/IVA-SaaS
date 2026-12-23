@@ -1,0 +1,151 @@
+@{
+    ViewData["Title"] = "Odaya Ek Hizmet Atama";
+    ViewData["ActiveMenu"] = "ExtraServices";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["PanelLists"] = true; // telefonda etiketli kart (panel-lists.css)
+
+    @using System.Globalization
+    var roomId = (int)ViewBag.RoomId;
+    var roomCode = (string)ViewBag.RoomCode;
+    var allServices = (List<IVA.HotelManagement.Core.DTOs.ExtraServiceDto>)ViewBag.AllServices;
+    var assigned = (List<IVA.HotelManagement.Core.DTOs.RoomExtraServiceDto>)ViewBag.Assigned;
+    var assignedIds = assigned.Select(x => x.ExtraServiceId).ToHashSet();
+    var unassigned = allServices.Where(x => !assignedIds.Contains(x.Id) && x.IsActive).ToList();
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="admin-page-title">@roomCode — Ek Hizmet Atama</h1>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="/Admin/RoomManagement/Edit/@roomId" class="btn btn-sm btn-admin-outline">
+                <i class="bi bi-arrow-left me-1"></i> Odaya Dön
+            </a>
+            <a asp-action="Index" asp-route-returnUrl="@($"/Admin/RoomManagement/Edit/{roomId}")" class="btn btn-sm btn-admin-outline">
+                <i class="bi bi-stars me-1"></i> Tüm Hizmetler
+            </a>
+        </div>
+    </div>
+</div>
+
+
+@if (!ViewData.ModelState.IsValid)
+{
+    <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
+}
+
+<div class="row g-4">
+
+    <div class="col-lg-7">
+        <div class="table-card" style="padding:1.5rem;">
+            <h6 style="font-weight:600;margin-bottom:1rem;">
+                <i class="bi bi-check-circle me-1"></i> Atanmış Hizmetler
+            </h6>
+            @if (!assigned.Any())
+            {
+                <p class="text-muted text-center py-3" style="font-size:0.85rem;">
+                    Bu odaya henüz ek hizmet atanmamış.
+                </p>
+            }
+            else
+            {
+                <table class="admin-table panel-list-table">
+                    <thead>
+                        <tr>
+                            <th>Hizmet</th>
+                            <th>Fiyat Tipi</th>
+                            <th>Fiyat (₺)</th>
+                            <th>İşlem</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var a in assigned)
+                        {
+                            <tr>
+                                <td class="list-card-title">
+                                    @if (!string.IsNullOrEmpty(a.IconClass))
+                                    {
+                                        <i class="@a.IconClass me-1"></i>
+                                    }
+                                    <strong>@a.ExtraServiceName</strong>
+                                </td>
+                                <td data-label="Fiyat Tipi">
+                                    <span class="status-badge @(a.PricingType == IVA.HotelManagement.Core.Enums.ExtraServicePricingType.PerPersonPerNight ? "confirmed" : "pending")">
+                                        @(a.PricingType == IVA.HotelManagement.Core.Enums.ExtraServicePricingType.PerPersonPerNight ? "Yetişkin/Gece" : "Sabit")
+                                    </span>
+                                </td>
+                                <td data-label="Fiyat (₺)">
+                                    <form asp-controller="ExtraService" asp-action="RoomAssignUpdate"
+                                          method="post" class="d-flex gap-2 align-items-center">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="roomExtraServiceId" value="@a.Id" />
+                                        <input type="hidden" name="roomId" value="@roomId" />
+                                        <input type="number" name="price"
+                                               value="@a.Price.ToString("0.00", CultureInfo.InvariantCulture)"
+                                               step="0.01" min="0" class="form-control form-control-sm"
+                                               style="width:100px;" />
+                                        <button type="submit" class="btn btn-sm btn-admin-primary" title="Kaydet" aria-label="Fiyatı kaydet">
+                                            <i class="bi bi-check-lg"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                                <td class="list-card-actions">
+                                    <form asp-controller="ExtraService" asp-action="RoomAssignRemove"
+                                          method="post" class="d-inline"
+                                          data-confirm="Bu hizmeti odadan kaldırmak istiyor musunuz?">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="roomExtraServiceId" value="@a.Id" />
+                                        <input type="hidden" name="roomId" value="@roomId" />
+                                        <button type="submit" class="btn-action" style="color:#c62828;" title="Kaldır">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="table-card" style="padding:1.5rem;">
+            <h6 style="font-weight:600;margin-bottom:1rem;">
+                <i class="bi bi-plus-circle me-1"></i> Hizmet Ekle
+            </h6>
+            @if (!unassigned.Any())
+            {
+                <p class="text-muted text-center py-3" style="font-size:0.85rem;">
+                    Tüm aktif hizmetler bu odaya atanmış.
+                </p>
+            }
+            else
+            {
+                <form asp-controller="ExtraService" asp-action="RoomAssign"
+                      asp-route-roomId="@roomId" method="post">
+                    @Html.AntiForgeryToken()
+                    <div class="mb-3">
+                        <label class="form-label">Hizmet</label>
+                        <select name="extraServiceId" class="form-select form-select-sm">
+                            @foreach (var s in unassigned)
+                            {
+                                <option value="@s.Id">@s.Name (@(s.PricingType == IVA.HotelManagement.Core.Enums.ExtraServicePricingType.PerPersonPerNight ? "Yetişkin/Gece" : "Sabit"))</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Fiyat (₺)</label>
+                        <input type="number" name="price" step="0.01" min="0"
+                               class="form-control form-control-sm" placeholder="0.00" required />
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-admin-primary w-100">
+                        <i class="bi bi-plus-lg me-1"></i> Ata
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+
+</div>

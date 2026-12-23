@@ -1,0 +1,48 @@
+@model IVA.HotelManagement.Core.DTOs.GuestProfileDto
+@{
+    // Heritage misafir notu + kara liste (Faz 6.8b); profil sayfası ve rezervasyon detayındaki misafir kartı ortak.
+    var canEdit = ViewData["CanEdit"] as bool? == true;
+    var returnTo = ViewData["ReturnTo"] as string == "detail" ? "detail" : "profile";
+}
+@if (canEdit)
+{
+    @* Rezervasyon detayında sayfa yenilenmeden kaydedilir (#resDetail); profil sayfasında tam sayfa kalır. data-*
+       öznitelikleri Razor'da koşullu yazılmadığı (null/false da yazılır) için öznitelik metni burada seçilir; bu yüzden
+       etiket yardımcısı kapalı (!form); doğrulama belirteci aşağıda açıkça yazılıyor. *@
+    var partialAttrs = returnTo == "detail" ? Html.Raw("data-partial-submit data-partial-targets=\"#resDetail\"") : null;
+    <!form method="post" action="/Admin/Guest/Save/@Model.ReservationId" class="guest-note-form" @(partialAttrs)>
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="returnTo" value="@returnTo" />
+        <label class="form-label visually-hidden" for="guestNote-@Model.ReservationId">Not</label>
+        <textarea id="guestNote-@Model.ReservationId" name="note" rows="3" maxlength="1000" class="form-control form-control-sm"
+                  placeholder="Ör. sessiz oda ister, geç giriş yapar…">@Model.Note</textarea>
+        <div class="form-check mt-2">
+            <input class="form-check-input" type="checkbox" name="isBlacklisted" value="true" id="guestBl-@Model.ReservationId"
+                   checked="@Model.IsBlacklisted" />
+            <label class="form-check-label" for="guestBl-@Model.ReservationId">Kara liste</label>
+        </div>
+        <div class="form-text">Not yalnız panelde görünür. Kara listedeki misafirle panelden rezervasyon açılırken uyarı çıkar; misafir sitesi engellenmez.</div>
+        <div class="d-flex align-items-center gap-2 mt-2 flex-wrap">
+            <button type="submit" class="btn btn-sm btn-admin-primary">Kaydet</button>
+            @if (Model.NoteUpdatedAt != null)
+            {
+                <small class="text-muted">@HotelClock.Local(Context, Model.NoteUpdatedAt.Value).ToString("dd.MM.yyyy HH:mm")@(string.IsNullOrEmpty(Model.NoteUpdatedBy) ? "" : " · " + Model.NoteUpdatedBy)</small>
+            }
+        </div>
+    </!form>
+}
+else if (!string.IsNullOrWhiteSpace(Model.Note) || Model.IsBlacklisted)
+{
+    @if (Model.IsBlacklisted)
+    {
+        <p class="mb-1"><span class="guest-blacklist-badge"><i class="bi bi-slash-circle" aria-hidden="true"></i> Kara liste</span></p>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.Note))
+    {
+        <p class="guest-note-text mb-0">@Model.Note</p>
+    }
+}
+else
+{
+    <p class="text-muted mb-0">Not yok.</p>
+}

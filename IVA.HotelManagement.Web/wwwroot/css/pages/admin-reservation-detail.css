@@ -1,0 +1,364 @@
+/* Rezervasyon detayı — ödeme işlem geçmişi (02.10.2026).
+   Tablo yerine kart listesi: mobilde iade tutarı okunur, dokunma alanları büyük. */
+
+.pay-history-card { padding: 1.5rem; }
+
+.pay-history-title {
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+}
+
+.pay-history-lead {
+    font-size: 0.82rem;
+    color: var(--admin-text-muted);
+    margin-bottom: 1rem;
+}
+
+.pay-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.75rem;
+}
+
+.pay-item {
+    border: 1px solid var(--admin-border);
+    border-radius: 12px;
+    padding: 0.85rem 1rem;
+    background: var(--admin-white);
+}
+
+    .pay-item.is-muted { background: var(--admin-bg); }
+
+        .pay-item.is-muted .pay-item-amount { color: var(--admin-text-light); }
+
+        .pay-item.is-muted .pay-item-note { background: var(--admin-white); }
+
+.pay-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.pay-item-amount {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--admin-text);
+    font-variant-numeric: tabular-nums;
+}
+
+.pay-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin-top: 0.3rem;
+    font-size: 0.8rem;
+    color: var(--admin-text-muted);
+}
+
+    .pay-item-meta i { margin-inline-end: 0.2rem; }
+
+.pay-item-refunded {
+    margin-top: 0.5rem;
+    font-size: 0.85rem;
+    color: var(--admin-text);
+}
+
+.pay-item-note {
+    margin-top: 0.5rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 8px;
+    background: var(--admin-bg);
+    font-size: 0.8rem;
+    color: var(--admin-text-light);
+    overflow-wrap: anywhere;
+}
+
+.pay-item-action { margin-top: 0.65rem; }
+
+/* ----- İade ----- */
+.pay-refund { margin-top: 0.65rem; }
+
+    .pay-refund > summary {
+        list-style: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+        .pay-refund > summary::-webkit-details-marker { display: none; }
+
+    .pay-refund[open] > summary {
+        background: var(--bs-danger, #dc3545);
+        color: #fff;
+    }
+
+.pay-refund-form {
+    margin-top: 0.75rem;
+    padding: 0.85rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 10px;
+    background: var(--admin-bg);
+    max-width: 420px;
+}
+
+    .pay-refund-form .form-label {
+        font-size: 0.8rem;
+        font-weight: 600;
+        margin-bottom: 0.3rem;
+    }
+
+/* 16px: iOS odaklanınca sayfayı büyütmesin; tutar rahat okunur. */
+.pay-refund-input {
+    font-size: 1.1rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    min-width: 0;
+}
+
+.pay-refund-form .input-group > .input-group-text,
+.pay-refund-form .input-group > .btn {
+    font-size: 0.95rem;
+}
+
+/* 04.10.2026: grup ödemesinde iadenin düşüleceği yer (bu oda / grup oranı). */
+.pay-refund-scope {
+    margin-bottom: 0.65rem;
+}
+
+    .pay-refund-scope .form-check-label {
+        font-size: 0.85rem;
+    }
+
+.pay-refund-error {
+    margin-top: 0.35rem;
+    font-size: 0.8rem;
+    color: var(--bs-danger, #dc3545);
+}
+
+.pay-refund-submit {
+    margin-top: 0.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+}
+
+/* ----- Sonucu bilinmeyen iade (02.10.2026) ----- */
+.pay-unknown {
+    margin-top: 0.65rem;
+    padding: 0.75rem;
+    border: 1px solid #f0c36d;
+    border-radius: 10px;
+    background: #fff8e6;
+}
+
+.pay-unknown-text {
+    margin: 0 0 0.6rem;
+    font-size: 0.82rem;
+    color: var(--admin-text);
+}
+
+    .pay-unknown-text i { color: #b26a00; margin-inline-end: 0.2rem; }
+
+.pay-unknown-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+/* ----- Tahsilatlar (05.10.2026, Faz 6.1) ----- */
+.ledger-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.ledger-summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+
+    .ledger-summary > div {
+        display: flex;
+        flex-direction: column;
+        padding: 0.55rem 0.75rem;
+        border-radius: 10px;
+        background: var(--admin-bg);
+    }
+
+    .ledger-summary span { font-size: 0.75rem; color: var(--admin-text-muted); }
+    .ledger-summary strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+
+.ledger-bar {
+    height: 6px;
+    margin: 0.65rem 0 1rem;
+    border-radius: 999px;
+    background: var(--admin-bg);
+    overflow: hidden;
+}
+
+    .ledger-bar > span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--admin-success);
+    }
+
+.ledger-tags { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.3rem; }
+
+@media (max-width: 575.98px) {
+    .ledger-head .btn { width: 100%; min-height: 44px; }
+    .ledger-summary strong { font-size: 0.95rem; }
+    .pay-item-action .btn { min-height: 44px; }
+}
+
+@media (max-width: 575.98px) {
+    .pay-history-card { padding: 1rem; }
+
+    .pay-unknown-actions form,
+    .pay-unknown-actions .btn { width: 100%; }
+
+    .pay-unknown-actions .btn { min-height: 44px; }
+
+    .pay-item { padding: 0.8rem 0.85rem; }
+
+    .pay-refund > summary,
+    .pay-item-action .btn {
+        width: 100%;
+        justify-content: center;
+        padding-block: 0.55rem;
+    }
+
+    .pay-refund-form {
+        max-width: none;
+        padding: 0.75rem;
+    }
+
+    .pay-refund-form .input-group > * { min-height: 48px; }
+
+    .pay-refund-submit {
+        width: 100%;
+        min-height: 48px;
+    }
+}
+
+/* ----- Geçmiş (05.10.2026, Faz 6.3) ----- */
+.history-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.history-item {
+    display: flex;
+    gap: var(--admin-space-3);
+    padding: var(--admin-space-2) 0;
+    border-top: 1px solid var(--admin-border);
+}
+
+    .history-item:first-child { border-top: 0; }
+
+.history-icon {
+    flex: 0 0 auto;
+    width: 1.75rem;
+    height: 1.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 0.8rem;
+    color: var(--admin-neutral);
+    background: var(--admin-neutral-bg);
+}
+
+.history-item.is-created .history-icon { color: var(--admin-info); background: var(--admin-info-bg); }
+.history-item.is-payment .history-icon { color: var(--admin-success); background: var(--admin-success-bg); }
+
+.history-body { min-width: 0; }
+
+.history-meta {
+    font-size: var(--admin-fs-xs);
+    color: var(--admin-text-muted);
+}
+
+.history-line {
+    font-size: var(--admin-fs-sm);
+    color: var(--admin-text);
+    overflow-wrap: anywhere;
+}
+
+/* ----- SaaS eklemeleri (tasarım T3a) ----- */
+
+/* Misafirin takip sayfasından bıraktığı iptal talebi: sayfa başındaki uyarı ve detay satırı. */
+.cancel-request-message {
+    margin-top: 0.35rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 8px;
+    background: var(--admin-white);
+    font-size: 0.85rem;
+    color: var(--admin-text);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.cancel-request-hint {
+    margin-top: 0.4rem;
+    font-size: 0.8rem;
+    color: var(--admin-text-light);
+}
+
+#cancellationRequestRow .cancel-request-message { background: var(--admin-bg); }
+
+/* Tahsilat formu: Heritage penceresi yerine kartın içinde açılır. */
+.ledger-collect {
+    margin-bottom: 1rem;
+    padding: 0.85rem;
+    border: 1px solid var(--admin-border);
+    border-radius: 10px;
+    background: var(--admin-bg);
+}
+
+    .ledger-collect .form-label {
+        font-size: 0.8rem;
+        font-weight: 600;
+        margin-bottom: 0.3rem;
+    }
+
+.ledger-collect-amount {
+    font-size: 1.05rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Ödemeye bağlı iade kayıtları (iade geçmişi). */
+.pay-refund-record { color: var(--admin-text); }
+
+@media (max-width: 575.98px) {
+    .ledger-collect .btn { min-height: 44px; }
+}
+
+/* SaaS eki (Heritage Faz 6.8b): başlıktaki "Eski Misafir" etiketi — listedeki (admin-reservations.css) ile aynı görünüm;
+   Heritage detayda satır içi stil kullanır. */
+.admin-page-title .returning-guest-badge,
+.admin-page-title .guest-blacklist-badge { font-size: 0.72rem; vertical-align: middle; }
+.returning-guest-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: var(--admin-radius-pill);
+    background: rgba(201, 169, 110, 0.16);
+    color: #7a5d17;
+    border: 1px solid rgba(201, 169, 110, 0.5);
+    font-size: 0.66rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.returning-guest-badge i { font-size: 0.6rem; }

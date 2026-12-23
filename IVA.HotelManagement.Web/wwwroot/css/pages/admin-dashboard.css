@@ -1,0 +1,1169 @@
+/* ===== DASHBOARD — günlük görünüm (26.09.2026) =====
+   Sade: bugünün sayıları, bugünün parası, girişler/çıkışlar, oda durumu, onay bekleyenler. */
+
+.dash {
+    --dash-arrival: var(--admin-success);
+    --dash-arrival-bg: var(--admin-success-bg);
+    --dash-departure: var(--admin-warning);
+    --dash-departure-bg: var(--admin-warning-bg);
+    --dash-occupied: var(--admin-primary);
+    --dash-occupied-bg: var(--admin-primary-soft);
+    --dash-turnover: var(--admin-warning);
+    --dash-turnover-bg: var(--admin-warning-bg);
+    --dash-blocked: var(--admin-neutral);
+    --dash-blocked-bg: var(--admin-neutral-bg);
+    --dash-free: var(--admin-success);
+    --dash-pending: var(--admin-warning);
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+/* ----- Başlık ----- */
+.dash-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+}
+
+.dash-eyebrow {
+    margin: 0 0 0.15rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--admin-accent);
+}
+
+.dash-date {
+    margin: 0;
+    font-size: 1.55rem;
+    font-weight: 600;
+    color: var(--admin-text);
+    letter-spacing: -0.01em;
+}
+
+    .dash-date span {
+        font-weight: 400;
+        color: var(--admin-text-muted);
+        margin-inline-start: 0.35rem;
+        font-size: 1.05rem;
+    }
+
+.dash-head-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+    .dash-head-actions .btn i {
+        margin-inline-end: 0.2rem;
+    }
+
+.dash-refresh {
+    border: 0;
+    border-radius: 50px;
+    padding: 0.4rem 0.9rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    background: var(--admin-primary);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(27, 42, 74, 0.25);
+    animation: dash-pop 0.25s ease-out;
+}
+
+@keyframes dash-pop {
+    from { transform: scale(0.9); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+/* ----- Kart temeli ----- */
+.dash-kpi,
+.dash-money,
+.dash-card {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: 14px;
+}
+
+/* ----- Günün sayıları ----- */
+.dash-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.dash-kpi {
+    padding: 1.1rem 1.25rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.dash-kpi-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--admin-text-light);
+}
+
+    .dash-kpi-top i {
+        font-size: 1.05rem;
+        color: var(--admin-text-muted);
+    }
+
+.dash-kpi.is-arrival .dash-kpi-top i { color: var(--dash-arrival); }
+.dash-kpi.is-departure .dash-kpi-top i { color: var(--dash-departure); }
+
+.dash-kpi-value {
+    font-size: 2rem;
+    font-weight: 600;
+    line-height: 1.1;
+    color: var(--admin-text);
+    font-variant-numeric: tabular-nums;
+}
+
+    .dash-kpi-value small {
+        font-size: 0.9rem;
+        font-weight: 400;
+        color: var(--admin-text-muted);
+    }
+
+.dash-kpi-sub {
+    font-size: 0.78rem;
+    color: var(--admin-text-light);
+}
+
+.dash-pending-link {
+    color: var(--dash-pending);
+    font-weight: 500;
+    text-decoration: none;
+}
+
+    .dash-pending-link:hover { text-decoration: underline; }
+
+.dash-meter {
+    height: 6px;
+    border-radius: 6px;
+    background: var(--admin-bg);
+    overflow: hidden;
+    margin-top: 0.15rem;
+}
+
+    .dash-meter span {
+        display: block;
+        height: 100%;
+        max-width: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, var(--admin-primary), #3a568f);
+        transition: width 0.5s ease;
+    }
+
+/* ----- Günün parası ----- */
+.dash-money {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));   /* 05.10.2026: kasa + 4 tutar */
+    background: linear-gradient(135deg, #1b2a4a 0%, #243a66 100%);
+    border: 0;
+    color: #fff;
+    overflow: hidden;
+}
+
+.dash-money-item {
+    padding: 1rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+    .dash-money-item + .dash-money-item {
+        border-inline-start: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+.dash-money-label {
+    font-size: 0.74rem;
+    color: rgba(255, 255, 255, 0.65);
+}
+
+.dash-money-value {
+    font-size: 1.35rem;
+    font-weight: 600;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+}
+
+    .dash-money-value small {
+        font-size: 0.8rem;
+        font-weight: 400;
+        color: rgba(255, 255, 255, 0.65);
+    }
+
+.dash-money-note {
+    font-size: 0.74rem;
+    color: var(--admin-accent);
+}
+
+/* 05.10.2026 (Faz 6.2): Bugün kasaya giren → Kasa sayfası */
+a.dash-money-cash { color: inherit; text-decoration: none; }
+a.dash-money-cash[href]:hover { background: rgba(255, 255, 255, 0.06); }
+a.dash-money-cash[href]:focus-visible { outline: 2px solid var(--admin-accent); outline-offset: -2px; }
+.dash-money-cash .bi { font-size: 0.7rem; }
+
+/* ----- Izgaralar ----- */
+.dash-grid {
+    display: grid;
+    gap: 1rem;
+    align-items: start;
+}
+
+.dash-grid-rooms { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+
+.dash-card {
+    padding: 1.1rem 1.25rem 1.25rem;
+    min-width: 0;
+}
+
+.dash-card-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.85rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--admin-text);
+}
+
+    .dash-card-title i { color: var(--admin-text-muted); }
+    .dash-card-title i.is-arrival { color: var(--dash-arrival); }
+    .dash-card-title i.is-departure { color: var(--dash-departure); }
+    .dash-card-title i.is-pending { color: var(--dash-pending); }
+
+.dash-count {
+    margin-inline-start: auto;
+    min-width: 1.6rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 50px;
+    background: var(--admin-bg);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-align: center;
+    color: var(--admin-text-light);
+}
+
+.dash-empty {
+    margin: 0;
+    padding: 1.5rem 0 1rem;
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--admin-text-muted);
+}
+
+    .dash-empty i {
+        display: block;
+        font-size: 1.4rem;
+        margin-bottom: 0.35rem;
+        opacity: 0.7;
+    }
+
+/* ----- Satır listesi ----- */
+.dash-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+    .dash-list li + li { border-top: 1px solid var(--admin-border); }
+
+.dash-row {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    padding: 0.65rem 0.5rem;
+    margin: 0 -0.5rem;
+    border-radius: 10px;
+    color: inherit;
+    text-decoration: none;
+    transition: background 0.15s ease;
+}
+
+    .dash-row:hover {
+        background: var(--admin-bg);
+        color: inherit;
+    }
+
+.dash-room {
+    flex: 0 0 auto;
+    min-width: 2.9rem;
+    padding: 0.35rem 0.45rem;
+    border-radius: 8px;
+    background: var(--dash-occupied-bg);
+    color: var(--admin-primary);
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.dash-row-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+    .dash-row-main strong,
+    .dash-row-main small {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .dash-row-main strong {
+        font-size: 0.88rem;
+        font-weight: 600;
+    }
+
+    .dash-row-main small {
+        font-size: 0.76rem;
+        color: var(--admin-text-muted);
+    }
+
+.dash-row-end {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.2rem;
+    color: var(--admin-text-muted);
+}
+
+.dash-balance {
+    font-size: 0.72rem;
+    color: var(--dash-departure);
+    white-space: nowrap;
+}
+
+.dash-more {
+    display: inline-block;
+    margin-top: 0.6rem;
+    font-size: 0.8rem;
+    color: var(--admin-primary);
+    text-decoration: none;
+}
+
+    .dash-more:hover { text-decoration: underline; }
+
+/* ----- Geldi mi? (05.10.2026, Faz 6.4) -----
+   Satır: kayıt bağlantısı + iki tek dokunuşluk düğme; dar ekranda düğmeler alt satıra iner. */
+.dash-card-lead {
+    margin: -0.4rem 0 0.6rem;
+    font-size: 0.8rem;
+    color: var(--admin-text-muted);
+}
+
+.dash-check-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+}
+
+    .dash-check-row .dash-row {
+        flex: 1 1 16rem;
+        min-width: 0;
+    }
+
+.dash-check-actions {
+    display: flex;
+    gap: 0.4rem;
+    padding-bottom: 0.4rem;
+}
+
+    .dash-check-actions form { margin: 0; }
+
+@media (max-width: 575.98px) {
+    .dash-check-actions { width: 100%; }
+    .dash-check-actions form { flex: 1 1 0; }
+    .dash-check-actions .btn { width: 100%; }
+}
+
+/* ----- Günlük konaklama durumu (16.11.2026) -----
+   Ayrı giriş/çıkış kutuları ve takvimdeki "Günlük Konaklama Durumu" yerine tek kart: üstte günün sayıları (dokununca ilgili
+   gruba iner), altında Girişler / Çıkışlar / Konaklayanlar; her satırda kayıt bağlantısı + hızlı işlemler. Dar ekranda
+   işlemler satırın altına iner ve eşit genişlikte, parmakla dokunulabilir boyuttadır. */
+.dash-daily-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+}
+
+    .dash-daily-head .dash-card-title { margin-bottom: 0.75rem; }
+    .dash-daily-head .dash-card-title i { color: var(--admin-accent); }
+
+.dash-daily-date {
+    margin: 0 0 0.75rem;
+    font-size: 0.8rem;
+    color: var(--admin-text-muted);
+}
+
+.dash-daily-stats {
+    --stat-fg: var(--admin-text-light);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.6rem;
+    margin: 0 0 0.35rem;
+    padding: 0;
+    list-style: none;
+}
+
+    .dash-daily-stats li { min-width: 0; }
+    .dash-daily-stats li.is-arrival { --stat-fg: var(--dash-arrival); --stat-bg: var(--dash-arrival-bg); }
+    .dash-daily-stats li.is-departure { --stat-fg: var(--dash-departure); --stat-bg: var(--dash-departure-bg); }
+    .dash-daily-stats li.is-occupied { --stat-fg: var(--dash-occupied); --stat-bg: var(--dash-occupied-bg); }
+    .dash-daily-stats li.is-free { --stat-fg: var(--dash-free); --stat-bg: var(--admin-success-bg); }
+
+    .dash-daily-stats a,
+    .dash-daily-stat {
+        display: flex;
+        flex-direction: column;
+        gap: 0.1rem;
+        height: 100%;
+        padding: 0.6rem 0.75rem;
+        border-radius: 12px;
+        background: var(--stat-bg, var(--admin-bg));
+        color: var(--stat-fg);
+        text-decoration: none;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .dash-daily-stats a:hover {
+        color: var(--stat-fg);
+        transform: translateY(-1px);
+        box-shadow: 0 6px 16px rgba(27, 42, 74, 0.08);
+    }
+
+    .dash-daily-stats a:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); }
+
+    .dash-daily-stats strong {
+        font-size: 1.45rem;
+        font-weight: 600;
+        line-height: 1.1;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .dash-daily-stats strong + span {
+        font-size: 0.74rem;
+        font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .dash-daily-stats li.is-zero .dash-daily-stat {
+        background: var(--admin-surface-muted);
+        color: var(--admin-text-muted);
+    }
+
+.dash-daily-empty { padding-bottom: 0.5rem; }
+
+.dash-daily-group {
+    --group-fg: var(--admin-text-muted);
+    margin-top: 1rem;
+    scroll-margin-top: 1rem;
+}
+
+    .dash-daily-group.is-arrival { --group-fg: var(--dash-arrival); }
+    .dash-daily-group.is-departure { --group-fg: var(--dash-departure); }
+    .dash-daily-group.is-occupied { --group-fg: var(--dash-occupied); }
+
+.dash-daily-group-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+    margin: 0 0 0.25rem;
+    padding-bottom: 0.4rem;
+    border-bottom: 2px solid color-mix(in srgb, var(--group-fg) 22%, transparent);
+    font-size: 0.82rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--admin-text);
+}
+
+    .dash-daily-group-title i { color: var(--group-fg); }
+    .dash-daily-group-title .dash-count { margin-inline-start: 0; }
+
+    .dash-daily-group-title small {
+        margin-inline-start: auto;
+        font-size: 0.74rem;
+        font-weight: 400;
+        color: var(--admin-text-muted);
+    }
+
+.dash-daily-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+}
+
+    .dash-daily-row .dash-row {
+        flex: 1 1 18rem;
+        min-width: 0;
+    }
+
+.dash-daily-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
+    padding-bottom: 0.45rem;
+}
+
+.dash-act {
+    --act-fg: var(--admin-text-light);
+    --act-bg: var(--admin-surface-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 34px;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--act-fg) 18%, transparent);
+    border-radius: var(--admin-radius-pill);
+    background: var(--act-bg);
+    color: var(--act-fg);
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+    .dash-act:hover,
+    .dash-act:focus-visible {
+        background: var(--act-fg);
+        border-color: var(--act-fg);
+        color: #fff;
+    }
+
+    .dash-act:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); }
+    .dash-act:disabled { opacity: 0.55; pointer-events: none; }
+    .dash-act.is-checkin { --act-fg: var(--admin-success); --act-bg: var(--admin-success-bg); }
+    .dash-act.is-checkout { --act-fg: var(--admin-purple); --act-bg: var(--admin-purple-bg); }
+    .dash-act.is-wa { --act-fg: #128c4a; --act-bg: #e7f8ee; }
+    .dash-act.is-collect { --act-fg: var(--admin-warning); --act-bg: var(--admin-warning-bg); }
+
+@media (max-width: 575.98px) {
+    .dash-daily-stats { gap: 0.4rem; }
+    .dash-daily-stats a,
+    .dash-daily-stat { padding: 0.5rem 0.55rem; }
+    .dash-daily-stats strong { font-size: 1.2rem; }
+    .dash-daily-stats strong + span { font-size: 0.68rem; }
+    .dash-daily-actions { width: 100%; justify-content: stretch; }
+    .dash-act { flex: 1 1 0; min-height: 40px; padding-inline: 0.5rem; }
+}
+
+@media (max-width: 359.98px) {
+    .dash-daily-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ----- Son rezervasyonlar (02.10.2026) -----
+   Tam genişlik kart: satır sonu bilgileri (zaman, durum, ödeme, tutar) yan yana; dar ekranda alt alta. */
+.dash-card-title i.is-recent { color: var(--admin-primary); }
+
+.dash-recent .dash-row-end {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.35rem 0.6rem;
+}
+
+.dash-recent-time {
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
+.dash-recent-total {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--admin-text);
+    white-space: nowrap;
+    min-width: 4.5rem;
+    text-align: end;
+}
+
+@media (max-width: 767.98px) {
+    .dash-recent .dash-row-end {
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 0.2rem;
+    }
+
+    .dash-recent-total { min-width: 0; }
+}
+
+/* ----- Oda durumu ----- */
+.dash-rooms {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+    gap: 0.6rem;
+}
+
+.dash-room-tile {
+    --tile-fg: var(--dash-free);
+    --tile-bg: #fff;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    padding: 0.65rem 0.75rem 0.7rem;
+    border-radius: 10px;
+    border: 1px solid var(--admin-border);
+    background: var(--tile-bg);
+    color: var(--admin-text);
+    text-decoration: none;
+    min-width: 0;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+    .dash-room-tile::before {
+        content: "";
+        position: absolute;
+        inset-block: 0.6rem;
+        inset-inline-start: 0;
+        width: 3px;
+        border-radius: 0 3px 3px 0;
+        background: var(--tile-fg);
+    }
+
+a.dash-room-tile:hover {
+    color: var(--admin-text);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px rgba(27, 42, 74, 0.08);
+}
+
+.dash-room-code {
+    font-size: 0.95rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-room-state {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--tile-fg);
+}
+
+.dash-room-guest {
+    font-size: 0.72rem;
+    color: var(--admin-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-room-tile.is-occupied { --tile-fg: var(--dash-occupied); --tile-bg: var(--dash-occupied-bg); border-color: transparent; }
+.dash-room-tile.is-arrival { --tile-fg: var(--dash-arrival); --tile-bg: var(--dash-arrival-bg); border-color: transparent; }
+.dash-room-tile.is-departure { --tile-fg: var(--dash-departure); --tile-bg: var(--dash-departure-bg); border-color: transparent; }
+.dash-room-tile.is-turnover { --tile-fg: var(--dash-turnover); --tile-bg: var(--dash-turnover-bg); border-color: transparent; }
+.dash-room-tile.is-blocked {
+    --tile-fg: var(--dash-blocked);
+    --tile-bg: repeating-linear-gradient(135deg, var(--dash-blocked-bg) 0 8px, #f6f7f9 8px 16px);
+    border-color: transparent;
+}
+
+.dash-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
+    margin: 0.9rem 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.72rem;
+    color: var(--admin-text-muted);
+}
+
+    .dash-legend li {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+        .dash-legend li::before {
+            content: "";
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--dash-free);
+        }
+
+        .dash-legend li.is-occupied::before { background: var(--dash-occupied); }
+        .dash-legend li.is-arrival::before { background: var(--dash-arrival); }
+        .dash-legend li.is-departure::before { background: var(--dash-departure); }
+        .dash-legend li.is-turnover::before { background: var(--dash-turnover); }
+        .dash-legend li.is-blocked::before { background: var(--dash-blocked); }
+
+/* ----- Duyarlı ----- */
+@media (max-width: 1199px) {
+    .dash-grid-rooms { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 991px) {
+    .dash-kpis,
+    .dash-money { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+    /* Kasa kutusu üstte tam genişlik, altında 2 × 2 */
+    .dash-money-cash { grid-column: 1 / -1; }
+    .dash-money-item:nth-child(2),
+    .dash-money-item:nth-child(4) { border-inline-start: 0; }
+    .dash-money-item:nth-child(n+2) { border-top: 1px solid rgba(255, 255, 255, 0.1); }
+
+}
+
+@media (max-width: 575px) {
+    .dash { gap: 1rem; }
+    .dash-date { font-size: 1.25rem; }
+    .dash-date span { font-size: 0.9rem; }
+    .dash-kpis { gap: 0.6rem; }
+    .dash-kpi { padding: 0.85rem 0.9rem; }
+    .dash-kpi-value { font-size: 1.6rem; }
+    .dash-money-item { padding: 0.85rem 0.9rem; }
+    .dash-money-value { font-size: 1.1rem; }
+    .dash-card { padding: 0.95rem 0.9rem 1rem; }
+    .dash-rooms { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ===== REZERVASYON ÖNİZLEMESİ (28.09.2026) =====
+   Pencere ve içerik kuralları (.dash-sheet, .rp-*) 26.11.2026'dan beri css/pages/admin-reservation-sheet.css'te:
+   Doluluk Takvimi'nin gün bilgi penceresi de aynı dosyayı yükler. */
+
+a.dash-row[data-preview] { cursor: pointer; }
+
+@media (prefers-reduced-motion: reduce) {
+    .dash-refresh { animation: none; }
+    .dash-meter span,
+    .dash-room-tile { transition: none; }
+}
+
+
+/* ===== BUGÜN / TAKVİM SEKMELERİ (27.09.2026; Raporlar sekmesi 16.11.2026'da kaldırıldı) =====
+   Sayfalar yan yana, yatay kaydırılan kapta (scroll-snap); her sayfa kendi içinde dikey kayar.
+   Kap üst çubuğun altındaki alanı doldurur; sayfa bütünü kaymaz (uygulama hissi, PWA'da da aynı). */
+.admin-content:has(> .dash-shell) {
+    padding: 0;
+}
+
+.dash-shell {
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - var(--admin-topbar-height));
+    height: calc(100dvh - var(--admin-topbar-height));
+}
+
+.dash-tabs {
+    position: relative;
+    flex-shrink: 0;
+    display: flex;
+    gap: var(--admin-space-1);
+    padding: 0 var(--admin-space-5);
+    background: var(--admin-white);
+    border-bottom: 1px solid var(--admin-border);
+}
+
+.dash-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 0 var(--admin-space-4);
+    color: var(--admin-text-light);
+    font-size: var(--admin-fs-base);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: color 0.15s ease;
+}
+
+    .dash-tab:hover {
+        color: var(--admin-primary);
+    }
+
+    .dash-tab.is-active {
+        color: var(--admin-primary);
+    }
+
+        .dash-tab.is-active .bi {
+            color: var(--admin-accent);
+        }
+
+    .dash-tab:focus-visible {
+        outline: none;
+        box-shadow: inset var(--admin-focus-ring);
+    }
+
+.dash-tab-indicator {
+    position: absolute;
+    left: 0;
+    bottom: -1px;
+    height: 3px;
+    width: 0;
+    border-radius: 3px 3px 0 0;
+    background: var(--admin-primary);
+    transition: transform 0.25s ease, width 0.25s ease;
+}
+
+.dash-pager {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+    .dash-pager::-webkit-scrollbar {
+        display: none;
+    }
+
+.dash-pane {
+    position: relative;
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+}
+
+.dash-pane-today {
+    padding: var(--admin-space-5);
+}
+
+.dash-pane-frame {
+    overflow: hidden;
+    background: var(--admin-bg);
+}
+
+    .dash-pane-frame iframe {
+        position: relative;
+        z-index: 1;
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        background: transparent;
+    }
+
+.dash-pane-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-fs-sm);
+}
+
+.dash-pane-frame.is-loaded .dash-pane-loading {
+    display: none;
+}
+
+@media (max-width: 767.98px) {
+    .dash-tabs {
+        padding: 0;
+    }
+
+    .dash-tab {
+        flex: 1;
+        padding: 0 var(--admin-space-2);
+    }
+
+    .dash-pane-today {
+        padding: 0.75rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dash-tab-indicator {
+        transition: none;
+    }
+}
+
+/* B2 — approved Today layout; B1 data and endpoints remain authoritative.
+   B3 (20.11.2026): sağ sütun ve tutar gizleme kalktı. Tek sütun, tam genişlik: filtreler → seçili liste → Kasa →
+   Oda durumu → Son rezervasyonlar. Bölümler panelin table-card yüzeyini kullanır (.today-panel yalnız iç boşluğu
+   ayarlar); renkler yalnız --admin-* değişkenleri. */
+.dash { gap:var(--admin-space-4); }
+.dash-head { align-items:center; }
+.dash-eyebrow { color:var(--admin-accent-text); font-size:12px; letter-spacing:.08em; }
+.dash-date { font-size:26px; font-weight:700; }
+.today-payment-notice { display:flex; align-items:center; gap:var(--admin-space-2); padding:var(--admin-space-2) var(--admin-space-3); background:var(--admin-warning-bg); color:var(--admin-warning); border-radius:var(--admin-radius); font-size:13px; }
+.today-payment-notice > span { flex:1; }
+.today-payment-notice a { color:inherit; font-weight:600; min-height:44px; display:flex; align-items:center; flex-shrink:0; }
+.today-mobile-copy { display:none; }
+.dash-daily { border:0; background:none; padding:0; }
+
+/* Filtre kutuları (5'li: Giriş, Çıkış, Bu gece, Onay, Yaklaşan; telefonda 3 + 2) */
+.today-summary { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:var(--admin-space-2); margin-bottom:var(--admin-space-4); }
+.today-summary a { min-height:84px; border:1px solid var(--admin-border); border-radius:var(--admin-radius); padding:var(--admin-space-3); background:var(--admin-white); box-shadow:var(--admin-shadow); color:var(--admin-text); text-decoration:none; display:flex; flex-direction:column; gap:2px; transition:border-color .15s ease; }
+.today-summary a:hover { border-color:var(--admin-border-strong); color:var(--admin-text); }
+.today-summary strong { font-size:26px; line-height:1.15; font-variant-numeric:tabular-nums; }
+.today-summary > a > span { font-size:13px; font-weight:600; }
+.today-summary small { font-size:12px; color:var(--admin-text-light); }
+.today-summary [aria-pressed=true], .today-summary [aria-pressed=true]:hover { background:var(--admin-primary); color:var(--admin-white); border-color:var(--admin-primary); }
+.today-summary [aria-pressed=true] small { color:var(--admin-white); }
+
+/* Gecikmiş çıkış uyarısı */
+.today-overdues { display:grid; gap:var(--admin-space-2); margin-bottom:var(--admin-space-4); }
+.today-overdue { background:var(--admin-white); border:1px solid var(--admin-danger); border-radius:var(--admin-radius); box-shadow:var(--admin-shadow); padding:var(--admin-space-3); display:flex; gap:var(--admin-space-3); align-items:center; }
+.today-overdue > div { min-width:0; flex:1; }
+.today-overdue strong { font-size:14px; }
+.today-overdue p { margin:2px 0 0; color:var(--admin-text-light); font-size:13px; }
+.today-overdue .btn { min-height:44px; color:var(--admin-danger); border-color:var(--admin-danger); flex-shrink:0; }
+.today-overdue-more { display:flex; align-items:center; justify-content:center; min-height:44px; padding:var(--admin-space-2) var(--admin-space-3); background:var(--admin-danger-bg); color:var(--admin-danger); border-radius:var(--admin-radius); text-align:center; }
+
+/* Bölüm kartı: table-card yüzeyi, başlık şeridi + gövde */
+.dash .today-panel { margin:0; padding:0; overflow:visible; min-width:0; }
+.today-panel-head { display:flex; align-items:center; gap:var(--admin-space-3); min-height:60px; padding:var(--admin-space-3) var(--admin-space-4); border-bottom:1px solid var(--admin-border); }
+.today-panel-head .table-card-title { margin:0; }
+.today-panel-head > .table-card-title:not(.today-panel-heading) { flex:1; min-width:0; }
+.today-panel-heading { flex:1; min-width:0; }
+.today-panel-sub { display:block; margin:2px 0 0; font-size:var(--admin-fs-sm); font-weight:400; color:var(--admin-text-light); }
+.today-panel-count { font-size:var(--admin-fs-sm); color:var(--admin-text-light); white-space:nowrap; }
+.today-panel-icon { width:32px; height:32px; flex-shrink:0; display:inline-grid; place-items:center; border-radius:var(--admin-radius-sm); font-size:16px; background:var(--admin-primary-soft); color:var(--admin-primary); }
+.today-panel-icon.is-success { background:var(--admin-success-bg); color:var(--admin-success); }
+.today-panel-icon.is-warning { background:var(--admin-warning-bg); color:var(--admin-warning); }
+.today-panel-icon.is-danger { background:var(--admin-danger-bg); color:var(--admin-danger); }
+.today-panel-body { padding:var(--admin-space-4); }
+.today-panel > .dash-empty { padding:var(--admin-space-5) var(--admin-space-4); }
+
+/* Seçili liste: tek kart, satırlar ince çizgiyle */
+.dash-daily-group[hidden] { display:none!important; }
+.dash-daily-list { display:block; margin:0; padding:0; }
+.dash-daily-list:empty { display:none; }
+.dash-daily-list > li + li { border-top:0; }
+.dash-daily-row { display:grid; position:relative; grid-template-columns:44px minmax(0,1fr) auto auto auto 44px; gap:var(--admin-space-2) var(--admin-space-3); align-items:center; padding:var(--admin-space-3) var(--admin-space-4); border-bottom:1px solid var(--admin-border); scroll-margin-top:90px; transition:background .15s ease; }
+.dash-daily-row:last-child { border-bottom:0; border-radius:0 0 var(--admin-radius) var(--admin-radius); }
+.dash-daily-row:hover { background:var(--admin-surface-muted); }
+.today-room { width:44px; height:44px; border-radius:var(--admin-radius-sm); background:var(--admin-primary-soft); color:var(--admin-primary); font-size:15px; font-weight:700; display:flex; align-items:center; justify-content:center; flex-shrink:0; overflow-wrap:anywhere; text-align:center; }
+.today-room.is-compact { width:auto; min-width:44px; height:32px; padding:0 var(--admin-space-2); font-size:13px; white-space:nowrap; overflow-wrap:normal; }
+.today-stay { min-width:0; }
+.today-guest { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:15px; font-weight:600; color:var(--admin-text); text-decoration:none; }
+.today-guest:hover { color:var(--admin-primary); text-decoration:underline; }
+.today-stay p { margin:2px 0 0; font-size:13px; color:var(--admin-text-light); }
+.today-card-source { display:none; }
+.today-state { display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex-shrink:0; }
+.today-state .status-badge { white-space:nowrap; }
+.today-balance { text-align:right; white-space:nowrap; font-size:13px; font-weight:600; font-variant-numeric:tabular-nums; }
+.today-balance.is-due { color:var(--admin-warning); }
+.today-balance.is-paid { color:var(--admin-success); }
+.today-primary { min-height:44px; display:flex; align-items:center; justify-content:center; white-space:nowrap; font-size:14px; }
+.today-menu-anchor { position:relative; width:44px; }
+.today-menu { position:static; width:44px; height:44px; display:grid; place-items:center; padding:0; }
+.today-guest-line { display:flex; align-items:center; gap:4px; min-width:0; }
+.today-guest-line .today-guest { min-width:0; flex:1; }
+.today-guest-line .guest-blacklist-badge { flex-shrink:0; }
+.today-chevron { color:var(--admin-text-light); margin-left:auto; transition:transform .15s ease; }
+details[open] > summary > .today-chevron { transform:rotate(180deg); }
+.today-color-icon { width:36px; height:36px; display:grid; place-items:center; flex-shrink:0; border-radius:var(--admin-radius); font-size:20px; }
+.today-color-icon.is-danger { background:var(--admin-danger-bg); color:var(--admin-danger); }
+.today-color-icon.is-finance { background:var(--admin-group-2-bg); color:var(--admin-group-2); }
+.today-color-icon.is-rooms { background:var(--admin-group-1-bg); color:var(--admin-group-1); }
+.today-color-icon.is-recent { background:var(--admin-group-3-bg); color:var(--admin-group-3); }
+.today-color-icon.is-kbs { background:var(--admin-group-6-bg); color:var(--admin-group-6); }
+
+/* Kasa: tek ince şerit (başlık + dört değer) */
+.today-cash { display:grid; grid-template-columns:minmax(140px,auto) repeat(4,minmax(0,1fr)); align-items:stretch; }
+.today-cash-title { display:flex; align-items:center; gap:var(--admin-space-3); margin:0; padding:var(--admin-space-3) var(--admin-space-4); }
+.today-cash-item { display:flex; flex-direction:column; justify-content:center; gap:2px; min-width:0; min-height:68px; padding:var(--admin-space-3) var(--admin-space-4); border-inline-start:1px solid var(--admin-border); color:var(--admin-text); text-decoration:none; }
+.today-cash-item > span { font-size:12px; color:var(--admin-text-light); }
+.today-cash-item strong { display:flex; align-items:center; gap:6px; font-size:18px; font-weight:700; line-height:1.25; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.today-cash-item strong.is-due { color:var(--admin-warning); }
+a.today-cash-item[href]:hover { background:var(--admin-surface-muted); color:var(--admin-text); }
+a.today-cash-item[href] .bi { font-size:12px; color:var(--admin-text-muted); }
+
+/* Oda durumu: okunur çipler; az odada yan yana, çok odada sarar */
+.today-rooms { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:var(--admin-space-2); }
+.today-room-chip { --chip-fg:var(--admin-primary); --chip-bg:var(--admin-primary-soft); display:flex; flex-direction:column; justify-content:center; gap:2px; min-width:0; min-height:60px; padding:var(--admin-space-2) var(--admin-space-3); border:1px solid transparent; border-inline-start:4px solid var(--chip-fg); border-radius:var(--admin-radius-sm); background:var(--chip-bg); color:var(--admin-text); text-decoration:none; }
+.today-room-chip strong { font-size:16px; font-weight:700; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.today-room-chip span { font-size:12px; font-weight:600; color:var(--chip-fg); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+a.today-room-chip:hover { color:var(--admin-text); border-color:var(--chip-fg); }
+.today-room-chip.is-arrival { --chip-fg:var(--admin-success); --chip-bg:var(--admin-success-bg); }
+.today-room-chip.is-departure, .today-room-chip.is-turnover { --chip-fg:var(--admin-warning); --chip-bg:var(--admin-warning-bg); }
+.today-room-chip.is-late { --chip-fg:var(--admin-danger); --chip-bg:var(--admin-danger-bg); }
+.today-room-chip.is-blocked { --chip-fg:var(--admin-neutral); --chip-bg:var(--admin-neutral-bg); }
+.today-room-chip.is-free { --chip-fg:var(--admin-border-strong); --chip-bg:var(--admin-white); border-color:var(--admin-border-strong); border-style:dashed; border-inline-start-style:solid; }
+.today-room-chip.is-free span { color:var(--admin-text-light); }
+.today-legend { display:flex; flex-wrap:wrap; gap:6px 16px; padding:0; margin:var(--admin-space-3) 0 0; list-style:none; font-size:12px; color:var(--admin-text-light); }
+.today-legend li { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+.today-legend li::before { content:''; width:10px; height:10px; border-radius:3px; background:var(--admin-primary); }
+.today-legend .is-arrival::before { background:var(--admin-success); }
+.today-legend .is-departure::before { background:var(--admin-warning); }
+.today-legend .is-late::before { background:var(--admin-danger); }
+.today-legend .is-blocked::before { background:var(--admin-neutral); }
+.today-legend .is-free::before { background:var(--admin-white); border:1px dashed var(--admin-border-strong); }
+
+/* Son rezervasyonlar: masaüstünde tablo benzeri satırlar, telefonda kart satırları */
+.today-recent > summary { list-style:none; cursor:pointer; }
+.today-recent > summary::-webkit-details-marker { display:none; }
+.today-recent:not([open]) > summary { border-bottom:0; }
+.today-panel-body.today-recent-body { padding:0; }
+.today-recent-cols, .today-recent-row { display:grid; grid-template-columns:72px minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1fr) minmax(150px,auto); gap:var(--admin-space-3); align-items:center; padding:0 var(--admin-space-4); }
+.today-recent-cols { padding-block:var(--admin-space-2); background:var(--admin-surface-muted); border-bottom:1px solid var(--admin-border); font-size:var(--admin-fs-xs); font-weight:600; color:var(--admin-text-light); text-transform:uppercase; letter-spacing:.04em; }
+.today-recent-cols > span:last-child { text-align:right; }
+.today-recent-list { list-style:none; margin:0; padding:0; }
+.today-recent-list > li { scroll-margin-top:90px; }
+.today-recent-list > li + li { border-top:1px solid var(--admin-border); }
+.today-recent-row { min-height:56px; padding-block:var(--admin-space-2); color:var(--admin-text); text-decoration:none; transition:background .15s ease; }
+.today-recent-row:hover { background:var(--admin-surface-muted); color:var(--admin-text); }
+.today-recent-row > .today-room { justify-self:start; }
+.today-recent-guest { font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.today-recent-dates, .today-recent-source { font-size:var(--admin-fs-sm); color:var(--admin-text-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.today-recent-state { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px; }
+.dash-more.today-recent-all { display:flex; align-items:center; gap:6px; min-height:48px; margin:0; padding:0 var(--admin-space-4); border-top:1px solid var(--admin-border); font-size:var(--admin-fs-sm); font-weight:600; }
+.today-language-note { margin:0; font-size:13px; color:var(--admin-text-light); }
+.today-language-note a { display:inline-flex; min-height:44px; align-items:center; }
+
+/* One server-rendered action surface: mobile sheet, desktop menu or form drawer. */
+.today-sheet summary::-webkit-details-marker { display:none; }
+.today-sheet.offcanvas { --bs-offcanvas-height:auto; max-height:88dvh; z-index:1200; border-radius:20px 20px 0 0; color:var(--admin-text); background:var(--admin-white); border-color:var(--admin-border); }
+.today-sheet .offcanvas-body { padding:var(--admin-space-4); padding-top:0; overflow-y:auto; }
+.today-sheet-grip { width:40px; height:4px; border-radius:2px; background:var(--admin-border-strong); margin:8px auto 12px; flex-shrink:0; }
+.today-loading-head { padding:var(--admin-space-4); }
+.today-sheet:has([data-today-actions]) .today-loading-head { display:none; }
+.today-actions-head { display:flex; align-items:center; gap:var(--admin-space-3); }
+.today-actions-head > div { min-width:0; flex:1; }
+.today-actions-head h3 { font-size:17px; margin:0; font-weight:600; overflow-wrap:anywhere; }
+.today-actions-head p { font-size:13px; color:var(--admin-text-light); margin:3px 0 0; }
+.today-close { width:44px; height:44px; display:grid; place-items:center; flex-shrink:0; padding:0; }
+.today-group-note, .today-kbs-note { font-size:12px; color:var(--admin-text-light); margin:var(--admin-space-3) 0; }
+.today-amount-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--admin-space-2); padding:10px 12px; background:var(--admin-surface-muted); border-radius:12px; margin:14px 0; }
+.today-amount-strip span { font-size:11px; color:var(--admin-text-light); }
+.today-amount-strip strong { display:block; font-size:15px; color:var(--admin-text); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.today-main-action .btn { width:100%; min-height:52px; display:flex; justify-content:center; align-items:center; font-weight:600; margin:var(--admin-space-3) 0; }
+.today-action-links { display:flex; flex-direction:column; }
+.today-sheet summary { list-style:none; cursor:pointer; }
+.today-action-row { display:flex; gap:var(--admin-space-3); align-items:center; width:100%; min-height:56px; padding:var(--admin-space-2) 0; background:var(--admin-white); color:var(--admin-text); border:0; border-bottom:1px solid var(--admin-border); text-decoration:none; }
+.today-action-row > span { flex:1; min-width:0; }
+.today-action-row strong { font-size:15px; font-weight:500; }
+.today-action-row small { display:block; font-size:12px; color:var(--admin-text-light); }
+.today-collect-form { display:flex; flex-direction:column; gap:var(--admin-space-2); background:var(--admin-surface-muted); border:1px solid var(--admin-border); border-radius:14px; padding:var(--admin-space-3); margin:var(--admin-space-2) 0; }
+.today-collect-form label { font-size:12px; font-weight:600; color:var(--admin-text-light); margin-top:4px; }
+.today-collect-form input { min-height:44px; font-size:16px; }
+.today-segment { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:3px; border-radius:var(--admin-radius); background:var(--admin-neutral-bg); padding:3px; }
+.today-segment button { min-height:44px; border:0; background:none; border-radius:8px; color:var(--admin-text-light); font-size:14px; font-weight:600; }
+.today-segment [aria-pressed=true] { background:var(--admin-white); color:var(--admin-primary); box-shadow:var(--admin-shadow); }
+.today-methods { display:flex; flex-wrap:wrap; gap:var(--admin-space-2); }
+.today-methods button { min-height:44px; border:1px solid var(--admin-border-strong); border-radius:var(--admin-radius-pill); padding:0 var(--admin-space-3); color:var(--admin-text); background:var(--admin-white); }
+.today-methods [aria-pressed=true] { background:var(--admin-primary); color:var(--admin-white); border-color:var(--admin-primary); }
+.today-method-select { display:none; }
+.today-collect-submit { min-height:48px; font-weight:600; }
+.today-contact-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--admin-space-2); margin:var(--admin-space-3) 0; order:8; }
+.today-contact-actions a { min-height:44px; display:flex; align-items:center; justify-content:center; gap:var(--admin-space-2); }
+.today-contact-actions .is-whatsapp { color:var(--admin-success); }
+.today-cancel { order:9; border-top:1px solid var(--admin-border); margin-top:var(--admin-space-3); }
+.today-cancel > summary { min-height:44px; display:flex; align-items:center; justify-content:center; color:var(--admin-danger); font-size:14px; }
+.today-cancel p { font-size:13px; }
+.today-cancel button { min-height:44px; color:var(--admin-danger); border-color:var(--admin-danger); }
+.today-secondary-status { margin:0; }
+@media(min-width:768px) {
+    .today-sheet:not(.today-dropdown) { left:auto; right:0; top:0; bottom:0; width:440px; max-width:100vw; max-height:100dvh; height:100dvh; border-radius:20px 0 0 20px; }
+    .today-sheet:not(.today-dropdown) .today-sheet-grip { display:none; }
+    .today-sheet:not(.today-dropdown) .offcanvas-body { padding-top:var(--admin-space-4); }
+    .today-dropdown.offcanvas { visibility:visible; transform:none; position:absolute; inset:auto 0 auto auto; top:calc(100% + 6px); width:240px; max-width:none; height:auto; max-height:70dvh; overflow-y:auto; border:1px solid var(--admin-border); border-radius:12px; box-shadow:var(--admin-shadow-lg); z-index:1040; }
+    .today-dropdown .offcanvas-body { padding:6px; overflow:visible; flex:none; }
+    .today-dropdown .today-actions-head, .today-dropdown .today-amount-strip, .today-dropdown .today-main-action, .today-dropdown .today-group-note, .today-dropdown .today-kbs-note, .today-dropdown .today-sheet-grip, .today-dropdown .today-loading-head, .today-dropdown .today-collect-form { display:none; }
+    .today-dropdown .today-color-icon, .today-dropdown .today-chevron, .today-dropdown .today-action-row > .bi-chevron-right { display:none; }
+    .today-dropdown .today-action-row { min-height:44px; padding:var(--admin-space-2); border:0; }
+    .today-dropdown .today-action-row > span { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px; }
+    .today-dropdown .today-action-row strong { font-size:14px; }
+    .today-dropdown .today-action-row small { font-size:12px; }
+    .today-dropdown .today-action-row[href*="KbsDaily"] small { display:none; }
+    .today-dropdown .today-contact-actions { display:flex; flex-direction:column; gap:0; margin:0; order:0; }
+    .today-dropdown .today-contact-actions a { justify-content:flex-start; padding:var(--admin-space-2); border:0; }
+    .today-dropdown .today-contact-actions i { display:none; }
+    .today-dropdown .today-cancel { margin-top:4px; }
+    .today-dropdown .today-cancel > summary { justify-content:flex-start; padding:var(--admin-space-2); }
+
+    .today-primary { grid-column:5; grid-row:1; }
+    .today-menu-anchor { grid-column:6; grid-row:1; }
+    /* Son rezervasyonlar masaüstünde hep açık (JS); başlık katlama düğmesi gibi görünmez. */
+    .today-recent > summary { cursor:default; }
+    .today-recent .today-chevron { display:none; }
+}
+@media(max-width:767px) {
+    .dash-pane-today { padding:var(--admin-space-4); }
+    .dash-head { flex-wrap:nowrap; gap:var(--admin-space-2); }
+    .dash-date { font-size:24px; }
+    .today-mobile-copy { display:inline; }
+    .today-desktop-copy { display:none!important; }
+    .today-payment-notice { gap:6px; padding:4px 10px; font-size:12px; }
+    .today-summary { grid-template-columns:repeat(6,minmax(0,1fr)); }
+    .today-summary a { grid-column:span 2; min-height:72px; padding:10px 8px; gap:1px; }
+    .today-summary a:nth-child(n+4) { grid-column:span 3; }
+    .today-summary strong { font-size:22px; }
+    .today-summary > a > span { font-size:12px; }
+    .today-summary small { font-size:11px; white-space:nowrap; }
+    .today-overdue { gap:var(--admin-space-2); }
+    .today-overdue .btn { padding:6px 8px; font-size:13px; }
+    .today-overdue .today-color-icon { width:36px; height:36px; }
+    .today-panel-head { min-height:56px; padding:var(--admin-space-3); }
+    .today-panel-body { padding:var(--admin-space-3); }
+    /* Liste satırı telefonda kart düzeni (B2), aynı kartın içinde çizgiyle ayrılır. */
+    .dash-daily-row { grid-template-columns:48px minmax(0,1fr) max-content; gap:4px 8px; padding:var(--admin-space-3); }
+    .dash-daily-row > .today-room { grid-column:1; grid-row:1 / span 3; width:48px; height:48px; align-self:start; }
+    .today-stay { grid-column:2; grid-row:1 / span 3; align-self:start; }
+    .today-state { grid-column:3; grid-row:1; }
+    .today-balance { grid-column:3; grid-row:2; align-self:start; }
+    .today-stay .today-inline-source { display:none; }
+    .today-card-source { display:block; font-size:12px; color:var(--admin-text-light); margin-top:2px; }
+    .today-primary { grid-column:1 / -1; grid-row:4; width:calc(100% - 52px); margin-top:8px; }
+    .today-menu-anchor { grid-column:3; grid-row:4; justify-self:end; margin-top:8px; }
+    .today-actions-head .today-room { width:48px; height:48px; }
+    /* Kasa telefonda: başlık üstte, değerler 2 × 2 */
+    .today-cash { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .today-cash-title { grid-column:1 / -1; min-height:56px; padding:var(--admin-space-3); border-bottom:1px solid var(--admin-border); }
+    .today-cash-item { border-inline-start:0; min-height:64px; padding:var(--admin-space-3); }
+    .today-cash > :nth-child(3), .today-cash > :nth-child(5) { border-inline-start:1px solid var(--admin-border); }
+    .today-cash > :nth-child(4), .today-cash > :nth-child(5) { border-top:1px solid var(--admin-border); }
+    .today-cash-item strong { font-size:16px; }
+    .today-rooms { grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); }
+    .today-room-chip { min-height:56px; padding:var(--admin-space-2); }
+    .today-legend { gap:4px 10px; font-size:11px; }
+    .today-legend li { gap:4px; }
+    .today-legend li::before { width:8px; height:8px; }
+    /* Son rezervasyonlar telefonda kart satırı: oda | misafir + durum / tarih + kaynak */
+    .today-recent-cols { display:none; }
+    .today-recent-row { grid-template-columns:auto minmax(0,1fr) auto; gap:2px var(--admin-space-3); padding:var(--admin-space-3); }
+    .today-recent-row > .today-room { grid-column:1; grid-row:1 / span 2; align-self:center; }
+    .today-recent-guest { grid-column:2; grid-row:1; }
+    .today-recent-state { grid-column:3; grid-row:1; }
+    .today-recent-dates { grid-column:2; grid-row:2; }
+    .today-recent-source { grid-column:3; grid-row:2; text-align:right; }
+    .dash-more.today-recent-all { padding:0 var(--admin-space-3); }
+}
+
+body:has(.today-sheet.show) .offcanvas-backdrop { z-index:1190; }
+
+@media (prefers-reduced-motion: reduce) {
+    .today-chevron, .dash-daily-row, .today-recent-row, .today-summary a { transition:none; }
+}

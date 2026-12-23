@@ -1,0 +1,13 @@
+@using IVA.HotelManagement.Core.Helpers
+@if (Context.Items[typeof(SubscriptionStatus)] is SubscriptionStatus status && status.ShowBanner)
+{
+    <div class="alert @(status.IsReadOnly ? "alert-danger" : "alert-warning")" role="status"
+         id="subscription-notice" data-readonly="@status.IsReadOnly.ToString().ToLowerInvariant()">
+        <strong>@status.Label</strong>
+        <p class="mb-0">@status.Message</p>
+        @if (status.IsReadOnly)
+        {
+            <p class="mb-0 small">Raporlar ve dışa aktarımlar açık. Misafir sitesi, mevcut rezervasyonlar, ödeme callback'leri ve arka plan işleri çalışmaya devam eder.</p>
+        }
+    </div>
+}

@@ -1,0 +1,1036 @@
+/* Rezervasyon listesi (/Admin/ReservationManagement) — 27.09.2026.
+   Renk/ölçü değerleri admin.css :root değişkenlerinden gelir. */
+
+/* ===== Başlık ===== */
+.res-page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--admin-space-3);
+}
+
+.res-page-actions {
+    display: flex;
+    gap: var(--admin-space-2);
+}
+
+/* ===== Filtreler ===== */
+.res-filters {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+    padding: var(--admin-space-4);
+    margin-bottom: var(--admin-space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--admin-space-3);
+}
+
+.res-search-row {
+    display: flex;
+    gap: var(--admin-space-2);
+    align-items: stretch;
+}
+
+.res-search {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+    .res-search > .bi {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--admin-text-muted);
+        pointer-events: none;
+    }
+
+    .res-search .form-control {
+        height: 40px;
+        padding-left: 36px;
+        font-size: var(--admin-fs-base);
+    }
+
+.res-search-row .btn {
+    height: 40px;
+    white-space: nowrap;
+}
+
+.res-adv-toggle {
+    gap: var(--admin-space-2);
+}
+
+.res-adv-chevron {
+    font-size: 0.7rem;
+    transition: transform 0.2s ease;
+}
+
+.res-adv-toggle.collapsed .res-adv-chevron {
+    transform: rotate(-90deg);
+}
+
+.res-adv-toggle[aria-expanded="true"] {
+    border-color: var(--admin-primary);
+    color: var(--admin-primary);
+}
+
+.res-count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: var(--admin-radius-pill);
+    background: var(--admin-primary);
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.res-adv {
+    margin-top: var(--admin-space-3);
+    padding-top: var(--admin-space-4);
+    border-top: 1px dashed var(--admin-border);
+}
+
+.res-adv-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--admin-space-3) var(--admin-space-4);
+}
+
+@media (min-width: 1280px) {
+    .res-adv-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
+
+.res-adv-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: var(--admin-space-3);
+}
+
+/* Hızlı filtreler */
+.quick-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--admin-space-2);
+}
+
+.quick-filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 var(--admin-space-3);
+    border-radius: var(--admin-radius-pill);
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border-strong);
+    color: var(--admin-text);
+    font-size: var(--admin-fs-sm);
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+    .quick-filter-chip:hover {
+        border-color: var(--admin-primary);
+        color: var(--admin-primary);
+    }
+
+    .quick-filter-chip.active {
+        background: var(--admin-primary);
+        border-color: var(--admin-primary);
+        color: #fff;
+    }
+
+/* Seçili filtre etiketleri */
+.res-active {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--admin-space-2) var(--admin-space-3);
+    padding-top: var(--admin-space-3);
+    border-top: 1px solid var(--admin-border);
+}
+
+.res-active-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--admin-text-light);
+    font-size: var(--admin-fs-sm);
+    font-weight: 600;
+}
+
+.res-active-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--admin-space-2);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.res-active-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 0 6px 0 var(--admin-space-3);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-primary-soft);
+    color: var(--admin-primary);
+    font-size: var(--admin-fs-sm);
+    font-weight: 500;
+    text-decoration: none;
+    max-width: 100%;
+}
+
+    .res-active-chip span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .res-active-chip .bi {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        font-size: 1rem;
+    }
+
+    .res-active-chip:hover .bi {
+        background: var(--admin-primary);
+        color: #fff;
+    }
+
+.res-clear {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    color: var(--admin-danger);
+    font-size: var(--admin-fs-sm);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+    .res-clear:hover {
+        text-decoration: underline;
+        color: var(--admin-danger);
+    }
+
+/* Eksik ödeme özeti */
+.payment-filter-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--admin-space-3);
+    margin-bottom: var(--admin-space-4);
+}
+
+.payment-summary-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--admin-space-4);
+    padding: var(--admin-space-3) var(--admin-space-4);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-white);
+}
+
+    .payment-summary-item.remaining {
+        border-color: #f2d3d3;
+        background: #fff8f8;
+    }
+
+.payment-summary-label {
+    color: var(--admin-text-light);
+    font-size: var(--admin-fs-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.payment-summary-value {
+    color: var(--admin-text);
+    font-size: 1.15rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.payment-summary-item.remaining .payment-summary-value {
+    color: var(--admin-danger);
+}
+
+/* ===== Tablo ===== */
+.res-table-card {
+    padding: 0;
+}
+
+    /* Gizli başlık metni (visually-hidden, absolute) kaydırma kutusunun dışına taşıp sayfayı genişletmesin */
+    .res-table-card .table-responsive {
+        position: relative;
+    }
+
+.res-table thead th,
+.res-table tbody td {
+    padding-left: 0.45rem;
+    padding-right: 0.45rem;
+}
+
+    .res-table-card .admin-pagination {
+        padding: var(--admin-space-3) var(--admin-space-4);
+        border-top: 1px solid var(--admin-border);
+    }
+
+.res-table thead th {
+    letter-spacing: 0.02em;
+}
+
+.res-table .sort-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+}
+
+    .res-table .sort-link:hover {
+        color: var(--admin-primary);
+    }
+
+    .res-table .sort-link .bi {
+        font-size: 0.7rem;
+        color: var(--admin-accent);
+    }
+
+        .res-table .sort-link .bi.is-idle {
+            color: var(--admin-text-muted);
+            opacity: 0.5;
+        }
+
+.res-table th.num .sort-link {
+    flex-direction: row;
+}
+
+.res-table thead th:first-child,
+.res-table tbody td:first-child {
+    padding-left: var(--admin-space-4);
+}
+
+.res-table thead th:last-child,
+.res-table tbody td:last-child {
+    padding-right: var(--admin-space-4);
+}
+
+/* ---- Satır altı açılır detay (29.09.2026) ---- */
+/* Tablo 1366px'te yatay kaydırmasız sığmalı (AdminPanelDesignBrowserTests): açma sütunu dar, misafir hücresinin
+   sol boşluğu bu sütunun içinde kalır. */
+.res-table thead th.res-expand-col,
+.res-table tbody td.res-expand-col {
+    width: 26px;
+    padding-left: 6px;
+    padding-right: 0;
+}
+
+.res-table thead th.res-expand-col + th,
+.res-table tbody td.res-expand-col + td {
+    padding-left: 4px;
+}
+
+.res-table tr.res-row { cursor: pointer; }
+
+.res-expand {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-white);
+    color: var(--admin-text-light);
+    transition: var(--admin-transition);
+}
+
+    .res-expand:hover { color: var(--admin-primary); border-color: var(--admin-border-strong); }
+    .res-expand:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); }
+    .res-expand .bi { transition: transform 0.2s ease; font-size: 0.8rem; }
+    .res-expand[aria-expanded="true"] .bi { transform: rotate(90deg); }
+
+.res-table tr.is-expanded > td { background: var(--admin-primary-soft); border-bottom-color: transparent; }
+
+.res-table tr.res-detail-row > td {
+    background: var(--admin-surface-muted);
+    padding: var(--admin-space-4) var(--admin-space-4) var(--admin-space-4) 30px;
+    cursor: default;
+}
+
+.res-table tr.res-detail-row:hover { background: transparent; }
+
+/* Açılır detay (05.10.2026): dört kart — Rezervasyon (kimlik) · Misafir · Konaklama · Ödeme; altında
+   tam genişlikte ek hizmet ve not. Etiketler küçük ve sönük, değerler koyu; her kartın bir "öncü" değeri var. */
+.res-detail {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--admin-space-3);
+    font-size: var(--admin-fs-sm);
+    color: var(--admin-text);
+}
+
+/* Dört kart yan yana, detay satırı en az 960px genişse; daha darda 2 × 2. Ekran değil satır genişliği
+   ölçülür (yan menü açık/kapalı, tablo yatay kaydırması). */
+.res-detail-wrap { container-type: inline-size; }
+
+/* Tablo yatay kayarken (dar ekran, çok sütun) panel tablo genişliğine yayılmaz: kaydırma alanının görünür
+   genişliğinde ve solda sabit kalır. 100cqw = .table-responsive genişliği; 46px = hücrenin sol + sağ boşluğu. */
+.res-table-card .table-responsive { container-type: inline-size; }
+.res-table tr.res-detail-row .res-detail-wrap {
+    position: sticky;
+    left: 30px;
+    width: calc(100cqw - 46px);
+}
+
+@container (min-width: 960px) {
+    .res-detail { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.rd-card {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--admin-space-2);
+    padding: var(--admin-space-3) var(--admin-space-4) var(--admin-space-4);
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.rd-wide { grid-column: 1 / -1; }
+
+.rd-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 2px;
+    font-size: var(--admin-fs-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--admin-text-muted);
+}
+
+    .rd-title .bi {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+        background: var(--admin-primary-soft);
+        color: var(--admin-primary);
+        font-size: 0.75rem;
+    }
+
+.res-detail a { color: var(--admin-primary); text-decoration: none; }
+    .res-detail a:hover { text-decoration: underline; }
+
+.rd-id {
+    font-size: var(--admin-fs-xl);
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.rd-lead {
+    font-size: var(--admin-fs-md);
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+    .rd-lead .res-room { margin-left: 4px; vertical-align: 2px; }
+
+.rd-hint {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--admin-fs-xs);
+    font-weight: 600;
+    color: var(--admin-warning);
+}
+
+.rd-hint-plain { flex-wrap: wrap; gap: 6px 10px; font-weight: 500; color: var(--admin-text-light); }
+
+.rd-label {
+    display: block;
+    font-size: var(--admin-fs-xs);
+    color: var(--admin-text-muted);
+}
+
+/* Etiket solda, değer sağda; satırlar ince çizgiyle ayrılır */
+.rd-list { margin: 0; }
+
+    .rd-list > div {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: var(--admin-space-3);
+        padding: 6px 0;
+        border-top: 1px solid var(--admin-border);
+    }
+
+    .rd-list dt { font-weight: 500; color: var(--admin-text-muted); white-space: nowrap; }
+    .rd-list dd { margin: 0; text-align: right; font-weight: 500; overflow-wrap: anywhere; }
+    .rd-list .res-group-badge { margin: 0; }
+
+.rd-contact {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 6px;
+}
+
+    .rd-contact li { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+    .rd-contact .bi { color: var(--admin-text-muted); flex-shrink: 0; }
+
+/* Giriş — gece — çıkış */
+.rd-dates {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--admin-space-2);
+    padding: var(--admin-space-2) var(--admin-space-3);
+    background: var(--admin-surface-muted);
+    border-radius: var(--admin-radius-sm);
+}
+
+    .rd-dates > div:last-child { text-align: right; }
+    .rd-dates strong { display: block; font-weight: 600; }
+    .rd-dates > .bi { color: var(--admin-text-muted); }
+    .rd-dates small { color: var(--admin-text-light); text-transform: capitalize; }
+
+.rd-nights {
+    padding: 2px 8px;
+    border-radius: var(--admin-radius-pill);
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    font-size: var(--admin-fs-xs);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.rd-amount {
+    font-size: var(--admin-fs-xl);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.rd-progress {
+    height: 6px;
+    border-radius: var(--admin-radius-pill);
+    background: var(--admin-neutral-bg);
+    overflow: hidden;
+}
+
+    .rd-progress > span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--admin-success);
+    }
+
+.rd-split {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--admin-space-2);
+    margin: 0;
+}
+
+    .rd-split dt { font-size: var(--admin-fs-xs); font-weight: 500; color: var(--admin-text-muted); }
+    .rd-split dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .rd-split .is-due dd { color: var(--admin-danger); }
+
+.rd-note { background: var(--admin-warning-bg); border-color: color-mix(in srgb, var(--admin-warning) 30%, transparent); }
+    .rd-note p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+
+.res-detail-footer {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.res-extra-flag {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin-left: 4px;
+    padding: 1px 6px;
+    border-radius: var(--admin-radius-pill);
+    background: var(--admin-info-bg);
+    color: var(--admin-info);
+    font-size: var(--admin-fs-xs);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* Mobil kart: "Detaylar" açılır bölümü */
+.res-card-more {
+    border-top: 1px solid var(--admin-border);
+    margin-top: var(--admin-space-3);
+    padding-top: var(--admin-space-2);
+}
+
+    .res-card-more > summary {
+        cursor: pointer;
+        font-size: var(--admin-fs-sm);
+        font-weight: 600;
+        color: var(--admin-primary);
+        padding: var(--admin-space-1) 0;
+    }
+
+    .res-card-more[open] > summary { margin-bottom: var(--admin-space-3); }
+    .res-card-more .res-detail { grid-template-columns: 1fr; }
+
+.res-guest {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+}
+
+.res-guest-name {
+    font-weight: 600;
+    color: var(--admin-text);
+    font-size: var(--admin-fs-base);
+}
+
+.res-table .res-guest-cell {
+    min-width: 140px;
+}
+
+.res-room {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: var(--admin-neutral-bg);
+    color: var(--admin-text);
+    font-size: var(--admin-fs-xs);
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+
+.res-date {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+}
+
+    .res-date small {
+        margin-left: 6px;
+        color: var(--admin-text-muted);
+        font-weight: 400;
+    }
+
+.res-nights {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.res-source {
+    color: var(--admin-text-light);
+    max-width: 110px;
+    overflow-wrap: anywhere;
+}
+
+.res-muted {
+    color: var(--admin-text-muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.res-total {
+    font-weight: 600;
+}
+
+.res-due {
+    color: var(--admin-danger);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.res-balance .pay-badge {
+    margin-top: 3px;
+}
+
+.res-table .res-balance {
+    line-height: 1.2;
+}
+
+    .res-table .res-balance > span {
+        display: block;
+    }
+
+    .res-table .res-balance .pay-badge {
+        display: inline-flex;
+    }
+
+.res-table tr.is-cancelled .res-guest-name,
+.res-table tr.is-cancelled .res-date,
+.res-table tr.is-cancelled .res-total {
+    color: var(--admin-text-muted);
+}
+
+.res-actions-col {
+    width: 1%;
+    white-space: nowrap;
+}
+
+.res-menu {
+    font-size: var(--admin-fs-sm);
+    min-width: 200px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow-lg);
+}
+
+    .res-menu .dropdown-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 38px;
+    }
+
+/* "Eski Misafir" etiketi — daha önce (acente dışı) rezervasyon yapmış misafirler */
+.returning-guest-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: var(--admin-radius-pill);
+    background: rgba(201, 169, 110, 0.16);
+    color: #7a5d17;
+    border: 1px solid rgba(201, 169, 110, 0.5);
+    font-size: 0.66rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+    .returning-guest-badge i {
+        font-size: 0.6rem;
+    }
+
+/* ===== Boş durum ===== */
+.res-empty {
+    text-align: center;
+    padding: var(--admin-space-6) var(--admin-space-4);
+}
+
+    .res-empty > .bi {
+        font-size: 2.2rem;
+        color: var(--admin-text-muted);
+    }
+
+    .res-empty h2 {
+        margin: var(--admin-space-3) 0 var(--admin-space-1);
+        font-size: var(--admin-fs-md);
+        font-weight: 600;
+    }
+
+    .res-empty p {
+        margin-bottom: var(--admin-space-4);
+        color: var(--admin-text-light);
+        font-size: var(--admin-fs-sm);
+    }
+
+/* ===== Mobil kartlar ===== */
+.res-mobile-sort {
+    display: flex;
+    align-items: center;
+    gap: var(--admin-space-2);
+    margin-bottom: var(--admin-space-3);
+}
+
+    .res-mobile-sort label {
+        flex-shrink: 0;
+        color: var(--admin-text-light);
+        font-size: var(--admin-fs-sm);
+        font-weight: 500;
+    }
+
+    .res-mobile-sort .form-select {
+        min-height: 40px;
+    }
+
+.reservation-card {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+    padding: var(--admin-space-4);
+    margin-bottom: var(--admin-space-3);
+}
+
+    .reservation-card.is-cancelled {
+        background: var(--admin-surface-muted);
+    }
+
+.reservation-card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--admin-space-2);
+    margin-bottom: var(--admin-space-3);
+}
+
+.res-card-guest {
+    min-width: 0;
+}
+
+.res-card-stay {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--admin-space-2) var(--admin-space-3);
+    padding: var(--admin-space-3) 0;
+    border-top: 1px solid var(--admin-border);
+}
+
+.res-card-dates {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--admin-space-2);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+    .res-card-dates small {
+        display: block;
+        color: var(--admin-text-muted);
+        font-size: 0.66rem;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .res-card-dates > .bi {
+        color: var(--admin-text-muted);
+    }
+
+.res-card-nights {
+    margin-left: auto;
+    padding: 2px 8px;
+    border-radius: var(--admin-radius-pill);
+    background: var(--admin-neutral-bg);
+    font-size: var(--admin-fs-xs);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.reservation-card-grid,
+.reservation-card-money {
+    display: grid;
+    gap: var(--admin-space-2);
+    padding: var(--admin-space-3) 0;
+    border-top: 1px solid var(--admin-border);
+}
+
+.reservation-card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.reservation-card-money {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+    .reservation-card-money .rc-value {
+        font-variant-numeric: tabular-nums;
+    }
+
+    .reservation-card-money .res-balance .rc-value {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 3px;
+    }
+
+.rc-label {
+    display: block;
+    font-size: 0.68rem;
+    color: var(--admin-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.rc-value {
+    display: block;
+    font-size: var(--admin-fs-base);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.reservation-card-actions {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: var(--admin-space-2);
+    padding-top: var(--admin-space-3);
+    border-top: 1px solid var(--admin-border);
+}
+
+    .reservation-card-actions .btn {
+        min-height: 44px;
+        gap: 6px;
+        width: 100%;
+    }
+
+/* Orta genişlikte hafta günü gizlenir (tablo sığsın) */
+@media (max-width: 1440px) {
+    .res-date small {
+        display: none;
+    }
+}
+
+/* ===== Dar ekran ===== */
+@media (max-width: 767px) {
+    .res-filters {
+        padding: var(--admin-space-3);
+    }
+
+    .res-search-row {
+        flex-wrap: wrap;
+    }
+
+    .res-search {
+        flex-basis: 100%;
+    }
+
+        .res-search .form-control {
+            height: 44px;
+            font-size: 16px; /* iOS yakınlaştırmasın */
+        }
+
+    .res-search-row .btn {
+        flex: 1;
+        height: 44px;
+    }
+
+    .res-adv-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+        .res-adv-grid .form-select,
+        .res-adv-grid .form-control {
+            min-height: 40px;
+        }
+
+    .res-adv-actions .btn {
+        width: 100%;
+        min-height: 44px;
+    }
+
+    /* Hızlı filtreler kendi içinde yatay kayar; sayfa taşmaz */
+    .quick-filters {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        margin: 0 calc(-1 * var(--admin-space-3));
+        padding: 2px var(--admin-space-3);
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+        .quick-filters::-webkit-scrollbar {
+            display: none;
+        }
+
+    .quick-filter-chip {
+        min-height: 38px;
+    }
+
+    .res-active-chip {
+        min-height: 36px;
+    }
+
+    .res-clear {
+        margin-left: 0;
+        min-height: 36px;
+    }
+
+    .payment-filter-summary {
+        grid-template-columns: 1fr;
+    }
+
+    .res-page-header {
+        flex-wrap: nowrap;
+        align-items: center;
+    }
+
+        .res-page-header > div:first-child {
+            min-width: 0;
+        }
+
+    .res-page-actions .btn {
+        min-height: 40px;
+        white-space: nowrap;
+    }
+}
+
+@media (max-width: 380px) {
+    .res-adv-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ===== Grup rezervasyonları (04.10.2026) =====
+   Aynı grubun satırları aynı ton + sol şerit; ton sayfadaki ilk görünme sırasıyla döner (_ReservationListPartial).
+   Renk tek başına bilgi değil: "Grup · N oda" etiketi de var. */
+.res-group-1 { --res-group-accent: var(--admin-group-1); --res-group-bg: var(--admin-group-1-bg); }
+.res-group-2 { --res-group-accent: var(--admin-group-2); --res-group-bg: var(--admin-group-2-bg); }
+.res-group-3 { --res-group-accent: var(--admin-group-3); --res-group-bg: var(--admin-group-3-bg); }
+.res-group-4 { --res-group-accent: var(--admin-group-4); --res-group-bg: var(--admin-group-4-bg); }
+.res-group-5 { --res-group-accent: var(--admin-group-5); --res-group-bg: var(--admin-group-5-bg); }
+.res-group-6 { --res-group-accent: var(--admin-group-6); --res-group-bg: var(--admin-group-6-bg); }
+
+.res-table tr.res-row.res-group > td { background: var(--res-group-bg); }
+.res-table tr.res-row.res-group:hover > td { background: color-mix(in srgb, var(--res-group-bg) 80%, var(--res-group-accent) 8%); }
+.res-table tr.res-group > td:first-child { box-shadow: inset 3px 0 0 var(--res-group-accent); }
+
+.reservation-card.res-group {
+    background: var(--res-group-bg);
+    border-left: 4px solid var(--res-group-accent);
+}
+
+.res-group-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.05rem 0.45rem;
+    border-radius: var(--admin-radius-pill);
+    border: 1px solid color-mix(in srgb, var(--res-group-accent, var(--admin-primary)) 45%, transparent);
+    background: var(--admin-white);
+    color: var(--res-group-accent, var(--admin-primary));
+    font-size: 0.66rem;
+    font-weight: 600;
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+    .res-group-badge:hover { text-decoration: underline; }
+    .res-group-badge:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); }

@@ -1,0 +1,41 @@
+/* Oda özellik ataması — /Admin/RoomFeatureAssignment/Manage/{roomId}
+   22.11.2026: görünümdeki satır içi stiller buraya taşındı (CSP satır içi style özniteliğini engeller).
+   Sıralama: tutamaçla sürükle-bırak ya da yukarı/aşağı düğmeleri (wwwroot/js/pages/admin-room-features.js). */
+
+.rfa-handle {
+    cursor: grab;
+    touch-action: none;
+}
+
+.rfa-icon {
+    color: var(--brand-accent, #C9A96E);
+}
+
+.rfa-qty {
+    width: 4rem;
+}
+
+.rfa-move .btn {
+    line-height: 1;
+    padding: 0.15rem 0.45rem;
+}
+
+.rfa-item.sortable-ghost {
+    opacity: 0.5;
+}
+
+[data-feature-sort][aria-busy="true"] {
+    opacity: 0.7;
+}
+
+/* Telefonda satır sığmazsa adet ve düğmeler alt satıra iner; ad kısalmaz. */
+@media (max-width: 575.98px) {
+    .rfa-item {
+        flex-wrap: wrap;
+        row-gap: 0.5rem;
+    }
+
+    .rfa-item .rfa-name {
+        min-width: 8rem;
+    }
+}

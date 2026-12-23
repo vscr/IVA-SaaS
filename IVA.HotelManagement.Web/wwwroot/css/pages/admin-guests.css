@@ -1,0 +1,94 @@
+/* 06.10.2026 (Faz 6.8b): Misafirler listesi ve misafir profili */
+
+.guest-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--admin-space-3);
+}
+
+.guest-search {
+    display: flex;
+    gap: var(--admin-space-2);
+    flex: 1 1 260px;
+    max-width: 420px;
+}
+
+.guest-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--admin-space-1);
+}
+
+#guestTable, #guestReservations { min-width: 0; }
+#guestTable td, #guestReservations td { font-variant-numeric: tabular-nums; }
+
+.guest-name { font-weight: 600; }
+
+.guest-next { color: var(--admin-primary); font-weight: 600; }
+
+#guestTable tr.is-blacklisted td:first-child { box-shadow: inset 3px 0 0 var(--admin-danger); }
+#guestReservations tr.is-current td { background: var(--admin-surface-muted); }
+
+.guest-pager {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--admin-space-2);
+    margin-top: var(--admin-space-3);
+    font-size: var(--admin-fs-sm);
+}
+
+    .guest-pager span:last-child { display: flex; gap: var(--admin-space-1); }
+
+.guest-count {
+    margin: var(--admin-space-3) 0 0;
+    font-size: var(--admin-fs-sm);
+}
+
+.guest-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: var(--admin-space-3);
+    margin-bottom: var(--admin-space-4);
+}
+
+.guest-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: var(--admin-space-3) var(--admin-space-4);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: #fff;
+}
+
+    .guest-stat span { font-size: var(--admin-fs-xs); color: var(--admin-text-muted); }
+    .guest-stat strong { font-size: var(--admin-fs-lg); font-variant-numeric: tabular-nums; }
+
+.guest-section-title {
+    font-size: var(--admin-fs-md);
+    font-weight: 600;
+    margin: 0 0 var(--admin-space-3);
+}
+
+    .guest-section-title span { font-weight: 400; font-size: var(--admin-fs-sm); }
+
+.guest-hint {
+    margin-top: var(--admin-space-3);
+    font-size: var(--admin-fs-xs);
+}
+
+/* Telefonda satır karttır (panel-lists.css); kara liste şeridi kartın soluna taşınır. */
+@media (max-width: 767px) {
+    #guestTable tr.is-blacklisted { box-shadow: inset 3px 0 0 var(--admin-danger); }
+    #guestTable tr.is-blacklisted td:first-child { box-shadow: none; }
+}
+
+@media (max-width: 575px) {
+    .guest-wide { display: none; }
+    .guest-search { max-width: none; }
+    .guest-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

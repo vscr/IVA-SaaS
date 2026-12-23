@@ -1,0 +1,181 @@
+@using IVA.HotelManagement.Core.Entities
+@using IVA.HotelManagement.Web.Infrastructure
+@using System.Globalization
+@model IVA.HotelManagement.Web.Models.PlatformBillingViewModel
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = $"{Model.HotelName} — Platform tahsilatları";
+    ViewData["PlatformNav"] = "hotels";
+    ViewData["PlatformCrumb"] = Model.HotelName;
+    static string MethodName(PlatformCollectionMethod method) => method switch
+    { PlatformCollectionMethod.BankTransfer => "Havale/EFT", PlatformCollectionMethod.Cash => "Nakit", PlatformCollectionMethod.Card => "Kart", _ => "Diğer" };
+    static string Iso(DateOnly? day) => day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    var statement = Model.Statement;
+    var license = Model.Subscription;
+    var zone = Model.TimeZoneId;
+}
+
+<section class="entity-head">
+    <div class="entity-head-main">
+        <span class="avatar lg @PlatformUi.ColorClass(Model.HotelName)" aria-hidden="true">@PlatformUi.Initials(Model.HotelName)</span>
+        <div class="title">
+            <h1>@Model.HotelName</h1>
+            <div class="meta"><span>Platform aboneliği için gerçekleşmiş tahsilatların TL defteri</span></div>
+        </div>
+        <div class="actions"><a class="btn" href="/Platform/@Model.HotelId"><i class="bi bi-arrow-left" aria-hidden="true"></i> Otele dön</a></div>
+    </div>
+</section>
+
+<nav class="segmented lic-tabs" aria-label="Lisans sayfaları">
+    <a href="/Platform/@Model.HotelId/Subscription"><i class="bi bi-calendar-check" aria-hidden="true"></i>Lisans</a>
+    <a class="active" aria-current="page" href="/Platform/@Model.HotelId/Billing"><i class="bi bi-receipt" aria-hidden="true"></i>Tahsilatlar</a>
+</nav>
+
+<div asp-validation-summary="All" class="alert err" id="billing-errors" role="alert"></div>
+
+@* Özet: sözleşme bedeli (lisans), net tahsilat (brüt − geri alınan), geri alınan ve son tahsilat günü. Defter lisans
+   dönemine bağlı olmadığı için "kalan borç" hesaplanmaz. *@
+<div class="kpis billing-kpis">
+    <div class="kpi muted">
+        <span class="ico" aria-hidden="true"><i class="bi bi-file-earmark-text"></i></span>
+        <div><div class="label">Dönem ücreti</div><div class="value value-sm" id="billing-fee">@(license == null ? "—" : MoneyFormat.N2(license.Fee) + " TL")</div>
+            <div class="kpi-sub">@(license == null ? "Lisans tanımlı değil" : $"{license.PeriodStart:dd.MM.yyyy} – {license.PeriodEnd:dd.MM.yyyy}")</div></div>
+    </div>
+    <div class="kpi ok">
+        <span class="ico" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
+        <div><div class="label">Net tahsilat</div><div class="value value-sm" id="billing-net">@MoneyFormat.N2(statement.Net) TL</div>
+            <div class="kpi-sub">Toplam <span id="billing-gross">@MoneyFormat.N2(statement.Gross) TL</span></div></div>
+    </div>
+    <div class="kpi @(statement.Reversed > 0 ? "warn" : "muted")">
+        <span class="ico" aria-hidden="true"><i class="bi bi-arrow-counterclockwise"></i></span>
+        <div><div class="label">Geri alınan</div><div class="value value-sm" id="billing-reversed">@MoneyFormat.N2(statement.Reversed) TL</div>
+            <div class="kpi-sub">Ters kayıtların toplamı</div></div>
+    </div>
+    <div class="kpi">
+        <span class="ico" aria-hidden="true"><i class="bi bi-calendar-check"></i></span>
+        <div><div class="label">Son tahsilat</div><div class="value value-sm" id="billing-last">@(statement.LastCollectedOn is { } last ? last.ToString("dd.MM.yyyy") : "—")</div>
+            <div class="kpi-sub">@(statement.LastCollectedOn is { } lastDay ? (Model.Today.DayNumber - lastDay.DayNumber) switch { <= 0 => "Bugün", 1 => "Dün", var n => $"{n} gün önce" } : "Henüz yok")</div></div>
+    </div>
+</div>
+
+<div class="form-layout">
+    <section class="card">
+        <div class="card-h"><div><h2><i class="bi bi-plus-circle" aria-hidden="true"></i>Tahsilat kaydet</h2><div class="sub">Bu ekran ödeme başlatmaz; gerçekleşmiş ödemeyi deftere işler.</div></div></div>
+        @if (license == null)
+        {
+            <div class="empty"><div class="ico"><i class="bi bi-calendar-plus" aria-hidden="true"></i></div><div class="big">Lisans gerekli</div><div>Önce <a href="/Platform/@Model.HotelId/Subscription">lisans tanımlayın</a>. Mevcut panel erişimi açık kalır.</div></div>
+        }
+        else
+        {
+            <form method="post" action="/Platform/@Model.HotelId/Billing/Collect" id="collectForm" data-collect-form
+                  data-today="@Iso(Model.Today)" data-period-start="@Iso(license.PeriodStart)" data-period-end="@Iso(license.PeriodEnd)">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="OperationId" value="@Model.Form.OperationId" />
+                <input type="hidden" name="ExpectedSubscriptionRevision" value="@Model.Form.ExpectedSubscriptionRevision" />
+                <input type="hidden" name="Currency" value="TRY" />
+                <div class="card-b">
+                    <div class="grid2">
+                        <div class="field">
+                            <label class="f" for="OccurredOn">Tahsilat günü</label>
+                            <div class="date-input"><i class="bi bi-calendar3" aria-hidden="true"></i><input id="OccurredOn" name="OccurredOn" type="date" value="@Iso(Model.Form.OccurredOn)" max="@Iso(Model.Today)" required aria-describedby="OccurredOnLong occurredError" /></div>
+                            <div class="date-long" id="OccurredOnLong" data-long-for="OccurredOn">@(Model.Form.OccurredOn is { } on ? PlatformUi.LongDate(on) : "Tarih seçin")</div>
+                            <div class="field-error" id="occurredError" role="alert"></div>
+                            <div class="hint">Otelin @zone saat dilimi; ileri tarih kabul edilmez.</div>
+                        </div>
+                        <div class="field">
+                            <label class="f" for="Amount">Tutar</label>
+                            <div class="suffix-input"><input id="Amount" name="Amount" type="number" inputmode="decimal" min="0.01" step="0.01" value="@Model.Form.Amount" required aria-describedby="amountHelp" /><span>TL</span></div>
+                            <div class="hint" id="amountHelp">Ondalık için nokta kullanılır (ör. 1999.95).</div>
+                            <div class="quick-row">
+                                <button type="button" class="chip" data-fill-amount="@license.Fee.ToString("0.00", CultureInfo.InvariantCulture)">Dönem ücretinin tamamı · @MoneyFormat.N2(license.Fee) TL</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="field"><label class="f" for="Method">Yöntem</label><select id="Method" name="Method" class="input-medium">
+                        @foreach (var method in Enum.GetValues<PlatformCollectionMethod>()) { <option value="@method" selected="@(Model.Form.Method == method)">@MethodName(method)</option> }
+                    </select></div>
+                    <div class="field"><label class="f" for="Note">Açıklama / dekont referansı</label><textarea id="Note" name="Note" maxlength="500" required>@Model.Form.Note</textarea></div>
+                    <div class="collect-summary" id="collectSummary" aria-live="polite" hidden><i class="bi bi-receipt" aria-hidden="true"></i><span></span></div>
+                </div>
+                <div class="card-f"><p class="hint">Kayıt, lisans süresini veya erişimini kendiliğinden değiştirmez.</p><button type="submit" class="btn btn-primary">Tahsilatı kaydet</button></div>
+            </form>
+        }
+    </section>
+
+    <aside class="card aside-card">
+        <div class="card-h"><div><h2><i class="bi bi-calendar-check" aria-hidden="true"></i>Bağlı lisans</h2></div></div>
+        <div class="card-b">
+            @if (license == null) { <p class="hint" style="margin:0">Tanımlı lisans yok.</p> }
+            else
+            {
+                <dl class="kv-list kv-stack">
+                    <div><dt>Dönem</dt><dd>@license.PeriodStart.ToString("dd.MM.yyyy") – @license.PeriodEnd.ToString("dd.MM.yyyy")</dd></div>
+                    <div><dt>Dönem ücreti</dt><dd>@MoneyFormat.N2(license.Fee) TL</dd></div>
+                    <div><dt>Lisans sürümü</dt><dd>@license.Revision</dd></div>
+                </dl>
+            }
+            <div class="divider"></div>
+            <p class="hint" style="margin:0">Platform tahsilatları otelin rezervasyon kasasından ayrıdır. Lisans süresini <a href="/Platform/@Model.HotelId/Subscription">Lisans</a> sekmesinde uzatın.</p>
+        </div>
+    </aside>
+</div>
+
+<section class="card">
+    <div class="card-h"><div><h2><i class="bi bi-list-ul" aria-hidden="true"></i>Hareketler</h2><div class="sub">Kayıtlar silinmez; düzeltme ters kayıtla yapılır. Kayıt zamanı otelin @zone saat diliminde; UTC için üzerine gelin.</div></div><div class="spacer"></div><span class="badge muted">@statement.TotalRows kayıt</span></div>
+    @if (statement.TotalRows == 0)
+    {
+        <div class="empty"><div class="ico"><i class="bi bi-receipt" aria-hidden="true"></i></div><div class="big">Henüz tahsilat yok</div><div>Kaydedilen tahsilatlar burada listelenir.</div></div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table class="table ledger">
+                <thead><tr><th>Gün</th><th class="num">Tutar</th><th>Yöntem</th><th>Açıklama</th><th>Durum</th></tr></thead>
+                <tbody>
+                @foreach (var entry in statement.Entries)
+                {
+                    var isReversal = entry.ReversalOfId != null;
+                    var isReversed = !isReversal && statement.ReversedIds.Contains(entry.Id);
+                    var created = DateTime.SpecifyKind(entry.CreatedAtUtc, DateTimeKind.Utc);
+                    <tr data-entry-id="@entry.Id" class="@(isReversal ? "is-reversal" : isReversed ? "is-reversed" : null)">
+                        <td data-label="Gün" class="ledger-day"><b>@entry.OccurredOn.ToString("dd.MM.yyyy")</b><small>Kayıt <time datetime="@created.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)" title="UTC @created.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)">@PlatformUi.HotelTime(created, zone).ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</time></small></td>
+                        <td data-label="Tutar" class="num @(entry.Amount < 0 ? "neg" : null)">@MoneyFormat.N2(entry.Amount) TL</td>
+                        <td data-label="Yöntem"><span class="pill">@MethodName(entry.Method)</span></td>
+                        <td data-label="Açıklama" class="ledger-note"><span>@entry.Note</span><small>@entry.ActorName · Lisans sürümü @entry.SubscriptionRevision</small><small class="mono" title="@entry.Id">#@entry.Id.ToString()[..8]</small></td>
+                        <td data-label="Durum" class="ledger-state">
+                            @if (isReversal) { <span class="badge danger"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Ters kayıt</span><small class="mono" title="@entry.ReversalOfId">İlk kayıt #@entry.ReversalOfId!.Value.ToString()[..8]</small> }
+                            else if (isReversed) { <span class="badge warn">Geri alındı</span> }
+                            else
+                            {
+                                <span class="badge ok">Geçerli</span>
+                                var refused = Model.Reversal?.EntryId == entry.Id ? Model.Reversal : null;
+                                <details class="reverse" id="billing-reverse-@entry.Id" open="@(refused != null)">
+                                    <summary>Tahsilatı geri al</summary>
+                                    <form method="post" action="/Platform/@Model.HotelId/Billing/Reverse" data-confirm="@MoneyFormat.N2(entry.Amount) TL tutarındaki @entry.OccurredOn.ToString("dd.MM.yyyy") tahsilatı eksi ters kayıtla geri alınacak. Bu işlem bankadan para iade etmez ve geri alınamaz. Devam edilsin mi?">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="OperationId" value="@Guid.NewGuid()" /><input type="hidden" name="EntryId" value="@entry.Id" />
+                                        <p class="hint">Eski satır korunur, tutarın tamamı eksi ters kayıtla geri alınır. Yanlış tahsilatı düzeltmek için ardından doğru tahsilatı ekleyin. Bu işlem bankadan para iade etmez.</p>
+                                        <label class="f" for="reason-@entry.Id">Geri alma nedeni</label><textarea id="reason-@entry.Id" name="Reason" maxlength="500" required>@refused?.Reason</textarea>
+                                        <button type="submit" class="btn btn-danger btn-sm">Nedenli ters kayıt ekle</button>
+                                    </form>
+                                </details>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <nav class="table-foot pager" aria-label="Tahsilat sayfaları">
+            <span>Sayfa @statement.Page / @statement.Pages · @statement.TotalRows kayıt</span>
+            <span class="spacer"></span>
+            @if (statement.Page > 1) { <a class="btn btn-sm" href="?page=@(statement.Page - 1)"><i class="bi bi-chevron-left" aria-hidden="true"></i>Önceki</a> }
+            @if (statement.Page < statement.Pages) { <a class="btn btn-sm" href="?page=@(statement.Page + 1)">Sonraki<i class="bi bi-chevron-right" aria-hidden="true"></i></a> }
+        </nav>
+    }
+</section>
+
+@section Scripts {
+    <script src="~/js/license-dates.js" asp-append-version="true"></script>
+    <script src="~/js/pages/platform-billing.js" asp-append-version="true"></script>
+}

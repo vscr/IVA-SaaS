@@ -1,0 +1,203 @@
+@model IVA.HotelManagement.Core.DTOs.CashReportDto
+@using IVA.HotelManagement.Core.Enums
+
+@{
+    ViewData["Title"] = "Kasa";
+    ViewData["ActiveMenu"] = "Cash";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    // Heritage kasa (Faz 6.2) — tahsilat defterinden okunur, ayar ve gün kapama yok.
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+    string Money(decimal amount) => (amount < 0 ? "−₺" : "₺") + Math.Abs(amount).ToString("N2", tr);
+    string D(DateTime d) => d.ToString("yyyy-MM-dd");
+    string RangeUrl(DateTime from, DateTime to) => from == to ? $"/Admin/Cash?from={D(from)}" : $"/Admin/Cash?from={D(from)}&to={D(to)}";
+
+    var today = (DateTime)ViewBag.HotelToday;
+    var monthStart = new DateTime(today.Year, today.Month, 1);
+    var quick = new (string Label, DateTime From, DateTime To)[]
+    {
+        ("Bugün", today, today),
+        ("Dün", today.AddDays(-1), today.AddDays(-1)),
+        ("Son 7 gün", today.AddDays(-6), today),
+        ("Bu ay", monthStart, today),
+        ("Geçen ay", monthStart.AddMonths(-1), monthStart.AddDays(-1))
+    };
+    var title = Model.IsSingleDay
+        ? (Model.From == today ? "Bugün, " : Model.From == today.AddDays(-1) ? "Dün, " : "") + Model.From.ToString("d MMMM yyyy, dddd", tr)
+        : $"{Model.From.ToString("d MMMM yyyy", tr)} – {Model.To.ToString("d MMMM yyyy", tr)}";
+    var canOpenReservation = ViewBag.CanOpenReservation == true;
+    var canOpenExpenses = ViewBag.CanOpenExpenses == true;
+    var excelUrl = Model.IsSingleDay ? $"/Admin/Cash/Excel?from={D(Model.From)}" : $"/Admin/Cash/Excel?from={D(Model.From)}&to={D(Model.To)}";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-cash.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h1 class="admin-page-title">Kasa</h1>
+            <p class="admin-page-subtitle">@title</p>
+        </div>
+        <a href="@excelUrl" class="btn btn-sm btn-admin-outline"><i class="bi bi-file-earmark-excel me-1"></i> Excel'e aktar</a>
+    </div>
+</div>
+
+<div class="filter-card cash-filter">
+    <div class="cash-quick" role="group" aria-label="Hızlı seçim">
+        @if (Model.IsSingleDay)
+        {
+            <a class="btn btn-sm btn-admin-outline" href="@RangeUrl(Model.From.AddDays(-1), Model.From.AddDays(-1))" aria-label="Önceki gün"><i class="bi bi-chevron-left"></i></a>
+        }
+        @foreach (var q in quick)
+        {
+            var active = q.From == Model.From && q.To == Model.To;
+            <a class="btn btn-sm @(active ? "btn-admin-primary" : "btn-admin-outline")" href="@RangeUrl(q.From, q.To)"
+               aria-current="@(active ? "true" : null)">@q.Label</a>
+        }
+        @if (Model.IsSingleDay && Model.From < today)
+        {
+            <a class="btn btn-sm btn-admin-outline" href="@RangeUrl(Model.From.AddDays(1), Model.From.AddDays(1))" aria-label="Sonraki gün"><i class="bi bi-chevron-right"></i></a>
+        }
+    </div>
+    <form method="get" action="/Admin/Cash" class="cash-range">
+        <div class="cash-field">
+            <label class="filter-label" for="cashFrom">Başlangıç</label>
+            <input type="date" id="cashFrom" name="from" value="@D(Model.From)" class="form-control form-control-sm" required />
+        </div>
+        <div class="cash-field">
+            <label class="filter-label" for="cashTo">Bitiş</label>
+            <input type="date" id="cashTo" name="to" value="@D(Model.To)" class="form-control form-control-sm" />
+        </div>
+        <button type="submit" class="btn btn-sm btn-admin-primary">Göster</button>
+    </form>
+</div>
+
+<!-- Yönteme göre özet -->
+<div class="table-card cash-summary">
+    <div class="table-responsive">
+        <table class="admin-table" id="cashSummary">
+            <thead>
+                <tr>
+                    <th>Yöntem</th>
+                    <th class="text-end cash-wide">Giren</th>
+                    <th class="text-end cash-wide">İade / geri alma</th>
+                    <th class="text-end">Net</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Methods.Count == 0)
+                {
+                    <tr><td colspan="4" class="text-muted">Bu tarihte tahsilat ya da iade yok.</td></tr>
+                }
+                @foreach (var m in Model.Methods)
+                {
+                    <tr>
+                        <td>@m.Name</td>
+                        <td class="text-end cash-wide">@Money(m.In)</td>
+                        <td class="text-end cash-wide">@(m.Out == 0 ? "–" : Money(m.Out))</td>
+                        <td class="text-end"><strong>@Money(m.Net)</strong></td>
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr class="cash-total">
+                    <td>Toplam tahsilat</td>
+                    <td class="text-end cash-wide">@Money(Model.TotalIn)</td>
+                    <td class="text-end cash-wide">@(Model.TotalOut == 0 ? "–" : Money(Model.TotalOut))</td>
+                    <td class="text-end"><strong>@Money(Model.Net)</strong></td>
+                </tr>
+                <tr>
+                    <td>
+                        Gider
+                        @if (Model.ExpenseCount > 0)
+                        {
+                            <small class="text-muted">(@Model.ExpenseCount kayıt)</small>
+                            @if (canOpenExpenses)
+                            {
+                                <a href="/Admin/Expense?DateFrom=@D(Model.From)&DateTo=@D(Model.To)" class="small">Giderleri gör</a>
+                            }
+                        }
+                    </td>
+                    <td class="cash-wide" colspan="2"></td>
+                    <td class="text-end">@(Model.Expenses == 0 ? "–" : Money(-Model.Expenses))</td>
+                </tr>
+                <tr class="cash-net">
+                    <td>Tahsilat − gider</td>
+                    <td class="cash-wide" colspan="2"></td>
+                    <td class="text-end"><strong>@Money(Model.NetAfterExpenses)</strong></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    <p class="cash-hint">"Önceki kayıt" satırları (tahsilat defterinden önce girilmiş ödemeler) kasaya sayılmaz.</p>
+</div>
+
+<!-- Hareketler -->
+<div class="table-card">
+    <h2 class="cash-section-title">Hareketler <span class="text-muted">@Model.Entries.Count</span></h2>
+    @if (Model.Entries.Count == 0)
+    {
+        <p class="text-muted mb-0">Hareket yok.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="admin-table" id="cashEntries">
+                <thead>
+                    <tr>
+                        <th>@(Model.IsSingleDay ? "Saat" : "Gün")</th>
+                        <th>Rezervasyon</th>
+                        <th class="cash-wide">Tür</th>
+                        <th class="cash-wide">Yöntem</th>
+                        <th class="text-end">Tutar</th>
+                        <th class="d-none d-md-table-cell">Kaydeden</th>
+                        <th class="d-none d-lg-table-cell">Not</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var e in Model.Entries)
+                    {
+                        // Geçmiş güne girilen tahsilatta girildiği an da görünür.
+                        var sameDay = e.EnteredAt.Date == e.Date;
+                        <tr class="@(e.Amount < 0 ? "is-out" : null)">
+                            <td class="text-nowrap">
+                                @if (Model.IsSingleDay)
+                                {
+                                    @(sameDay ? e.EnteredAt.ToString("HH:mm") : "–")
+                                }
+                                else
+                                {
+                                    @e.Date.ToString("dd.MM.yyyy")
+                                }
+                                @if (!sameDay)
+                                {
+                                    <small class="d-block text-muted">girildi @e.EnteredAt.ToString("dd.MM HH:mm")</small>
+                                }
+                            </td>
+                            <td>
+                                @if (canOpenReservation)
+                                {
+                                    <a href="/Admin/ReservationManagement/Detail/@e.ReservationId#paymentLedger">#@e.ReservationId</a>
+                                }
+                                else
+                                {
+                                    <span>#@e.ReservationId</span>
+                                }
+                                @e.GuestName
+                                <small class="text-muted">· @e.RoomCode</small>
+                                <small class="d-block d-sm-none text-muted">@e.KindName · @e.MethodName</small>
+                            </td>
+                            <td class="cash-wide">@e.KindName</td>
+                            <td class="cash-wide">@e.MethodName</td>
+                            <td class="text-end text-nowrap"><strong>@Money(e.Amount)</strong></td>
+                            <td class="d-none d-md-table-cell"><small class="text-muted">@(e.CreatedBy ?? "–")</small></td>
+                            <td class="d-none d-lg-table-cell"><small>@e.Note</small></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

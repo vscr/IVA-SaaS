@@ -1,0 +1,74 @@
+/* Ortak kısa bildirim (toast), 13.11.2026: platform konsolu, otel paneli ve kurulum sihirbazı.
+   Davranış wwwroot/js/toast.js; renkler panel/platform CSS'inden bağımsızdır (her düzende aynı görünür). */
+.iva-toast-stack {
+    --toast-top: 72px;
+    position: fixed;
+    top: var(--toast-top);
+    right: 16px;
+    z-index: 1090;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(400px, calc(100vw - 32px));
+    pointer-events: none;
+}
+
+.iva-toast {
+    --toast-accent: #2563eb;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 8px 11px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(15, 23, 42, .08);
+    border-left: 4px solid var(--toast-accent);
+    background: #fff;
+    color: #0f172a;
+    font: 500 14px/1.45 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, .16), 0 2px 6px rgba(15, 23, 42, .08);
+    pointer-events: auto;
+    animation: iva-toast-in .18s ease-out;
+}
+
+    .iva-toast.is-success { --toast-accent: #16a34a; }
+    .iva-toast.is-info { --toast-accent: #2563eb; }
+    .iva-toast.is-warning { --toast-accent: #d97706; }
+    .iva-toast.is-error { --toast-accent: #dc2626; }
+    .iva-toast.is-leaving { animation: iva-toast-out .15s ease-in forwards; }
+
+.iva-toast-icon { flex: 0 0 auto; font-size: 1.1rem; line-height: 1.25; color: var(--toast-accent); }
+/* Uzun metin (iade/KBS notları) satıra sarılır; satır sonları korunur. */
+.iva-toast-text { flex: 1 1 auto; min-width: 0; white-space: pre-line; overflow-wrap: anywhere; }
+
+.iva-toast-close {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    margin: -4px 0 -4px 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: #64748b;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+    .iva-toast-close:hover { color: #0f172a; background: rgba(15, 23, 42, .06); }
+    .iva-toast-close:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
+
+@keyframes iva-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes iva-toast-out { to { opacity: 0; transform: translateY(-6px); } }
+
+/* Telefon: üstte, kenarlardan 12px boşlukla tam genişlik. */
+@media (max-width: 576px) {
+    .iva-toast-stack { left: 12px; right: 12px; width: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .iva-toast, .iva-toast.is-leaving { animation: none; }
+}
+
+@media print {
+    .iva-toast-stack { display: none; }
+}

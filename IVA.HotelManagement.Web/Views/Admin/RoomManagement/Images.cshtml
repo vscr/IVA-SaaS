@@ -1,0 +1,361 @@
+@model List<IVA.HotelManagement.Core.DTOs.RoomImageDto>
+
+@{
+    ViewData["Title"] = "Fotoğraf Yönetimi";
+    ViewData["ActiveMenu"] = "Rooms";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var room = ViewBag.Room as IVA.HotelManagement.Core.DTOs.RoomDetailDto;
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h1 class="admin-page-title">
+                Oda @room?.RoomCode — Medya
+            </h1>
+            <p class="admin-page-subtitle">
+                @Model.Count(m => !m.IsVideo) fotoğraf, @Model.Count(m => m.IsVideo) video yüklendi
+            </p>
+        </div>
+        <a href="/Admin/RoomManagement" class="btn btn-sm btn-admin-outline">
+            <i class="bi bi-arrow-left me-1"></i> Odalara Dön
+        </a>
+    </div>
+</div>
+
+
+<!-- Yükleme Alanı -->
+<div class="table-card mb-4" style="padding: 1.5rem;">
+    <h6 style="font-weight:600; margin-bottom:1rem;">
+        <i class="bi bi-cloud-upload me-1"></i> Fotoğraf Yükle
+    </h6>
+    <form asp-controller="RoomManagement" asp-action="UploadImages" method="post"
+          enctype="multipart/form-data" id="uploadForm">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="roomId" value="@room?.Id" />
+
+        <div class="upload-drop-zone" id="dropZone">
+            <i class="bi bi-images" style="font-size:2.5rem; color:var(--admin-primary); opacity:0.5;"></i>
+            <p style="margin:0.8rem 0 0.3rem; font-weight:500;">
+                Fotoğrafları sürükleyip bırakın veya seçin
+            </p>
+            <small class="text-muted">JPG, PNG, WEBP — max 10 MB | MP4, MOV, WEBM — max 80 MB | tek seferde toplam 80 MB</small>
+
+            <input type="file" name="photos" id="photoInput" multiple
+                   accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,.webm"
+                   class="form-control form-control-sm mt-3"
+                   style="max-width:400px; margin:0 auto;" />
+        </div>
+
+        <div id="uploadLimitError" class="alert alert-danger mt-3" role="alert" style="display:none;"></div>
+
+        <!-- Önizleme -->
+        <div id="previewArea" class="image-preview-grid" style="display:none;"></div>
+
+        <div class="text-center mt-3" id="uploadActions" style="display:none;">
+            <button type="submit" class="btn btn-sm btn-admin-primary">
+                <i class="bi bi-cloud-upload me-1"></i>
+                <span id="uploadBtnText">Yükle</span>
+            </button>
+            <button type="button" class="btn btn-sm btn-admin-outline ms-2" onclick="clearPreviews()">
+                <i class="bi bi-x-lg me-1"></i> Temizle
+            </button>
+        </div>
+    </form>
+</div>
+
+<!-- Mevcut Fotoğraflar -->
+@if (Model.Any())
+{
+    <div class="table-card">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 style="font-weight:600; margin:0;">
+                <i class="bi bi-grid me-1"></i> Mevcut Fotoğraflar
+            </h6>
+            <small class="text-muted">Sürükleyerek sıralayabilirsiniz</small>
+        </div>
+
+        <div class="room-images-grid" id="imageGrid">
+            @foreach (var img in Model)
+            {
+                <div class="room-image-card" data-id="@img.Id">
+                    <div class="room-image-drag-handle">
+                        <i class="bi bi-grip-vertical"></i>
+                    </div>
+
+                    <div class="room-image-preview">
+                        @if (img.IsVideo)
+                        {
+                            <video src="@img.FilePath" controls muted
+                                   style="width:100%; height:100%; object-fit:cover;">
+                            </video>
+                            <span class="cover-badge" style="background:#1B2A4A;">
+                                <i class="bi bi-play-fill me-1"></i>Video
+                            </span>
+                        }
+                        else
+                        {
+                            <img src="@img.FilePath" alt="@(img.AltText ?? img.FileName)" loading="lazy" />
+                            @if (img.IsCover)
+                            {
+                                <span class="cover-badge">
+                                    <i class="bi bi-star-fill me-1"></i>Kapak
+                                </span>
+                            }
+                        }
+                    </div>
+
+                    <div class="room-image-info">
+                        <input type="text" class="form-control form-control-sm alt-text-input"
+                               placeholder="Alt text (SEO)"
+                               value="@img.AltText"
+                               data-id="@img.Id"
+                               onblur="updateAltText(this)" />
+
+                        <div class="room-image-meta">
+                            <small class="text-muted">@img.FileSizeText</small>
+                            <small class="text-muted">Sıra: @img.DisplayOrder</small>
+                        </div>
+
+                        <div class="room-image-actions">
+                            @if (!img.IsCover && !img.IsVideo)
+                            {
+                                <form asp-controller="RoomManagement" asp-action="SetCover"
+                                      asp-route-id="@img.Id" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="roomId" value="@room?.Id" />
+                                    <button type="submit" class="btn-action" title="Kapak Yap">
+                                        <i class="bi bi-star"></i>
+                                    </button>
+                                </form>
+                            }
+
+                            <form asp-controller="RoomManagement" asp-action="DeleteImage"
+                                  asp-route-id="@img.Id" method="post" class="d-inline"
+                                  data-confirm="Bu fotoğrafı silmek istediğinize emin misiniz?">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="roomId" value="@room?.Id" />
+                                <button type="submit" class="btn-action" title="Sil"
+                                        style="color:#c62828;">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="table-card text-center py-5">
+        <i class="bi bi-image" style="font-size:3rem; color:var(--admin-text-muted); opacity:0.4;"></i>
+        <p class="mt-2 text-muted" style="font-size:0.88rem;">
+            Henüz fotoğraf yüklenmemiş.
+        </p>
+    </div>
+}
+
+@section Scripts {
+    <script>
+        // ===== Drag & Drop Upload =====
+        const dropZone = document.getElementById('dropZone');
+        const photoInput = document.getElementById('photoInput');
+        const previewArea = document.getElementById('previewArea');
+        const uploadActions = document.getElementById('uploadActions');
+
+        ['dragenter', 'dragover'].forEach(e => {
+            dropZone.addEventListener(e, (ev) => {
+                ev.preventDefault();
+                dropZone.classList.add('drag-over');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(e => {
+            dropZone.addEventListener(e, (ev) => {
+                ev.preventDefault();
+                dropZone.classList.remove('drag-over');
+            });
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            const dt = e.dataTransfer;
+            photoInput.files = dt.files;
+            showPreviews(dt.files);
+        });
+
+        photoInput.addEventListener('change', function() {
+            showPreviews(this.files);
+        });
+
+        // Sunucu ve Cloudflare sınırları; aşan dosya gönderilmez (büyük gönderim sayfayı dakikalarca kilitliyordu).
+        const imageLimit = @IVA.HotelManagement.Infrastructure.Services.FileUploadService.MaxImageSize;
+        const videoLimit = @IVA.HotelManagement.Infrastructure.Services.FileUploadService.MaxVideoSize;
+        const batchLimit = @IVA.HotelManagement.Web.Infrastructure.UploadLimits.MaximumBatchBytes;
+        const limitError = document.getElementById('uploadLimitError');
+        const megabytes = size => (size / 1024 / 1024).toFixed(1) + ' MB';
+
+        function sizeProblems(files) {
+            const problems = [];
+            let total = 0;
+            Array.from(files).forEach(file => {
+                total += file.size;
+                const limit = file.type.startsWith('video/') ? videoLimit : imageLimit;
+                if (file.size > limit) problems.push(`${file.name}: ${megabytes(file.size)} (sınır ${megabytes(limit)})`);
+            });
+            if (total > batchLimit) problems.push(`Toplam ${megabytes(total)} (tek seferde sınır ${megabytes(batchLimit)}); dosyaları gruplar halinde yükleyin.`);
+            return problems;
+        }
+
+        function showLimitProblems(problems) {
+            limitError.replaceChildren();
+            if (problems.length === 0) { limitError.style.display = 'none'; return; }
+            const title = document.createElement('div');
+            title.className = 'fw-semibold';
+            title.textContent = 'Bu dosyalar yüklenemez:';
+            limitError.appendChild(title);
+            problems.forEach(problem => {
+                const line = document.createElement('div');
+                line.textContent = problem;
+                limitError.appendChild(line);
+            });
+            limitError.style.display = 'block';
+        }
+
+        function showPreviews(files) {
+            previewArea.replaceChildren();
+            const problems = sizeProblems(files);
+            showLimitProblems(problems);
+            if (files.length === 0) {
+                previewArea.style.display = 'none';
+                uploadActions.style.display = 'none';
+                return;
+            }
+
+            previewArea.style.display = 'grid';
+            uploadActions.style.display = problems.length === 0 ? 'block' : 'none';
+            document.getElementById('uploadBtnText').textContent = `${files.length} Dosya Yükle`;
+
+            Array.from(files).forEach(file => {
+                const isVideo = file.type.startsWith('video/');
+                const isImage = file.type.startsWith('image/');
+                if (!isVideo && !isImage) return;
+
+                const div = document.createElement('div');
+                div.className = 'preview-item';
+                // Object URL dosyayı belleğe okumaz; base64 önizleme büyük dosyada sekmeyi kilitler.
+                const media = document.createElement(isVideo ? 'video' : 'img');
+                media.src = URL.createObjectURL(file);
+                if (isVideo) {
+                    media.muted = true;
+                    media.style.cssText = 'width:100%; height:120px; object-fit:cover; border-radius:6px;';
+                } else {
+                    media.alt = 'preview';
+                }
+                const name = document.createElement('small');
+                name.textContent = file.name;
+                const size = document.createElement('small');
+                size.className = 'text-muted';
+                size.textContent = megabytes(file.size);
+                div.append(media, name, size);
+                previewArea.appendChild(div);
+            });
+        }
+
+        function clearPreviews() {
+            photoInput.value = '';
+            previewArea.replaceChildren();
+            previewArea.style.display = 'none';
+            uploadActions.style.display = 'none';
+            showLimitProblems([]);
+        }
+
+        // ===== Upload Form Submit =====
+        document.getElementById('uploadForm').addEventListener('submit', function(e) {
+            const problems = sizeProblems(photoInput.files);
+            if (problems.length > 0) {
+                e.preventDefault();
+                showLimitProblems(problems);
+                return;
+            }
+            const btn = this.querySelector('[type="submit"]');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="bi bi-hourglass-split me-1"></i> Yükleniyor...';
+        });
+
+        // ===== Drag & Drop Reorder =====
+        const grid = document.getElementById('imageGrid');
+        if (grid) {
+            let dragEl = null;
+
+            grid.querySelectorAll('.room-image-card').forEach(card => {
+                card.setAttribute('draggable', true);
+
+                card.addEventListener('dragstart', function(e) {
+                    dragEl = this;
+                    this.classList.add('dragging');
+                    e.dataTransfer.effectAllowed = 'move';
+                });
+
+                card.addEventListener('dragend', function() {
+                    this.classList.remove('dragging');
+                    saveOrder();
+                });
+
+                card.addEventListener('dragover', function(e) {
+                    e.preventDefault();
+                    const rect = this.getBoundingClientRect();
+                    const midX = rect.left + rect.width / 2;
+                    if (e.clientX < midX) {
+                        grid.insertBefore(dragEl, this);
+                    } else {
+                        grid.insertBefore(dragEl, this.nextSibling);
+                    }
+                });
+            });
+        }
+
+        function saveOrder() {
+            const cards = document.querySelectorAll('.room-image-card');
+            const imageIds = Array.from(cards).map(c => parseInt(c.dataset.id));
+
+            fetch('/Admin/RoomManagement/ReorderImages', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]').value
+                },
+                body: JSON.stringify({
+                    roomId: @room?.Id,
+                    imageIds: imageIds
+                })
+            })
+            .then(r => r.json())
+            .then(data => {
+                if (data.success) {
+                    // Sıra numaralarını güncelle
+                    cards.forEach((card, i) => {
+                        const meta = card.querySelector('.room-image-meta small:last-child');
+                        if (meta) meta.textContent = 'Sıra: ' + i;
+                    });
+                }
+            });
+        }
+
+        // ===== Alt Text Update =====
+        function updateAltText(input) {
+            const imageId = input.dataset.id;
+            const altText = input.value.trim();
+
+            fetch('/Admin/RoomManagement/UpdateAltText', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'RequestVerificationToken': document.querySelector('input[name="__RequestVerificationToken"]').value
+                },
+                body: JSON.stringify({ imageId: parseInt(imageId), altText: altText })
+            });
+        }
+    </script>
+}

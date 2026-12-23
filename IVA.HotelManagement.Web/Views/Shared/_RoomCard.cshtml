@@ -1,0 +1,80 @@
+@model RoomCardViewModel
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+
+@{
+    var room = Model.Room;
+    var result = room == null;
+    var title = room == null ? "" : RoomGrouping.DisplayName(room, Model.Count);
+    var cover = room == null ? null : RoomGrouping.Cover(room);
+    var image = cover?.FilePath ?? room?.ImageUrl;
+    var hasImage = !string.IsNullOrWhiteSpace(image);
+    var amenities = room == null ? [] : RoomGrouping.Amenities(room).ToArray();
+    var facts = room == null ? "" : RoomGrouping.Facts(room);
+    var detailUrl = room == null ? null : T.Url($"/Room/Details/{room.Id}");
+    var sizes = "(max-width: 575px) 100vw, (max-width: 991px) 50vw, 33vw";
+}
+<article class="guest-room-card guest-room-card--@Model.Variant @(result ? "rw-room" : null)" data-room-card="@Model.Variant">
+    <div class="guest-room-card-media">
+        <img data-card-image src="@(!hasImage ? null : MediaUrl.Image(image, 640, 480))"
+             srcset="@(!hasImage ? null : $"{MediaUrl.Image(image, 480, 360)} 480w, {MediaUrl.Image(image, 640, 480)} 640w, {MediaUrl.Image(image, 960, 720)} 960w")"
+             sizes="@sizes" alt="@(cover?.AltText ?? title)" width="640" height="480" loading="lazy" decoding="async" hidden="@(!hasImage)" />
+        <div class="guest-room-card-placeholder" data-card-placeholder aria-hidden="true" hidden="@hasImage"><i class="bi bi-image"></i></div>
+        <span class="guest-room-card-badge" data-card-breakfast hidden="@(room?.PriceIncludesBreakfast != true)">
+            <i class="bi bi-cup-hot" aria-hidden="true"></i> @T["rooms.price_includes_breakfast"]
+        </span>
+    </div>
+    <div class="guest-room-card-body">
+        <h3 class="guest-room-card-name" data-card-name>@title</h3>
+        <p class="guest-room-card-facts" data-card-facts title="@facts" hidden="@(facts.Length == 0)">@facts</p>
+        <p class="guest-room-card-count" data-card-count hidden="@(Model.Count < 2)">@Model.CountLabel</p>
+        <p class="guest-room-card-capacity"><i class="bi bi-people" aria-hidden="true"></i>
+            <span data-card-capacity>@(room == null ? "" : RoomGrouping.CapacityLabel(T, room))</span>
+        </p>
+        <ul class="guest-room-card-amenities" data-card-amenities hidden="@(amenities.Length == 0)">
+            @foreach (var amenity in amenities.Take(3))
+            {
+                <li title="@amenity.Name"><i class="@amenity.IconClass" aria-hidden="true"></i><span class="visually-hidden">@amenity.Name</span></li>
+            }
+            @if (amenities.Length > 3)
+            {
+                <li>+@(amenities.Length - 3)</li>
+            }
+        </ul>
+        @if (!result && !string.IsNullOrWhiteSpace(room!.Description))
+        {
+            <p class="guest-room-card-description">@room.Description</p>
+        }
+        <p class="guest-room-card-taxes" data-card-taxes hidden="@(!Model.TaxesIncluded)">@T["rooms.price_includes_taxes"]</p>
+        @if (result)
+        {
+            <p class="rw-partial-note" data-card-note hidden></p>
+        }
+    </div>
+    <div class="guest-room-card-footer">
+        <p class="guest-room-card-price">
+            @if (result)
+            {
+                <strong data-plan-price></strong> <span data-card-stay></span>
+            }
+            else
+            {
+                <strong data-tl-price="@room!.CurrentPrice">@T["common.currency_symbol"]@MoneyFormat.Display(room.CurrentPrice)</strong>
+                <span>@T["rooms.per_night"]</span>
+            }
+        </p>
+        @if (result)
+        {
+            <p class="guest-room-card-policy" data-card-policy hidden></p>
+            <div data-card-action></div>
+            <button type="button" class="guest-room-card-details" data-room-info>@T["rooms.details"]</button>
+            <div data-card-assignments></div>
+        }
+        else
+        {
+            <div class="guest-room-card-actions">
+                <a class="guest-room-card-primary" href="@T.Url($"/Reservation/Create?roomId={room!.Id}")">@T["rooms.book_now"]</a>
+                <a class="guest-room-card-details" href="@detailUrl">@T["rooms.details"]</a>
+            </div>
+        }
+    </div>
+</article>

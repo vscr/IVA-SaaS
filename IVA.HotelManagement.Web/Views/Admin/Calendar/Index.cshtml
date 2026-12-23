@@ -1,0 +1,410 @@
+@{
+    ViewData["Title"] = "Doluluk Takvimi";
+    Layout = "_AdminLayout";
+
+    // Heritage Doluluk Takvimi (tasarım T3j; css/pages/admin-calendar.css birebir, js/pages/admin-calendar.js uyarlama).
+    // SaaS farkları: ön büro (Staff) yalnız görür (düzen, filtre ve gezinti açık; kapatma/rezervasyon yok);
+    // 16.11.2026: "Günlük Konaklama Durumu" bölümü kaldırıldı; giriş/çıkış, WhatsApp ve tahsilat Bugün sayfasındaki
+    // günlük durum kartında (Views/Admin/Dashboard/Index.cshtml, aynı UpdateDailyStatus uç noktası);
+    // azami çocuk sayısı Site Ayarları'ndan; tahsilat rezervasyon detayındaki Tahsilatlar bölümünden; hızlı düzenlemedeki Sil
+    // yalnız Admin ve kalıcı siler.
+    var currentYear = (int)ViewBag.Year;
+    var currentMonth = (int)ViewBag.Month;
+    var maximumChildCount = (int?)ViewBag.MaximumChildCount ?? 4;
+    var childMaxAge = (int?)ViewBag.ChildMaxAge ?? 12;
+    var isStaff = IVA.HotelManagement.Web.Infrastructure.StaffAccess.IsStaffOnly(User);
+    // Heritage tanım listeleri: kaynak / ödeme seçenekleri (aktifler; kayıttaki pasif değer JS ile eklenir)
+    var sources = (IReadOnlyList<IVA.HotelManagement.Core.Entities.LookupItem>)ViewBag.Sources;
+    var payments = (IReadOnlyList<IVA.HotelManagement.Core.Entities.LookupItem>)ViewBag.PaymentMethods;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-calendar.css" asp-append-version="true" />
+    @* 26.11.2026: gün bilgi penceresi Bugün sayfasının rezervasyon önizlemesiyle ortak kurallar (.dash-sheet, .rp-*). *@
+    <link rel="stylesheet" href="~/css/pages/admin-reservation-sheet.css" asp-append-version="true" />
+}
+
+<div class="admin-page calendar-admin-page calendar-compact">
+
+    <div class="calendar-main-section" id="calMainSection">
+    @* 24.09.2026: Çok odalı otellerde (14+) tüm odaların ay kartını alt alta basmak
+       kullanılamaz hale geliyordu. Düzen seçici + oda filtresi eklendi; tercih tarayıcıda
+       saklanır. Tablo düzeni satır = oda, sütun = gün. *@
+    <div class="calendar-toolbar">
+            <div class="calendar-toolbar-heading">
+                <h1>Doluluk Takvimi</h1>
+                <p>Oda bazlı doluluk ve fiyat takibi</p>
+            </div>
+            @if (!isStaff)
+            {
+                <button type="button" class="btn btn-admin-primary btn-sm" onclick="openBulkBlock()">
+                    <i class="bi bi-calendar-range me-1" aria-hidden="true"></i> Toplu satışa aç / kapat
+                </button>
+            }
+            @* 26.11.2026: gün listesi kaldırıldı; telefonda varsayılan tablo. Tablo ve kart her ekranda seçilebilir. *@
+            <div class="btn-group btn-group-sm" role="group" aria-label="Takvim düzeni">
+                <button type="button" class="btn btn-outline-secondary" id="layoutTableBtn"
+                        onclick="setCalendarLayout('table')">
+                    <i class="bi bi-table me-1"></i> Tablo
+                </button>
+                <button type="button" class="btn btn-outline-secondary" id="layoutCardsBtn"
+                        onclick="setCalendarLayout('cards')">
+                    <i class="bi bi-grid-3x3-gap me-1"></i> Kart
+                </button>
+            </div>
+
+            <div class="dropdown">
+                <button class="btn btn-outline-secondary btn-sm dropdown-toggle" type="button"
+                        data-bs-toggle="dropdown" data-bs-auto-close="outside">
+                    <i class="bi bi-funnel me-1"></i> <span id="roomFilterLabel">Tüm odalar</span>
+                </button>
+                <div class="dropdown-menu dropdown-menu-end p-2" style="max-height:340px; overflow:auto; min-width:240px;">
+                    <div class="d-flex gap-2 mb-2">
+                        <button type="button" class="btn btn-sm btn-light flex-fill" onclick="selectAllRooms(true)">Tümü</button>
+                        <button type="button" class="btn btn-sm btn-light flex-fill" onclick="selectAllRooms(false)">Hiçbiri</button>
+                    </div>
+                    <div id="roomFilterList"></div>
+                </div>
+            </div>
+    </div>
+
+    <!-- Ay okları dışta; hafta ve gün okları yalnız tablo düzeninde. 03.10.2026: 1 günlük oklar eklendi;
+         simge sayısı adım büyüklüğünü gösterir (ay <<<, hafta <<, gün <).
+         04.10.2026: metin yerine ince, iç içe geçen chevron simgeleri (.cal-chevrons). -->
+    <div class="cal-legend-bar cal-navigation" id="calLegendBar" aria-label="Takvim tarih aralığı">
+        <button type="button" class="btn btn-outline-secondary btn-sm cal-month-btn"
+                onclick="changeMonth(-1)" title="Önceki ay" aria-label="Önceki ay"><span class="cal-chevrons" aria-hidden="true"><i class="bi bi-chevron-left"></i><i class="bi bi-chevron-left"></i><i class="bi bi-chevron-left"></i></span></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm cal-range-btn"
+                onclick="shiftTableRange(-1)" title="7 gün geri" aria-label="7 gün geri"><span class="cal-chevrons" aria-hidden="true"><i class="bi bi-chevron-left"></i><i class="bi bi-chevron-left"></i></span></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm cal-range-btn"
+                onclick="shiftTableRange(-1, 1)" title="1 gün geri" aria-label="1 gün geri"><span class="cal-chevrons" aria-hidden="true"><i class="bi bi-chevron-left"></i></span></button>
+        <div class="calendar-period" aria-live="polite" aria-atomic="true">
+            <h2 id="monthTitle">Yükleniyor...</h2>
+            <p id="occupancySummary"></p>
+        </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm cal-range-btn"
+                onclick="shiftTableRange(1, 1)" title="1 gün ileri" aria-label="1 gün ileri"><span class="cal-chevrons" aria-hidden="true"><i class="bi bi-chevron-right"></i></span></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm cal-range-btn"
+                onclick="shiftTableRange(1)" title="7 gün ileri" aria-label="7 gün ileri"><span class="cal-chevrons" aria-hidden="true"><i class="bi bi-chevron-right"></i><i class="bi bi-chevron-right"></i></span></button>
+        <button type="button" class="btn btn-outline-secondary btn-sm cal-month-btn"
+                onclick="changeMonth(1)" title="Sonraki ay" aria-label="Sonraki ay"><span class="cal-chevrons" aria-hidden="true"><i class="bi bi-chevron-right"></i><i class="bi bi-chevron-right"></i><i class="bi bi-chevron-right"></i></span></button>
+    </div>
+
+    <!-- TAKVİM GRID -->
+    <div id="calendarContainer">
+        <div class="text-center py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2 text-muted">Takvim yükleniyor...</p>
+        </div>
+    </div>
+    @* 05.11.2026: tablo düzeni rezervasyon şeritleriyle çizilir; açıklaması ayrı. Hangisinin görüneceğini CSS seçer
+       (#calendarContainer.cal-layout-table / .cal-layout-cards). *@
+    <div class="cal-status-legend cal-legend-table" aria-label="Takvim şerit açıklamaları">
+        <span><span class="cal-legend-pill tone-pending">Onay bekliyor</span></span>
+        <span><span class="cal-legend-pill tone-confirmed">Onaylı</span></span>
+        <span><span class="cal-legend-pill tone-staying">Konaklıyor</span></span>
+        <span><span class="cal-legend-pill tone-done">Çıkış yaptı</span></span>
+        <span><span class="cal-legend-pill tone-closed">Kapalı</span></span>
+        <span><span class="cal-legend cal-legend-past" aria-hidden="true"></span> Geçmiş</span>
+    </div>
+    <div class="cal-status-legend cal-legend-cards" aria-label="Takvim renk açıklamaları">
+        <span><span class="cal-legend" style="background:#dcfce7; border:1px solid #22c55e;"></span> Müsait</span>
+        <span><span class="cal-legend" style="background:#fecaca; border:1px solid #ef4444;"></span> Dolu</span>
+        <span><span class="cal-legend" style="background:#f3e8ff; border:1px dashed #a855f7;"></span> Kapalı</span>
+        <span><span class="cal-legend" style="background:#e5e7eb;"></span> Geçmiş</span>
+    </div>
+    </div>
+</div>
+
+<!-- GÜN BİLGİ PENCERESİ (26.11.2026): Bugün sayfasının rezervasyon önizlemesiyle aynı pencere (.dash-sheet; telefonda alttan
+     açılır). İçerik admin-calendar.js'ten: rezervasyonlu günde /Admin/Calendar/ReservationSheet, diğer günlerde
+     admin-calendar-sheet.js. Başlık içerikteki #resPreviewTitle. -->
+<div class="modal fade dash-sheet" id="dayDetailModal" tabindex="-1" aria-labelledby="resPreviewTitle" aria-modal="true" role="dialog">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="dash-sheet-grip" aria-hidden="true"><span></span></div>
+            <button type="button" class="dash-sheet-close" data-bs-dismiss="modal" aria-label="Kapat"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            <div class="dash-sheet-body" id="dayDetailBody" aria-live="polite"></div>
+        </div>
+    </div>
+</div>
+
+<!-- HIZLI REZERVASYON MODAL -->
+<div class="modal fade" id="quickReservationModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-0 px-4 pt-4">
+                <h6 class="modal-title fw-bold" id="quickResTitle" style="font-size:0.95rem;"></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body px-4 pb-2 pt-3">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-500">Misafir Adı *</label>
+                        <input type="text" id="qr_guestName" class="form-control form-control-sm"
+                               placeholder="örn: Ahmet Yılmaz" />
+                    </div>
+                    <div class="col-8">
+                        <label class="form-label small fw-500">Telefon</label>
+                        <input type="text" id="qr_guestPhone" class="form-control form-control-sm"
+                               placeholder="+90 5XX XXX XX XX" />
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-500">Kişi *</label>
+                        <input type="number" id="qr_guestCount" class="form-control form-control-sm"
+                               value="2" min="1" step="1" />
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-500">Çocuk</label>
+                        <input type="number" id="qr_childCount" class="form-control form-control-sm"
+                               value="0" min="0" max="@maximumChildCount" step="1" title="0-@childMaxAge yaş; yaş bantları: Konaklama ve Rezervasyon Kuralları → Çocuk Politikası" />
+                    </div>
+                    <div class="col-12 row g-2 mx-0 px-0" id="qr_childAges" hidden></div>
+                    <div class="col-6">
+                        <label class="form-label small fw-500">Giriş</label>
+                        <input type="date" id="qr_checkIn" class="form-control form-control-sm" readonly />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-500">Çıkış *</label>
+                        <input type="date" id="qr_checkOut" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-500">Kaynak</label>
+                        <select id="qr_source" class="form-select form-select-sm">
+                            @foreach (var s in sources.Where(x => x.IsActive))
+                            {
+                                <option value="@s.Code">@s.NameTr</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-500">Ödeme</label>
+                        <select id="qr_paymentMethod" class="form-select form-select-sm">
+                            @foreach (var p in payments.Where(x => x.IsActive))
+                            {
+                                <option value="@p.Code">@p.NameTr</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-500">Toplam (₺)</label>
+                        <input type="number" id="qr_totalPrice" class="form-control form-control-sm"
+                               value="0" min="0" step="100" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-500" for="qr_paidAmount">Alınan ön ödeme (₺)</label>
+                        <input type="number" id="qr_paidAmount" class="form-control form-control-sm"
+                               value="0" min="0" step="0.01" inputmode="decimal" />
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-500">Not</label>
+                        <textarea id="qr_notes" class="form-control form-control-sm" rows="2"></textarea>
+                    </div>
+                    <div class="col-12">
+                        <div id="qr_error" class="alert alert-danger py-2 px-3 small mb-0" style="display:none;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 px-4 pb-4 pt-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">İptal</button>
+                <button type="button" class="btn btn-sm btn-admin-primary" onclick="submitQuickReservation()">
+                    <i class="bi bi-calendar-plus me-1"></i> Ekle
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- HIZLI DÜZENLEME MODAL -->
+<div class="modal fade" id="quickEditModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-0 px-4 pt-4">
+                <h6 class="modal-title fw-bold" id="quickEditTitle" style="font-size:0.95rem;"></h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body px-4 pb-2 pt-3">
+                <input type="hidden" id="qe_reservationId" />
+                <div id="qe_externalNotice" class="alert alert-warning py-2 px-3 small mb-3" style="display:none;">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Bu rezervasyon dış platformdan (Booking/Airbnb) geldiği için sadece
+                    misafir adı, fiyat, ödenen tutar ve not düzenlenebilir.
+                </div>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-500">Misafir Adı *</label>
+                        <input type="text" id="qe_guestName" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-8">
+                        <label class="form-label small fw-500">Telefon</label>
+                        <input type="text" id="qe_guestPhone" class="form-control form-control-sm"
+                               placeholder="+90 5XX XXX XX XX" />
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-500">Kişi *</label>
+                        <input type="number" id="qe_guestCount" class="form-control form-control-sm"
+                               value="1" min="1" step="1" />
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-500">Çocuk</label>
+                        <input type="number" id="qe_childCount" class="form-control form-control-sm"
+                               value="0" min="0" max="@maximumChildCount" step="1" title="0-@childMaxAge yaş; yaş bantları: Konaklama ve Rezervasyon Kuralları → Çocuk Politikası" />
+                    </div>
+                    <div class="col-12 row g-2 mx-0 px-0" id="qe_childAges" hidden></div>
+                    <div class="col-6">
+                        <label class="form-label small fw-500">Giriş</label>
+                        <input type="date" id="qe_checkIn" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-500">Çıkış</label>
+                        <input type="date" id="qe_checkOut" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-500">Kaynak</label>
+                        <select id="qe_source" class="form-select form-select-sm">
+                            @foreach (var s in sources.Where(x => x.IsActive))
+                            {
+                                <option value="@s.Code">@s.NameTr</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-500">Ödeme</label>
+                        <select id="qe_paymentMethod" class="form-select form-select-sm">
+                            @foreach (var p in payments.Where(x => x.IsActive))
+                            {
+                                <option value="@p.Code">@p.NameTr</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-500">Toplam (₺)</label>
+                        <input type="number" id="qe_totalPrice" class="form-control form-control-sm"
+                               min="0" step="100" />
+                    </div>
+                    <div class="col-4">
+                        @* 05.10.2026 (Faz 6.1): alınan tutar yalnız tahsilatla değişir. *@
+                        <span class="form-label small fw-500 d-block">Alınan</span>
+                        <div class="small" id="qe_paidInfo">—</div>
+                        @* SaaS: tahsilat penceresi yok; rezervasyon detayındaki Tahsilatlar bölümü yeni sekmede açılır. *@
+                        <a class="btn btn-link btn-sm p-0 text-success" id="qe_collectBtn" hidden target="_blank" rel="noopener">
+                            <i class="bi bi-cash-coin me-1"></i>Tahsilat al
+                        </a>
+                    </div>
+                    <div class="col-4">
+                        <label class="form-label small fw-500">Durum</label>
+                        <select id="qe_status" class="form-select form-select-sm">
+                            <option value="0">Bekliyor</option>
+                            <option value="1">Onaylandı</option>
+                            <option value="2">Giriş Yapıldı</option>
+                            <option value="3">Çıkış Yapıldı</option>
+                            <option value="4">İptal</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-500">Not</label>
+                        <textarea id="qe_notes" class="form-control form-control-sm" rows="2"></textarea>
+                    </div>
+                    <div class="col-12">
+                        <div id="qe_error" class="alert alert-danger py-2 px-3 small mb-0" style="display:none;"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 px-4 pb-4 pt-2 justify-content-between">
+                @if (ViewBag.CanDeleteReservations == true)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="qe_deleteBtn"
+                            onclick="submitQuickDelete()">
+                        <i class="bi bi-trash me-1"></i> Sil
+                    </button>
+                }
+                else
+                {
+                    <span></span>
+                }
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">İptal</button>
+                    <button type="button" class="btn btn-sm btn-admin-primary" onclick="submitQuickEdit()">
+                        <i class="bi bi-check-lg me-1"></i> Kaydet
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===== TOPLU SATIŞA AÇ / KAPAT MODAL ===== -->
+<div class="modal fade" id="bulkBlockModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-0 pb-0 px-4 pt-4">
+                <h6 class="modal-title fw-bold" style="font-size:0.95rem;">
+                    <i class="bi bi-calendar-range me-1"></i> Toplu satışa aç / kapat
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body px-4 pb-2 pt-3">
+                <div class="mb-3">
+                    <label class="form-label small fw-500 d-flex justify-content-between align-items-center mb-1">
+                        <span>Odalar *</span>
+                        <a href="javascript:void(0)" class="small text-decoration-none" onclick="bulkToggleAllRooms()">Tümünü seç / kaldır</a>
+                    </label>
+                    <div class="d-flex flex-wrap gap-2" id="bulkRoomList">
+                        @foreach (var room in ViewBag.Rooms)
+                        {
+                            <label class="bulk-room-chip">
+                                <input type="checkbox" class="bulk-room-cb" value="@room.Id" />
+                                <span>@room.RoomCode</span>
+                            </label>
+                        }
+                    </div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-500">Başlangıç *</label>
+                        <input type="date" id="bulk_start" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-500">Bitiş * <span class="text-muted">(dahil)</span></label>
+                        <input type="date" id="bulk_end" class="form-control form-control-sm" />
+                    </div>
+                </div>
+                <div class="form-text small mt-2">
+                    <i class="bi bi-info-circle me-1"></i>Rezervasyonlu, zaten kapalı ve geçmiş günler atlanır.
+                    "Satışa aç" yalnız elle yapılan kapatmaları kaldırır (Booking/Airbnb'ye dokunmaz).
+                </div>
+                <div id="bulk_result" class="alert py-2 px-3 small mt-3 mb-0" style="display:none;"></div>
+            </div>
+            <div class="modal-footer border-0 px-4 pb-4 pt-2 justify-content-between">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Vazgeç</button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-success" id="bulk_unblockBtn" onclick="submitBulkRange('unblock')">
+                        <i class="bi bi-unlock me-1"></i> Satışa aç
+                    </button>
+                    <button type="button" class="btn btn-sm btn-admin-primary" id="bulk_blockBtn" onclick="submitBulkRange('block')">
+                        <i class="bi bi-lock me-1"></i> Satışa kapat
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@Html.AntiForgeryToken()
+
+<script>
+    window.AdminCalendarConfig = {
+        year: @currentYear,
+        month: @currentMonth,
+        roomCount: @(((IEnumerable<object>)ViewBag.Rooms).Count()),
+        bookingExtranetHotelId: '@(ViewBag.BookingExtranetHotelId ?? "")',
+        staffOnly: @(isStaff ? "true" : "false"),
+        // kod → ad (şerit açıklaması ve hızlı formlardaki pasif seçenek)
+        sourceNames: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(sources.ToDictionary(s => s.Code, s => s.NameTr))),
+        paymentNames: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(payments.ToDictionary(p => p.Code, p => p.NameTr)))
+    };
+</script>
+<partial name="_ChildAgesConfig" />
+<script src="~/js/pages/admin-calendar-bars.js" asp-append-version="true"></script>
+<script src="~/js/pages/admin-calendar-sheet.js" asp-append-version="true"></script>
+<script src="~/js/pages/admin-calendar.js" asp-append-version="true"></script>

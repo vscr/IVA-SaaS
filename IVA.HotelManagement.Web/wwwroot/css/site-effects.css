@@ -1,0 +1,165 @@
+/* =====================================================================
+   Misafir sitesi efektleri (docs/GUEST_HEADER_EFFECTS.md §3) — kendi kodumuz, kütüphane yok.
+   site-effects.js ile birlikte; yalnız _Layout yükler. "Hareketi azalt" tercihinde belirme, parallax, hero
+   yakınlaşması ve hero girişi kapalı; içerik hemen görünür. Gizleme yalnız html.js-reveal varken (site-effects.js
+   ilk ekranın altındaki öğelere .reveal-pending verir). Yön için yalnız mantıksal kurallar / --site-dir.
+   ===================================================================== */
+
+/* ----- Kaydırınca belirme ----- */
+html.js-reveal .reveal-pending {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+}
+
+    html.js-reveal .reveal-pending[data-reveal="left"] {
+        transform: translate3d(calc(-24px * var(--site-dir, 1)), 0, 0);
+    }
+
+    html.js-reveal .reveal-pending[data-reveal="right"] {
+        transform: translate3d(calc(24px * var(--site-dir, 1)), 0, 0);
+    }
+
+/* Telefonda yandan gelme yok: dar ekranda yatay kaydırma çubuğu açmasın. */
+@media (max-width: 767.98px) {
+    html.js-reveal .reveal-pending[data-reveal="left"],
+    html.js-reveal .reveal-pending[data-reveal="right"] {
+        transform: translate3d(0, 28px, 0);
+    }
+}
+
+html.js-reveal .reveal-run {
+    transition: opacity 0.7s ease, transform 0.75s cubic-bezier(.2, .7, .2, 1);
+    transition-delay: var(--reveal-delay, 0ms);
+}
+
+@media print, (prefers-reduced-motion: reduce) {
+    html.js-reveal .reveal-pending {
+        opacity: 1;
+        transform: none;
+    }
+
+    html.js-reveal .reveal-run {
+        transition: none;
+    }
+}
+
+/* ----- Hero: yakınlaşma (Ken Burns), giriş ve parallax ----- */
+@media (prefers-reduced-motion: no-preference) {
+    /* Etkin slayt 6 sn'de %100 → %106; sönen slayt son ölçekte kalır (geçişte sıçrama yok). */
+    .hero-slider .hero-background-image {
+        transform: scale(1.06);
+    }
+
+    .hero-slider .hero-slide.is-active .hero-background-image {
+        animation: site-kenburns 6s linear both;
+    }
+
+    /* Arama kutusu ve slayt noktaları sırayla yukarı kayarak gelir. */
+    .hero-slider .hero-search {
+        animation: site-hero-rise 0.8s cubic-bezier(.2, .7, .2, 1) 0.15s both;
+    }
+
+    .hero-slider .hero-dots {
+        animation: site-hero-fade 0.6s ease 0.55s both;
+    }
+}
+
+@keyframes site-kenburns {
+    from { transform: scale(1); }
+    to { transform: scale(1.06); }
+}
+
+@keyframes site-hero-rise {
+    from { opacity: 0; transform: translate3d(0, 24px, 0); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes site-hero-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* Parallax: site-effects.js yalnız masaüstü/tablette ve hareket tercihi izin verirken .is-parallax ekler. */
+.is-parallax .hero-slide,
+.is-parallax > .page-header-bg {
+    transform: translate3d(0, var(--parallax-y, 0px), 0);
+    will-change: transform;
+}
+
+/* ----- Oda kartı hover: görsel %4 yakınlaşır (site.css), kart hafif yükselir, ok kayar ----- */
+@media (hover: hover) and (pointer: fine) {
+    /* Ray yatay kaydırmalı (taşma gizli): yükselen kart kırpılmasın diye dikey pay; yerleşim değişmez. */
+    .rail {
+        padding-block: 0.5rem;
+        margin-block: -0.5rem;
+    }
+
+    .room-tile {
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+
+        .room-tile:hover,
+        .room-tile:focus-visible {
+            transform: translateY(-4px);
+            box-shadow: var(--shadow-lg);
+        }
+
+    .room-list-card:hover {
+        transform: translateY(-3px);
+    }
+
+    .btn-room-view i,
+    .btn-room-reserve i {
+        display: inline-block;
+        transition: transform 0.2s ease;
+    }
+
+    .btn-room-view:hover i,
+    .btn-room-reserve:hover i {
+        transform: translateX(calc(3px * var(--site-dir, 1)));
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .room-tile,
+    .room-tile:hover,
+    .room-list-card:hover {
+        transform: none;
+    }
+}
+
+/* ----- Yukarı çık: ilerleme halkası ----- */
+.sticky-top-btn {
+    position: relative;
+}
+
+.sticky-top-ring {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    transform: rotate(-90deg);
+    pointer-events: none;
+}
+
+.sticky-top-ring-track,
+.sticky-top-ring-bar {
+    fill: none;
+    stroke-width: 2.5;
+}
+
+.sticky-top-ring-track {
+    stroke: color-mix(in srgb, var(--iva-accent-ink) 22%, transparent);
+}
+
+.sticky-top-ring-bar {
+    stroke: var(--iva-accent-ink);
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.1s linear;
+}
+
+[dir="rtl"] .sticky-top-ring {
+    transform: rotate(-90deg) scaleY(-1);
+}

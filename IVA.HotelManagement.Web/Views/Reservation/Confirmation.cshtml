@@ -1,0 +1,570 @@
+@model IVA.HotelManagement.Core.DTOs.ReservationConfirmDto
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SettingService
+
+@{
+    ViewData["Title"] = T["confirmation.title"];
+    string? BoardText(IVA.HotelManagement.Core.DTOs.ReservationConfirmDto c) =>
+        IVA.HotelManagement.Core.Helpers.BoardTypes.Describe(c.BoardType, c.BreakfastIncluded, key => T[key]);
+
+    // Arapçada Miladi takvim (ar-SA varsayılanı Hicri) — bkz. DisplayCulture.
+    var culture = IVA.HotelManagement.Core.Helpers.DisplayCulture.For(T.Lang);
+    // Giriş/çıkış saati otel genelinde tek ayar (ReservationController.Confirmation); PDF ve e-postayla aynı biçim.
+    var stayPolicy = (ViewBag.StayPolicy as IVA.HotelManagement.Core.Helpers.StayPolicy) ?? IVA.HotelManagement.Core.Helpers.StayPolicy.Default;
+
+    var ccMinutes = ViewBag.TimeoutCreditCard;
+    var btHours = ViewBag.TimeoutBankTransfer;
+    var wuHours = ViewBag.TimeoutWesternUnion;
+    var paymentOnlineEnabled = (ViewBag.PaymentOnlineEnabled as bool?) ?? false;
+    var pdfConfirmationEnabled = (ViewBag.PdfConfirmationEnabled as bool?) ?? false;
+
+    string ResCode(int id) => IVA.HotelManagement.Core.Helpers.ReservationCode.Format((string?)ViewBag.ReservationCodePrefix, id);
+    var resCode = ResCode(Model.ReservationId);
+    // Misafir erişim belirteci (?t=) taşıyan bağlantılar; dil önekli (Heritage: önceden önek yoktu, EN/AR sayfadan
+    // açılan ödeme ve PDF Türkçe geliyordu).
+    var tokenQuery = IVA.HotelManagement.Infrastructure.Services.GuestAccessTokens.Query(Model.AccessToken);
+    string WithQuery(string url, string extra) => url + (url.Contains('?') ? "&" : "?") + extra;
+
+    var waNumber = new string(((string)(ViewBag.WhatsAppNumber ?? "")).Where(char.IsDigit).ToArray());
+    var currentUrl = $"{Context.Request.Scheme}://{Context.Request.Host}{Context.Request.PathBase}{Context.Request.Path}{Context.Request.QueryString}";
+    var waMessage = SafeFormat(T["whatsapp.request_message"], resCode, currentUrl);
+    var waUrl = $"https://wa.me/{waNumber}?text={Uri.EscapeDataString(waMessage)}";
+
+    var allConfirmations = (ViewBag.AllConfirmations as List<IVA.HotelManagement.Core.DTOs.ReservationConfirmDto>) ?? new List<IVA.HotelManagement.Core.DTOs.ReservationConfirmDto>();
+    var isMultiRoom = allConfirmations.Count > 1;
+    var totalAllRooms = isMultiRoom ? allConfirmations.Sum(c => c.TotalPrice) : Model.TotalPrice;
+    var paidAllRooms = isMultiRoom ? allConfirmations.Sum(c => c.PaidAmount) : Model.PaidAmount;
+    var remainingAll = totalAllRooms - paidAllRooms;
+
+    // "(Oda ELW-01)" her dilde Türkçe basılıyordu; kod dile bağlı etiket istemez.
+    string RoomLabel(string? name, string? code) =>
+        string.IsNullOrWhiteSpace(code) ? name ?? "" : $"{name} · {code}";
+
+    // Kartla ödeme alınamadıysa "rezervasyonunuz alındı" denmez (satış 5b): durum ödeme kayıtlarından okunur,
+    // yenilemede kaybolmaz. "Kontrol ediliyor"da misafir yeniden ödeme yapmamalı; ödeme düğmeleri gizlenir.
+    var cardState = Model.CardPaymentState;
+    var cardUnpaid = cardState is IVA.HotelManagement.Core.Helpers.GuestCardPaymentState.Failed or IVA.HotelManagement.Core.Helpers.GuestCardPaymentState.Awaiting;
+    var cardChecking = cardState == IVA.HotelManagement.Core.Helpers.GuestCardPaymentState.Checking;
+    var cardDeadline = ViewBag.CardPaymentDeadline as DateTime?;
+    var termsAcceptedLocal = ViewBag.TermsAcceptedLocal as DateTime?;
+    // Eski kurulumlarda yeni anahtarlar henüz seed edilmemiş olabilir (iptal ve ödemesiz onay metinleri).
+    string CancelledText(string key, string tr, string en, string ar)
+    {
+        var translated = T[key];
+        return translated == $"[{key}]" ? T.Lang switch { "en" => en, "ar" => ar, _ => tr } : translated;
+    }
+}
+
+@functions {
+    private static string SafeFormat(string template, params object?[] args)
+    {
+        if (string.IsNullOrWhiteSpace(template))
+            return string.Empty;
+
+        try
+        {
+            return string.Format(template, args);
+        }
+        catch (FormatException)
+        {
+            // Çeviri metninde hatalı/eksik {0}, {1} placeholder varsa sayfa patlamasın.
+            // Verilen argümanları değiştirebildiklerimizi değiştir, diğer placeholder'ları temizle.
+            var result = template;
+            for (var i = 0; i < args.Length; i++)
+                result = result.Replace("{" + i + "}", args[i]?.ToString() ?? string.Empty);
+
+            return System.Text.RegularExpressions.Regex.Replace(result, @"\{\d+(:[^}]*)?\}", string.Empty);
+        }
+    }
+}
+
+<!-- ===== PAGE HEADER ===== -->
+<section class="page-header">
+    <div class="container">
+        @if (Model.StatusRaw == "Confirmed")
+        {
+            <h1 class="page-header-title">@T["confirmation.confirmed_title"]</h1>
+            @* Panelden açılan onaylı rezervasyonda ödeme olmayabilir; "Ödemeniz alındı" yalnız ödeme kaydı varsa yazılır. *@
+            <p class="page-header-subtitle">@(paidAllRooms > 0
+                ? T["confirmation.confirmed_subtitle"]
+                : CancelledText("confirmation.confirmed_subtitle_unpaid", "Rezervasyonunuz onaylandı. Sizi ağırlamaktan mutluluk duyacağız.", "Your reservation is confirmed. We look forward to hosting you.", "تم تأكيد حجزك. يسعدنا استضافتك."))</p>
+        }
+        else if (Model.StatusRaw == "Cancelled")
+        {
+            <h1 class="page-header-title">@CancelledText("confirmation.cancelled_generic_title", "Rezervasyon İptal Edildi", "Reservation Cancelled", "تم إلغاء الحجز")</h1>
+            <p class="page-header-subtitle">@CancelledText("confirmation.cancelled_generic_subtitle", "Bu rezervasyon iptal edildi.", "This reservation has been cancelled.", "تم إلغاء هذا الحجز.")</p>
+        }
+        else if (Model.StatusRaw == "NoShow")
+        {
+            <h1 class="page-header-title">@T["confirmation.noshow_title"]</h1>
+            <p class="page-header-subtitle">@T["confirmation.noshow_subtitle"]</p>
+        }
+        else if (cardUnpaid)
+        {
+            <h1 class="page-header-title">@T["confirmation.card_failed_header"]</h1>
+            <p class="page-header-subtitle">@T["confirmation.card_failed_subtitle"]</p>
+        }
+        else if (cardChecking)
+        {
+            <h1 class="page-header-title">@T["confirmation.card_checking_header"]</h1>
+            <p class="page-header-subtitle">@T["confirmation.card_failed_subtitle"]</p>
+        }
+        else
+        {
+            <h1 class="page-header-title">@T["confirmation.received"]</h1>
+            <p class="page-header-subtitle">@T["confirmation.success"]</p>
+        }
+    </div>
+</section>
+
+<!-- ===== CONFIRMATION CARD ===== -->
+<section class="confirmation-section">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="confirmation-card @(Model.StatusRaw is "Cancelled" or "NoShow" ? "is-cancelled" : cardUnpaid || cardChecking ? "is-payment-pending" : "")">
+
+                    <!-- İkon -->
+                    <div class="confirmation-icon">
+                        @if (Model.StatusRaw is "Cancelled" or "NoShow")
+                        {
+                            <i class="bi bi-x-lg"></i>
+                        }
+                        else if (cardUnpaid)
+                        {
+                            <i class="bi bi-exclamation-lg"></i>
+                        }
+                        else if (cardChecking)
+                        {
+                            <i class="bi bi-hourglass-split"></i>
+                        }
+                        else
+                        {
+                            <i class="bi bi-check-lg"></i>
+                        }
+                    </div>
+
+                    @if (cardUnpaid || cardChecking)
+                    {
+                        var failed = cardState == IVA.HotelManagement.Core.Helpers.GuestCardPaymentState.Failed;
+                        <h3 class="confirmation-title">@(cardChecking ? T["confirmation.card_checking_header"] : failed ? T["confirmation.card_failed_title"] : T["confirmation.card_awaiting_title"])</h3>
+                        <p class="confirmation-subtitle">@(cardChecking ? T["confirmation.card_checking_text"] : failed ? T["confirmation.card_failed_text"] : T["confirmation.card_awaiting_text"])</p>
+                        @if (TempData["ErrorMessage"] != null)
+                        {
+                            <div class="alert alert-danger mt-3" role="alert" style="border-radius:8px;">
+                                <i class="bi bi-exclamation-circle me-2"></i>@TempData["ErrorMessage"]
+                            </div>
+                        }
+                        @if (cardUnpaid && paymentOnlineEnabled && remainingAll >= 1
+                            && Model.StatusRaw is ("Pending" or "Confirmed" or "CheckedIn"))
+                        {
+                            <div class="confirmation-cta confirmation-cta-top">
+                                <a href="@(T.Url($"/Payment/Checkout/{Model.ReservationId}") + tokenQuery)" class="btn btn-conf-pay" id="cardRetryPay">
+                                    <i class="bi bi-credit-card"></i>
+                                    @(failed ? T["payment.retry_button"] : T["payment.online_pay_button"]) (@T["common.currency_symbol"]@MoneyFormat.Display(remainingAll))
+                                </a>
+                            </div>
+                        }
+                        @if (cardUnpaid)
+                        {
+                            <p class="confirmation-deadline">
+                                <i class="bi bi-clock-history me-1"></i>
+                                @(cardDeadline.HasValue ? SafeFormat(T["confirmation.card_deadline"], cardDeadline.Value.ToString("HH:mm")) : T["confirmation.card_deadline_soon"])
+                            </p>
+                        }
+                    }
+                    else
+                    {
+                        <h3 class="confirmation-title">@T["confirmation.thanks"], @Model.GuestName!</h3>
+                        <p class="confirmation-subtitle">@T["confirmation.message"]</p>
+                    }
+
+                    <!-- Referans Numarası -->
+                    <div class="confirmation-ref">
+                        <span class="ref-label">@T["confirmation.reservation_no"]</span>
+                        @if (isMultiRoom)
+                        {
+                            <span class="ref-number">
+                                @string.Join(" + ", allConfirmations.Select(c => ResCode(c.ReservationId)))
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="ref-number">@resCode</span>
+                        }
+                    </div>
+
+                    <!-- ===== DETAY TABLOSU ===== -->
+                    <div class="confirmation-details">
+
+                        <!-- Oda(lar) -->
+                        @if (isMultiRoom)
+                        {
+                            <div class="detail-row">
+                                <span class="detail-label"><i class="bi bi-house-door me-2"></i>@T["email.field.villa"]</span>
+                                <div class="detail-value">
+                                    @foreach (var c in allConfirmations)
+                                    {
+                                        <div>@RoomLabel(c.RoomName, c.RoomCode) — @T["common.currency_symbol"]@MoneyFormat.Display(c.TotalPrice)</div>
+                                        @if (BoardText(c) is { } roomBoard)
+                                        {
+                                            <div class="small text-muted" data-board-row>@T["board.label"]: @roomBoard</div>
+                                        }
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="detail-row">
+                                <span class="detail-label"><i class="bi bi-house-door me-2"></i>@T["email.field.villa"]</span>
+                                <span class="detail-value">@RoomLabel(Model.RoomName, Model.RoomCode)</span>
+                            </div>
+                            @* Pansiyon: dondurulan koddan misafirin dilinde (docs/RATE_PLAN_BOARD_TYPES.md §7). *@
+                            @if (BoardText(Model) is { } board)
+                            {
+                                <div class="detail-row" data-board-row>
+                                    <span class="detail-label"><i class="bi bi-cup-hot me-2"></i>@T["board.label"]</span>
+                                    <span class="detail-value">@board</span>
+                                </div>
+                            }
+                        }
+
+                        <!-- Giriş / Çıkış -->
+                        <div class="detail-row">
+                            <span class="detail-label"><i class="bi bi-calendar-event me-2"></i>@T["reservation.checkin"]</span>
+                            <span class="detail-value">@Model.CheckInDate.ToString("dd MMMM yyyy, dddd", culture) @stayPolicy.CheckInText</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label"><i class="bi bi-calendar-x me-2"></i>@T["reservation.checkout"]</span>
+                            <span class="detail-value">@Model.CheckOutDate.ToString("dd MMMM yyyy, dddd", culture) @stayPolicy.CheckOutText</span>
+                        </div>
+                        <div class="detail-row">
+                            <span class="detail-label"><i class="bi bi-moon-stars me-2"></i>@T["reservation.nights"]</span>
+                            <span class="detail-value">@Model.NightCount @T["reservation.night_unit"]</span>
+                        </div>
+
+                        <!-- Kişi Sayısı -->
+                        <div class="detail-row">
+                            <span class="detail-label"><i class="bi bi-people me-2"></i>@T["reservation.guest_count"]</span>
+                            @* SaaS: GuestCount yalnız yetişkin; çocuk varsa ayrı yazılır (Heritage toplam kişi basar). *@
+                            @{
+                                var adults = isMultiRoom ? allConfirmations.Sum(c => c.GuestCount) : Model.GuestCount;
+                                var children = isMultiRoom ? allConfirmations.Sum(c => c.ChildCount) : Model.ChildCount;
+                            }
+                            @if (children > 0)
+                            {
+                                <span class="detail-value">@T["reservation.adult_count"]: @adults, @T["reservation.child_count"]: @children</span>
+                            }
+                            else
+                            {
+                                <span class="detail-value">@GuestCountLabel.Persons(T, adults)</span>
+                            }
+                        </div>
+
+                        <!-- Ödeme Yöntemi -->
+                        <div class="detail-row">
+                            <span class="detail-label"><i class="bi bi-credit-card me-2"></i>@T["reservation.payment_method"]</span>
+                            <span class="detail-value">@Model.PaymentMethod</span>
+                        </div>
+
+                        <!-- İletişim -->
+                        @if (!string.IsNullOrEmpty(Model.GuestPhone))
+                        {
+                            <div class="detail-row">
+                                <span class="detail-label"><i class="bi bi-telephone me-2"></i>@T["reservation.guest_phone"]</span>
+                                <span class="detail-value"><bdi dir="ltr">@Model.GuestPhone</bdi></span>
+                            </div>
+                        }
+                        @if (!string.IsNullOrEmpty(Model.GuestEmail))
+                        {
+                            <div class="detail-row">
+                                <span class="detail-label"><i class="bi bi-envelope me-2"></i>@T["reservation.guest_email"]</span>
+                                <span class="detail-value"><bdi dir="ltr">@Model.GuestEmail</bdi></span>
+                            </div>
+                        }
+
+                        @* İptal / ön ödeme koşulu — rezervasyon anında dondurulmuş hali.
+                           Otel koşullarını sonradan değiştirse de burada gösterilen değişmez. Grupta odaların koşulu aynıysa
+                           metin bir kez yazılır; farklıysa (ör. bir oda Standart, biri iade edilmez — fiyat testi H2) her oda
+                           kendi kısa satırı ve tam metniyle. Toplam ön ödeme odaların dondurulmuş tutarlarının toplamıdır (SaaS). *@
+                        @{
+                            var roomTerms = allConfirmations.Select(c => new IVA.HotelManagement.Core.Helpers.RoomPolicySummary.Terms(
+                                c.NonRefundable, c.FreeCancellationUntil, c.PrepaymentAmount, c.CancellationPolicyText)).ToList();
+                            var roomsDiffer = isMultiRoom && IVA.HotelManagement.Core.Helpers.RoomPolicySummary.Differ(roomTerms);
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.CancellationPolicyText) || roomsDiffer)
+                        {
+                            var prepaymentAllRooms = isMultiRoom ? allConfirmations.Sum(c => c.PrepaymentAmount) : Model.PrepaymentAmount;
+                            <div class="detail-row">
+                                <span class="detail-label"><i class="bi bi-calendar-x me-2"></i>@T["policy.title"]</span>
+                                <span class="detail-value">
+                                    @if (roomsDiffer)
+                                    {
+                                        for (var i = 0; i < allConfirmations.Count; i++)
+                                        {
+                                            var c = allConfirmations[i];
+                                            <div data-room-policy="@c.ReservationId">
+                                                <strong>@RoomLabel(c.RoomName, c.RoomCode)</strong>:
+                                                @(IVA.HotelManagement.Core.Helpers.RoomPolicySummary.Recorded(roomTerms[i])
+                                                    ? IVA.HotelManagement.Core.Helpers.RoomPolicySummary.Short(roomTerms[i], key => T[key], T.Lang, DateTime.Today)
+                                                    : "—")
+                                            </div>
+                                            @if (!string.IsNullOrWhiteSpace(c.CancellationPolicyText))
+                                            {
+                                                <div class="small text-muted mb-1" data-room-policy-text="@c.ReservationId">
+                                                    @foreach (var line in c.CancellationPolicyText.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                                                    {
+                                                        <div>@line.Trim()</div>
+                                                    }
+                                                </div>
+                                            }
+                                        }
+                                    }
+                                    else
+                                    {
+                                        @foreach (var line in Model.CancellationPolicyText!.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                                        {
+                                            <div>@line.Trim()</div>
+                                        }
+                                    }
+                                    @if (isMultiRoom && prepaymentAllRooms > 0)
+                                    {
+                                        <div>@T["policy.prepayment_total"]: @T["common.currency_symbol"]@MoneyFormat.Display(prepaymentAllRooms)</div>
+                                    }
+                                    <div class="text-muted" style="font-size:0.78rem; margin-top:0.35rem;">
+                                        @T["policy.frozen_note"]
+                                    </div>
+                                </span>
+                            </div>
+                        }
+
+                        @if (Model.TermsAcceptedAt.HasValue)
+                        {
+                            <div class="detail-row">
+                                <span class="detail-label"><i class="bi bi-patch-check me-2"></i>@T["reservation.terms_accepted"]</span>
+                                <span class="detail-value">@((termsAcceptedLocal ?? Model.TermsAcceptedAt.Value).ToString("dd.MM.yyyy HH:mm"))</span>
+                            </div>
+                        }
+
+                        <!-- Notlar — sadece tek oda veya ilk oda -->
+                        @if (!string.IsNullOrEmpty(Model.Notes) && !isMultiRoom)
+                        {
+                            <div class="detail-row">
+                                <span class="detail-label"><i class="bi bi-chat-dots me-2"></i>@T["reservation.notes"]</span>
+                                <span class="detail-value">@Model.Notes</span>
+                            </div>
+                        }
+
+                        <!-- Toplam Fiyat -->
+                        <div class="detail-row total">
+                            <span class="detail-label"><i class="bi bi-cash-stack me-2"></i>@T["reservation.total_price"]</span>
+                            <span class="detail-value">@T["common.currency_symbol"]@MoneyFormat.Display(totalAllRooms)</span>
+                        </div>
+
+                        @* 03.10.2026 (3.3/K6): vergi dökümü — rezervasyonda dondurulan oranlarla (döküm kapalıyken alınmışsa yok). *@
+                        @{
+                            var taxRows = (isMultiRoom ? allConfirmations : new List<IVA.HotelManagement.Core.DTOs.ReservationConfirmDto> { Model })
+                                .Select(c => (c.TaxVatRate, c.TaxAccommodationRate, c.TotalPrice, c.ExtrasTotal));
+                            var taxBreakdown = IVA.HotelManagement.Core.Helpers.TaxBreakdown.ForReservations(taxRows);
+                        }
+                        @if (taxBreakdown != null)
+                        {
+                            <div class="detail-row" data-tax-breakdown>
+                                <span class="detail-label"><i class="bi bi-receipt me-2"></i>@T["tax.title"]</span>
+                                <span class="detail-value"></span>
+                            </div>
+                            @foreach (var line in IVA.HotelManagement.Web.Infrastructure.TaxLines.For(taxBreakdown, T))
+                            {
+                                <div class="detail-row" style="font-size:0.88em;">
+                                    <span class="detail-label ps-4">@line.Label</span>
+                                    <span class="detail-value">@T["common.currency_symbol"]@line.Amount.ToString("N2", culture)</span>
+                                </div>
+                            }
+                        }
+
+                        @if (paidAllRooms > 0)
+                        {
+                            <div class="detail-row">
+                                <span class="detail-label"><i class="bi bi-check-circle me-2"></i>@T["confirmation.paid_label"]</span>
+                                <span class="detail-value text-success">@T["common.currency_symbol"]@MoneyFormat.Display(paidAllRooms)</span>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- TempData mesajları -->
+                    @if (TempData["PaymentSuccess"] != null)
+                    {
+                        <div class="alert alert-success mt-3" style="border-radius:8px;">
+                            <i class="bi bi-check-circle-fill me-2"></i>@T["payment.success_message"]
+                        </div>
+                    }
+                    @if (TempData["ErrorMessage"] != null && !cardUnpaid && !cardChecking)
+                    {
+                        <div class="alert alert-danger mt-3" style="border-radius:8px;">
+                            <i class="bi bi-exclamation-circle me-2"></i>@TempData["ErrorMessage"]
+                        </div>
+                    }
+
+                    <!-- Online Ödeme Butonu -->
+                    @* Eşik ₺1: kalan kuruşlar için "₺0 öde" düğmesi görünmesin (kalan < ₺1 = tam ödenmiş sayılır). *@
+                    @{
+                        // Kart ödemesi alınamadıysa ana ödeme düğmesi üstte (cardRetryPay); sonuç beklenirken hiç gösterilmez (çift tahsilat olmasın).
+                        // Ödemeye açık durumlar sunucudakiyle aynı (PaymentManagementService: Beklemede, Kesinleşti, Giriş yaptı).
+                        var showPay = paymentOnlineEnabled && remainingAll >= 1 && (Model.StatusRaw is "Pending" or "Confirmed" or "CheckedIn") && !cardChecking;
+                        var showMainPay = showPay && !cardUnpaid;
+                        // PDF ucu modül kapılı (RequireModule PdfConfirmation); modül kapalıyken düğme 404'e götürmesin.
+                        var showPdf = pdfConfirmationEnabled && Model.StatusRaw == "Confirmed";
+                        var showWa = Model.StatusRaw == "Confirmed" && !string.IsNullOrEmpty(waNumber);
+                    }
+                    @if (showPay || showPdf || showWa)
+                    {
+                    <div class="confirmation-cta">
+                    @if (showPay)
+                    {
+                        var depositAmount = (ViewBag.DepositAmount as decimal?) ?? 0;
+                        var checkoutBase = T.Url($"/Payment/Checkout/{Model.ReservationId}") + tokenQuery;
+                            @if (showMainPay)
+                            {
+                                <a href="@checkoutBase" class="btn btn-conf-pay">
+                                    <i class="bi bi-credit-card"></i>
+                                    @T["payment.online_pay_button"] (@T["common.currency_symbol"]@MoneyFormat.Display(remainingAll))
+                                </a>
+                            }
+                            @* SaaS: Heritage'daki döviz ile ödeme bağlantıları (USD/EUR) hedefte yok (döviz gösterimi kararı ertelendi). *@
+                            @* Kapora (ön ödeme) seçeneği — hiç ödeme yapılmamış beklemedeki rezervasyon. Tutar ve gece sayısı
+                               rezervasyonun dondurulmuş ön ödeme koşulundan (PrepaymentDeposit), her dilde gösterilir. *@
+                            @if (depositAmount > 0)
+                            {
+                                var depositNights = (ViewBag.DepositNights as int?) ?? 0;
+                                var depositText = T["common.currency_symbol"] + MoneyFormat.Display(depositAmount);
+                                <div class="confirmation-deposit">
+                                    <a href="@WithQuery(checkoutBase, "mode=deposit")" class="btn btn-conf-secondary">
+                                        <i class="bi bi-moon-stars"></i>
+                                        @* Odaların ön ödeme gecesi farklıysa (grupta iade edilmez oda) gece yazılmaz, yalnız tutar. *@
+                                        @(depositNights > 0
+                                            ? SafeFormat(T["confirmation.prepayment_button"], depositNights, depositText)
+                                            : SafeFormat(CancelledText("confirmation.prepayment_button_amount", "Ön ödeme ile kesinleştir ({0})",
+                                                "Secure with prepayment ({0})", "أكّد بدفعة مقدمة ({0})"), depositText))
+                                    </a>
+                                    <div class="confirmation-alt-pay">
+                                        @T["confirmation.prepayment_balance_note"]
+                                    </div>
+                                </div>
+                            }
+                    }
+
+                    <!-- PDF İndirme -->
+                    @if (showPdf)
+                    {
+                            @* Dil önekli (T.Url): EN/AR sayfadan inen PDF o dilde gelir. *@
+                            <a href="@(T.Url($"/Reservation/ConfirmationPdf/{Model.ReservationId}") + tokenQuery)"
+                               class="btn btn-conf-secondary" target="_blank">
+                                <i class="bi bi-file-earmark-pdf"></i>@T["pdf.download_button"]
+                            </a>
+                    }
+
+                    <!-- WhatsApp Butonu -->
+                    @if (showWa)
+                    {
+                            <a href="@waUrl" target="_blank" rel="noopener noreferrer" class="btn btn-conf-wa">
+                                <i class="bi bi-whatsapp"></i>@T["whatsapp.request_button"]
+                            </a>
+                    }
+                    </div>
+                    }
+
+                    <!-- Bilgi Notu -->
+                    <div class="confirmation-note">
+                        <i class="bi bi-info-circle me-2"></i>
+                        @if (Model.StatusRaw == "Confirmed")
+                        {
+                            @T["confirmation.confirmed_note"]
+                        }
+                        else if (Model.StatusRaw == "Cancelled")
+                        {
+                            @CancelledText("confirmation.cancelled_generic_note", "Ödeme veya iade durumuyla ilgili bilgi için otelle iletişime geçin.", "Contact the hotel for information about any payment or refund.", "تواصل مع الفندق للاستفسار عن أي دفعة أو استرداد.")
+                        }
+                        else if (Model.StatusRaw == "NoShow")
+                        {
+                            @T["confirmation.noshow_note"]
+                        }
+                        else if (cardUnpaid || cardChecking)
+                        {
+                            @T["confirmation.card_failed_subtitle"]
+                        }
+                        else if (Model.StatusRaw == "Pending" && paidAllRooms > 0 && (ViewBag.DepositShortfall as decimal? ?? 0) > 0)
+                        {
+                            @* B4: kısmi ödeme alınmış rezervasyon süre aşımıyla iptal edilmez; misafire kalan ön ödeme söylenir. *@
+                            <span id="depositShortfallNote">@SafeFormat(CancelledText("confirmation.deposit_shortfall_note",
+                                "Ödemeniz alındı: {0}. Rezervasyonunuzun kesinleşmesi için kalan ön ödeme: {1}.",
+                                "Your payment was received: {0}. Remaining prepayment to confirm your reservation: {1}.",
+                                "تم استلام دفعتك: {0}. الدفعة المقدمة المتبقية لتأكيد حجزك: {1}."),
+                                T["common.currency_symbol"] + paidAllRooms.ToString("N2", MoneyFormat.Culture),
+                                T["common.currency_symbol"] + ((decimal)ViewBag.DepositShortfall).ToString("N2", MoneyFormat.Culture))</span>
+                        }
+                        else if (Model.StatusRaw == "Pending" && Model.PaymentMethodRaw == "BankTransfer")
+                        {
+                            @SafeFormat(T["confirmation.pending_note_banktransfer"], btHours)
+                        }
+                        else if (Model.StatusRaw == "Pending" && Model.PaymentMethodRaw == "WesternUnion")
+                        {
+                            @SafeFormat(T["confirmation.pending_note_westernunion"], wuHours)
+                        }
+                        else if (Model.StatusRaw == "Pending" && Model.PaymentMethodRaw == "PayAtHotel")
+                        {
+                            @T["confirmation.pending_note_pay_at_hotel"]
+                        }
+                        else
+                        {
+                            @T["confirmation.note"]
+                        }
+                    </div>
+
+                    @* Süre uyarısıyla birlikte ödenecek hesap: sihirbazın wizard.bank_info metni bunu burada gösterdiğimizi söyler. *@
+                    @if (Model.StatusRaw == "Pending" && Model.PaymentMethodRaw == "BankTransfer" && !string.IsNullOrEmpty((string)ViewBag.BankIban))
+                    {
+                        <div class="confirmation-note" id="offlinePaymentDetails">
+                            <strong>@T["payment.bank_title"]</strong>
+                            @if (!string.IsNullOrEmpty((string)ViewBag.BankName))
+                            {
+                                <div>@T["payment.bank_name"]: @ViewBag.BankName</div>
+                            }
+                            @if (!string.IsNullOrEmpty((string)ViewBag.BankAccountHolder))
+                            {
+                                <div>@T["payment.account_holder"]: @ViewBag.BankAccountHolder</div>
+                            }
+                            <div>IBAN: <span dir="ltr">@ViewBag.BankIban</span></div>
+                        </div>
+                    }
+                    else if (Model.StatusRaw == "Pending" && Model.PaymentMethodRaw == "WesternUnion" && !string.IsNullOrEmpty((string)ViewBag.WuReceiverName))
+                    {
+                        <div class="confirmation-note" id="offlinePaymentDetails">
+                            <strong>@T["payment.wu_title"]</strong>
+                            <div>@T["payment.wu_receiver"]: @ViewBag.WuReceiverName</div>
+                            @if (!string.IsNullOrEmpty((string)ViewBag.WuReceiverCountry))
+                            {
+                                <div>@T["payment.wu_country"]: @ViewBag.WuReceiverCountry</div>
+                            }
+                            @if (!string.IsNullOrEmpty((string)ViewBag.WuNote))
+                            {
+                                <div>@T["payment.wu_note"]: @ViewBag.WuNote</div>
+                            }
+                        </div>
+                    }
+
+                    <!-- Alt Butonlar -->
+                    <div class="confirmation-actions">
+                        <a href="@T.Url("/")" class="btn btn-conf-home">
+                            <i class="bi bi-house me-1"></i>@T["confirmation.back_home"]
+                        </a>
+                        <a href="@T.Url("/Room")" class="btn btn-conf-rooms">
+                            <i class="bi bi-eye me-1"></i>@((await LodgingText.ForRequestAsync(Context, SettingService)).Label("nav.rooms", T["nav.rooms"]))
+                        </a>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

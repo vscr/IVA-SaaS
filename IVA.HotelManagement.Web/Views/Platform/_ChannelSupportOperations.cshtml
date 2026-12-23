@@ -1,0 +1,113 @@
+@model IVA.HotelManagement.Web.Models.ChannexOperationsViewModel
+@using IVA.HotelManagement.Core.Enums
+@using IVA.HotelManagement.Infrastructure.Services.Channels
+@inject IVA.HotelManagement.Web.Platform.ReleaseIdentity Release
+@{
+    var root = ViewData["ChannelSupportRoot"] as string;
+    string Local(DateTime? utc) => utc is { } at ? Model.HotelTime(at).ToString("dd.MM.yyyy HH:mm") : "—";
+    var recoverySince = Model.FeedStale && Model.State?.LastFeedPollAt is { } lastPoll
+        ? Model.HotelTime(lastPoll).ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture) : null;
+    var inventoryUrl = Guid.TryParse(Model.PropertyId, out var propertyId)
+        ? $"https://{(Model.Environment == ChannexEnvironment.Production ? "app" : "staging")}.channex.io/inventory?property_id={propertyId:D}" : null;
+}
+<div class="channel-support chx-page" id="support-operations">
+    <section class="card section" id="support-queue">
+        <div class="card-h"><h2>Durum ve kuyruk</h2></div>
+        <div class="card-b">
+            <p>@Model.OwnerSummary</p>
+            <p>Bekleyen: @Model.PendingJobCount · Başarısız: @Model.FailedJobCount</p>
+            <p class="hint">Bağlı siteler: @(Model.ConnectedSites.Count == 0 ? "—" : string.Join(", ", Model.ConnectedSites))</p>
+            <p class="hint">Ortam: @Model.Environment · Property: @Model.PropertyId</p>
+            @if (Model.Outage != null) { <div class="alert err">Kesinti: @Model.HotelTime(Model.Outage.SinceUtc).ToString("dd.MM.yyyy HH:mm")</div> }
+            @if (Model.FeedStale) { <div class="alert warn">Rezervasyon akışı 25 dakikadan uzun süredir okunmadı.</div> }
+            @foreach (var job in Model.Jobs) {
+                <details id="support-job-@job.Id" class="support-item">
+                    <summary><a href="@root/Job/@job.Id">İş #@job.Id</a> · @job.Operation · @job.Status</summary>
+                    <p class="hint">@job.AttemptCount deneme · @Local(job.CompletedAt ?? job.CreatedAt)</p>
+                    <partial name="~/Views/Admin/Channex/_SyncJobEvidence.cshtml" model="job" />
+                </details>
+            }
+            <details id="support-technical">
+                <summary>Teknik bilgiler</summary>
+                <div class="detail-grid">
+                    <div class="dg-row"><span>Ortam</span><span>@Model.Environment</span></div>
+                    <div class="dg-row"><span>Otel kimliği</span><span>@Model.PropertyId</span></div>
+                    <div class="dg-row"><span>Bağlantı bilgileri</span><span>@(Model.SavedInDatabase ? "Platformdan kaydedilmiş (şifreli)" : Model.HasSavedApiKey ? "Sunucu yapılandırmasından" : "Tanımlanmadı")</span></div>
+                    <div class="dg-row"><span>Durum</span><span>@Model.PlatformStatusText</span></div>
+                    <div class="dg-row"><span>Saat dilimi / takvim</span><span>@Model.TimeZoneId · @Model.HorizonDays gün</span></div>
+                    <div class="dg-row"><span>Son rezervasyon okuması</span><span>@Local(Model.State?.LastFeedPollAt)</span></div>
+                    <div class="dg-row"><span>Son tam gönderim</span><span>@Local(Model.State?.LastFullPushAt)</span></div>
+                    <div class="dg-row"><span>Son geri okuma</span><span>@Local(Model.State?.LastReadbackAt)</span></div>
+                    <div class="dg-row"><span>Çalışan sürüm</span><span>@(Release.ShortCommit ?? "bilinmiyor")</span></div>
+                </div>
+                <p class="hint">Saatler otelin saat dilimindedir.</p>
+                @if (inventoryUrl != null) { <a href="@inventoryUrl" target="_blank" rel="noopener">Channex envanterini aç</a> }
+            </details>
+        </div>
+    </section>
+    <section class="card section" id="support-feed">
+        <div class="card-h"><h2>Rezervasyon akışı</h2></div>
+        <div class="card-b">
+            @foreach (var revision in Model.Revisions) {
+                <div class="support-item">
+                    <p><a href="@root/Revision/@revision.Id">Revizyon #@revision.Id</a> · @revision.OtaReservationCode · @revision.Status</p>
+                    <p class="hint">İşleme: @(revision.ProcessedAt == null ? "Bekliyor" : "İşlendi") · ACK: @(revision.AcknowledgedAt == null ? "Bekliyor" : "Gönderildi") · @revision.LastError</p>
+                    <form method="post" action="@root/Retry">
+                        @Html.AntiForgeryToken()<input type="hidden" name="id" value="@revision.Id" />
+                        <button class="btn btn-sm" type="submit">Yeniden dene</button>
+                    </form>
+                </div>
+            }
+            <details id="support-recover">
+                <summary>Kurtarma</summary>
+                <p class="hint">Otelin saat diliminde kesinti başlangıcı. Mevcut kurtarma servisi çalıştırılır.</p>
+                <form method="post" action="@root/Recover" class="support-form" data-confirm="Seçilen tarihten beri gelen Channex rezervasyon revizyonları yeniden kontrol edilsin mi?">
+                    @Html.AntiForgeryToken()
+                    <label for="support-since">Kesinti başlangıcı</label>
+                    <input id="support-since" name="since" type="datetime-local" value="@recoverySince" required />
+                    <button type="submit" class="btn">Kaçan rezervasyonları geri al</button>
+                </form>
+            </details>
+            <details id="support-issues">
+                <summary>Teknik uyarılar (@Model.Issues.Count)</summary>
+                @foreach (var issue in Model.Issues) {
+                    <div class="support-item">
+                        <p>@issue.IssueType · @issue.Message</p>
+                        <form action="@root/ResolveIssue" method="post">
+                            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@issue.Id" />
+                            <button class="btn btn-sm" type="submit">Çözüldü</button>
+                        </form>
+                    </div>
+                }
+            </details>
+        </div>
+    </section>
+    <section class="card section" id="support-mapping">
+        <div class="card-h"><h2>Oda tipleri ve eşleme</h2></div>
+        <div class="card-b"><p>Oda tiplerini, belirsiz kayıtların eşlemesini ve kanal kurallarını buradan yönetin.</p><a class="btn" href="@root/RoomTypes">Oda tiplerini aç</a></div>
+    </section>
+    <section class="card section" id="support-doctor">
+        <div class="card-h"><h2>Doğrulama</h2></div>
+        <div class="card-b">
+            <form action="@root/Doctor" method="post">@Html.AntiForgeryToken()<button type="submit" class="btn">Geri okuyarak doğrula</button></form>
+            @if (Model.ReadbackBadge is { } readbackBadge)
+            {
+                <p id="support-readback-status"><span class="badge @readbackBadge.Tone">@readbackBadge.Text</span>
+                    @if (Model.ReadbackBadgeNote is { } readbackNote) { <span class="hint">@readbackNote</span> }</p>
+            }
+            <p class="hint">Son durum: @Model.State?.LastReadbackStatus · @Model.State?.LastReadbackError</p>
+            <partial name="~/Views/Admin/Channex/_ReadbackDetails.cshtml" model="Model" />
+        </div>
+    </section>
+    <section class="card section" id="support-maintenance">
+        <div class="card-h"><h2>Bakım</h2></div>
+        <div class="card-b">
+            <div class="actions-row">
+                <form action="@root/ContentSync" method="post">@Html.AntiForgeryToken()<button class="btn" type="submit">İçerik gönder</button></form>
+                <form action="@root/QueueFull" method="post">@Html.AntiForgeryToken()<button class="btn" type="submit">Tam gönderimi kuyruğa al</button></form>
+                <form action="@root/Run" method="post">@Html.AntiForgeryToken()<button class="btn" type="submit">Döngüyü çalıştır</button></form>
+            </div>
+            <p class="hint">Eski plan taşıma ve pansiyon tipi işlemleri ilgili oda tipinin altında bulunur.</p>
+        </div>
+    </section>
+</div>

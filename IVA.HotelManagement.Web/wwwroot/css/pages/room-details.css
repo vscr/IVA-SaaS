@@ -1,0 +1,731 @@
+﻿/* =====================================================================
+   ODA SAYFASI (docs/GUEST_ROOM_CARDS.md §6, 15.11.2026)
+   Düz zeminde başlık (büyük görsel yok) → galeri (room-gallery.css) → tek rezervasyon kutusu → bilgi.
+   Masaüstü: sol sütunda galeri ve bilgi, sağ sütunda yapışkan kutu. Telefon/tablet: galeri, kutu, bilgi; kutunun düğmesi
+   ekrandan çıkınca ince alt çubuk. Renkler --iva-* değişkenlerinden; takvimin durum tonları yüzey rengiyle karıştırılır,
+   yazı her zaman temanın metin rengidir (koyu modda da okunur). Yön için mantıksal özellikler. Kutuda dekoratif efekt yok.
+   ===================================================================== */
+
+/* ----- Başlık bloğu: düz zemin. Menü hero'suz sayfada baştan dolu (is-solid), sabit menünün altından başlar. ----- */
+.room-title-block {
+    padding-block: calc(var(--site-bar-h-compact, 60px) + 1.75rem) 0;
+    background: var(--iva-bg);
+    color: var(--iva-text);
+}
+
+@media (min-width: 992px) {
+    /* Masaüstünde (classic) iletişim şeridi de menünün parçası. */
+    .room-title-block {
+        padding-block-start: calc(var(--site-bar-h-compact, 60px) + var(--site-topbar-h, 2.25rem) + 2.25rem);
+    }
+}
+
+.room-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem .55rem;
+    margin-block-end: .9rem;
+    font-size: .82rem;
+    color: var(--iva-text-muted);
+}
+
+    .room-breadcrumb a {
+        color: var(--iva-text-muted);
+        text-decoration: none;
+    }
+
+        .room-breadcrumb a:hover,
+        .room-breadcrumb a:focus-visible {
+            color: var(--iva-text);
+            text-decoration: underline;
+            text-underline-offset: .2em;
+        }
+
+    .room-breadcrumb i {
+        font-size: .62rem;
+        opacity: .7;
+    }
+
+    .room-breadcrumb [aria-current] {
+        color: var(--iva-text);
+        font-weight: 500;
+    }
+
+[dir="rtl"] .room-breadcrumb .bi-chevron-right {
+    transform: scaleX(-1);
+}
+
+.room-title-block .room-type-label {
+    color: var(--iva-text-muted);
+}
+
+.room-title {
+    font-size: clamp(1.75rem, 3.6vw, 2.6rem);
+    color: var(--iva-text);
+    margin: 0;
+}
+
+.room-subline {
+    margin: .45rem 0 0;
+    font-size: 1rem;
+    color: var(--iva-text-muted);
+}
+
+/* ----- Izgara ----- */
+.room-detail-section {
+    padding-block: 1.75rem 4.5rem;
+    background: var(--iva-bg);
+}
+
+.room-detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "gallery" "book" "info";
+    gap: 2rem;
+}
+
+.room-detail-gallery { grid-area: gallery; min-inline-size: 0; }
+.room-detail-aside { grid-area: book; min-inline-size: 0; }
+.room-detail-info { grid-area: info; min-inline-size: 0; }
+
+.room-gallery {
+    --rg-ratio: 16 / 10;
+}
+
+@media (min-width: 992px) {
+    .room-detail-grid {
+        grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+        grid-template-rows: auto 1fr;
+        grid-template-areas: "gallery book" "info book";
+        column-gap: 3rem;
+        row-gap: 2.5rem;
+    }
+
+    /* Kutu yapışkan değil: takvim ve kişi seçimiyle çoğu ekrandan uzun; yapışkan olsaydı alt kısmı ("Rezervasyona
+       geç") sütunun sonuna kadar görünmezdi. */
+}
+
+.room-detail-description,
+.room-detail-amenities,
+.room-features-section,
+.room-house-rules,
+.room-location {
+    margin: 0 0 2.25rem;
+}
+
+/* ----- Tek rezervasyon kutusu ----- */
+.room-book-box {
+    --rbb-free: color-mix(in srgb, #16a34a 18%, var(--iva-surface));
+    --rbb-busy: color-mix(in srgb, #dc2626 16%, var(--iva-surface));
+    --rbb-closed: color-mix(in srgb, #7c3aed 16%, var(--iva-surface));
+    background: var(--iva-surface);
+    color: var(--iva-text);
+    border: 1px solid var(--iva-border);
+    border-radius: var(--iva-card-radius);
+    padding: 1.35rem 1.35rem 1.5rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.rbb-section {
+    margin: 0;
+    padding-block: 1.1rem;
+    border-block-start: 1px solid var(--iva-border);
+    min-inline-size: 0;
+}
+
+.rbb-title {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    font-family: var(--font-body);
+    font-size: .95rem;
+    font-weight: 700;
+    color: var(--iva-text);
+    margin: 0 0 .7rem;
+    padding: 0;
+}
+
+    .rbb-title i {
+        color: var(--iva-accent-text);
+    }
+
+/* 1) Fiyat */
+.rbb-price {
+    padding-block-end: 1rem;
+}
+
+.rbb-price-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .3rem;
+    margin: 0;
+}
+
+.rbb-price-amount {
+    font-family: var(--font-heading);
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+    color: var(--iva-text);
+}
+
+.rbb-per-night {
+    font-size: .9rem;
+    color: var(--iva-text-muted);
+}
+
+.rbb-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    margin: .6rem 0 0;
+}
+
+.rbb-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .2rem .65rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--iva-accent) 45%, var(--iva-border));
+    background: color-mix(in srgb, var(--iva-accent) 12%, var(--iva-surface));
+    color: var(--iva-text);
+    font-size: .78rem;
+    font-weight: 600;
+}
+
+/* 2) Takvim (Flatpickr, satır içi) */
+.room-book-box .flatpickr-calendar {
+    inline-size: 100% !important;
+    max-inline-size: 100%;
+    box-shadow: none;
+    border: none;
+    background: transparent;
+    font-family: var(--font-body);
+}
+
+    .room-book-box .flatpickr-calendar.inline {
+        margin: 0;
+        display: block !important;
+    }
+
+.room-book-box .flatpickr-innerContainer,
+.room-book-box .flatpickr-rContainer,
+.room-book-box .flatpickr-months,
+.room-book-box .flatpickr-weekdays,
+.room-book-box .flatpickr-days,
+.room-book-box .dayContainer {
+    inline-size: 100% !important;
+    max-inline-size: 100%;
+    min-inline-size: 0 !important;
+}
+
+.room-book-box .flatpickr-months .flatpickr-month {
+    block-size: 38px;
+    color: var(--iva-text);
+    fill: var(--iva-text);
+}
+
+.room-book-box .flatpickr-current-month {
+    font-family: var(--font-heading);
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--iva-text);
+    padding-block-start: 4px;
+}
+
+    .room-book-box .flatpickr-current-month .cur-month,
+    .room-book-box .flatpickr-current-month input.cur-year {
+        font-weight: 600;
+        color: var(--iva-text);
+    }
+
+.room-book-box .flatpickr-prev-month,
+.room-book-box .flatpickr-next-month {
+    border-radius: 8px;
+}
+
+    .room-book-box .flatpickr-prev-month:hover,
+    .room-book-box .flatpickr-next-month:hover {
+        background: var(--iva-bg);
+    }
+
+    .room-book-box .flatpickr-prev-month svg,
+    .room-book-box .flatpickr-next-month svg {
+        fill: var(--iva-text);
+    }
+
+.room-book-box .flatpickr-weekdays {
+    margin-block-start: .4rem;
+    background: transparent;
+}
+
+.room-book-box span.flatpickr-weekday {
+    font-size: .7rem;
+    font-weight: 700;
+    color: var(--iva-text-muted);
+    background: transparent;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+
+.room-book-box .dayContainer {
+    justify-content: space-between;
+}
+
+.room-book-box .flatpickr-day {
+    block-size: 48px !important;
+    max-block-size: none !important;
+    line-height: 1 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 7px !important;
+    font-size: .84rem !important;
+    font-weight: 600;
+    max-inline-size: 13.8% !important;
+    inline-size: 13.8% !important;
+    flex-basis: 13.8% !important;
+    margin: 1.2px 0;
+    position: relative;
+    cursor: pointer;
+    border: none !important;
+    background: transparent;
+    color: var(--iva-text);
+    padding-block-start: 4px;
+}
+
+    .room-book-box .flatpickr-day.flatpickr-disabled,
+    .room-book-box .flatpickr-day.prevMonthDay,
+    .room-book-box .flatpickr-day.nextMonthDay {
+        visibility: hidden !important;
+    }
+
+    .room-book-box .flatpickr-day:focus-visible {
+        outline: 2px solid var(--iva-primary);
+        outline-offset: 1px;
+    }
+
+.room-book-box .cal-day-price {
+    position: absolute;
+    inset-block-end: 5px;
+    inset-inline: 0;
+    display: block;
+    text-align: center;
+    font-size: .56rem;
+    font-weight: 600;
+    line-height: 1;
+    opacity: .85;
+    letter-spacing: -.02em;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.room-book-box .cal-seasonal-dot {
+    position: absolute;
+    inset-block-start: 4px;
+    inset-inline-end: 5px;
+    inline-size: 5px;
+    block-size: 5px;
+    border-radius: 50%;
+    background: var(--iva-accent);
+    pointer-events: none;
+}
+
+.room-book-box .flatpickr-day.today {
+    box-shadow: inset 0 0 0 2px var(--iva-primary) !important;
+}
+
+.room-book-box .flatpickr-day.cal-available {
+    background: var(--rbb-free) !important;
+    color: var(--iva-text) !important;
+}
+
+.room-book-box .flatpickr-day.cal-reserved {
+    background: var(--rbb-busy) !important;
+    color: var(--iva-text-muted) !important;
+    text-decoration: line-through;
+}
+
+.room-book-box .flatpickr-day.cal-blocked {
+    background: var(--rbb-closed) !important;
+    color: var(--iva-text-muted) !important;
+}
+
+.room-book-box .flatpickr-day.cal-past {
+    background: transparent !important;
+    color: color-mix(in srgb, var(--iva-text-muted) 55%, var(--iva-surface)) !important;
+}
+
+    .room-book-box .flatpickr-day.cal-past .cal-day-price,
+    .room-book-box .flatpickr-day.cal-past .cal-seasonal-dot {
+        display: none;
+    }
+
+/* Seçilen aralık: durum renkleri !important olduğu için seçim de !important ile üstte kalır.
+   flatpickr varsayılan teması start/endRange günlerine (ör. ".selected.startRange + .endRange") sabit mavi
+   "box-shadow: -10px 0 0 #569ff7" bağlantısı verir; iki gün seçilince bitiş gününün solunda mavi şerit çıkıyordu.
+   Gölge kaldırılır (inRange'de de yok); renk tema değişkeninden gelir, koyu tema ve RTL'de yön sorunu kalmaz. */
+.room-book-box .flatpickr-day.startRange,
+.room-book-box .flatpickr-day.endRange,
+.room-book-box .flatpickr-day.selected {
+    background: var(--iva-primary) !important;
+    box-shadow: none !important;
+    color: var(--iva-primary-ink) !important;
+    text-decoration: none;
+}
+
+.room-book-box .flatpickr-day.inRange {
+    background: color-mix(in srgb, var(--iva-primary) 22%, var(--iva-surface)) !important;
+    box-shadow: none !important;
+    color: var(--iva-text) !important;
+}
+
+.room-book-box .availability-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .5rem 1.1rem;
+    margin-block-start: .8rem;
+    padding: 0;
+    border: 0;
+}
+
+.room-book-box .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    font-size: .74rem;
+    color: var(--iva-text-muted);
+}
+
+.room-book-box .legend-dot {
+    display: inline-block;
+    inline-size: 11px;
+    block-size: 11px;
+    border-radius: 3px;
+    border: 1px solid var(--iva-border);
+}
+
+    .room-book-box .legend-dot.available { background: var(--rbb-free); }
+    .room-book-box .legend-dot.reserved { background: var(--rbb-busy); }
+    .room-book-box .legend-dot.closed { background: var(--rbb-closed); }
+
+/* 3) Kişi seçimi */
+.rbb-guests {
+    border-inline: 0;
+    border-block-end: 0;
+}
+
+    .rbb-guests legend {
+        float: none;
+        inline-size: auto;
+    }
+
+.rbb-counter {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding-block: .35rem;
+}
+
+.rbb-counter-text {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+}
+
+.rbb-counter-label {
+    font-weight: 600;
+    font-size: .92rem;
+}
+
+.rbb-counter-help {
+    font-size: .76rem;
+    color: var(--iva-text-muted);
+}
+
+.rbb-counter-ctrl {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    flex-shrink: 0;
+}
+
+.rbb-counter-btn {
+    inline-size: 38px;
+    block-size: 38px;
+    border-radius: 50%;
+    border: 1px solid var(--iva-border);
+    background: var(--iva-surface);
+    color: var(--iva-text);
+    font-size: 1.15rem;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+    .rbb-counter-btn:hover:not(:disabled) {
+        border-color: var(--iva-primary);
+        color: var(--iva-primary);
+    }
+
+    .rbb-counter-btn:focus-visible {
+        outline: 3px solid var(--iva-primary);
+        outline-offset: 2px;
+    }
+
+    .rbb-counter-btn:disabled {
+        opacity: .4;
+        cursor: not-allowed;
+    }
+
+.rbb-counter-value {
+    min-inline-size: 1.6em;
+    text-align: center;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.rbb-child-ages {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: .5rem .75rem;
+    margin-block-start: .5rem;
+}
+
+    .rbb-child-ages[hidden] {
+        display: none;
+    }
+
+.rbb-age-label {
+    display: block;
+    font-size: .76rem;
+    color: var(--iva-text-muted);
+    margin-block-end: .2rem;
+}
+
+.rbb-child-ages .form-select {
+    background-color: var(--iva-surface);
+    color: var(--iva-text);
+    border-color: var(--iva-border);
+}
+
+/* 4) Seçilen konaklama ve toplam */
+.rbb-stay {
+    text-align: center;
+}
+
+.rbb-stay-dates {
+    margin: 0;
+    font-size: .9rem;
+    color: var(--iva-text);
+}
+
+.rbb-stay.is-error .rbb-stay-dates {
+    color: var(--iva-text);
+    font-weight: 600;
+}
+
+.rbb-stay-total {
+    margin: .4rem 0 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--iva-text);
+}
+
+    .rbb-stay-total[hidden] {
+        display: none;
+    }
+
+.rbb-clear {
+    margin-block-start: .35rem;
+    border: 0;
+    background: none;
+    padding: .25rem .5rem;
+    font-size: .8rem;
+    color: var(--iva-text-muted);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+    .rbb-clear[hidden] {
+        display: none;
+    }
+
+/* 5) İptal koşulu */
+.rbb-policy .booking-note {
+    margin: 0;
+    font-size: .84rem;
+    line-height: 1.6;
+    color: var(--iva-text-muted);
+    overflow-wrap: anywhere;
+}
+
+/* 6) Düğme */
+.rbb-cta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .5rem;
+    inline-size: 100%;
+    margin-block-start: .35rem;
+    padding: .9rem 1rem;
+    border: 0;
+    border-radius: var(--iva-btn-radius);
+    background: var(--iva-accent);
+    color: var(--iva-accent-ink);
+    font-size: 1rem;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+}
+
+    .rbb-cta:hover,
+    .rbb-cta:focus-visible {
+        background: var(--iva-primary);
+        color: var(--iva-primary-ink);
+    }
+
+    .rbb-cta:focus-visible {
+        outline: 3px solid var(--iva-text);
+        outline-offset: 2px;
+    }
+
+/* ----- Bilgi bölümleri ----- */
+.room-rules-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: .55rem;
+}
+
+    .room-rules-list li,
+    .room-location-address {
+        display: flex;
+        align-items: flex-start;
+        gap: .65rem;
+        font-size: .92rem;
+        color: var(--iva-text);
+    }
+
+        .room-rules-list li i,
+        .room-location-address i {
+            color: var(--iva-accent-text);
+            margin-block-start: .15rem;
+        }
+
+.room-location-address {
+    margin: 0 0 .75rem;
+}
+
+.room-location-link {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    font-weight: 600;
+    color: var(--iva-text);
+    text-decoration: underline;
+    text-underline-offset: .2em;
+}
+
+    .room-location-link:hover {
+        color: var(--iva-primary);
+    }
+
+/* ----- Telefon/tablet alt çubuğu ----- */
+.room-book-bar {
+    display: none;
+}
+
+@media (max-width: 991.98px) {
+    .room-book-bar {
+        display: block;
+        position: fixed;
+        inset-inline: 0;
+        inset-block-end: 0;
+        z-index: 1020;
+        padding-block: .5rem calc(.5rem + env(safe-area-inset-bottom));
+        background: var(--iva-surface);
+        color: var(--iva-text);
+        border-block-start: 1px solid var(--iva-border);
+        box-shadow: 0 -6px 18px rgba(0, 0, 0, .12);
+        transform: translateY(110%);
+        visibility: hidden;
+    }
+
+        .room-book-bar.is-visible {
+            transform: none;
+            visibility: visible;
+        }
+
+    .room-book-bar-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: .75rem;
+    }
+
+    .room-book-bar-total {
+        font-weight: 700;
+        font-size: .95rem;
+        min-inline-size: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .rbb-cta-sm {
+        inline-size: auto;
+        flex-shrink: 0;
+        margin: 0;
+        padding: .6rem 1.1rem;
+        font-size: .92rem;
+    }
+
+    /* Çubuk sayfanın son satırlarını örtmesin. Yüzen telefon/WhatsApp düğmeleri çubuğun üstünde kalır
+       (site.css: ≤576 px'te alttan 4rem, 577–991 px'te 6rem; çubuk ≈ 3.5rem). */
+    body.has-room-book-bar {
+        padding-block-end: calc(3.75rem + env(safe-area-inset-bottom));
+    }
+}
+
+/* Telefonda yüzen düğmeler çubuğun biraz daha üstünde (site.css MOBILE FIX 4rem; çubuk ≈ 3.6rem). */
+@media (max-width: 576px) {
+    body.has-room-book-bar .sticky-contact-buttons {
+        bottom: calc(4.75rem + env(safe-area-inset-bottom)) !important;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .room-book-bar {
+        transition: transform .2s ease, visibility .2s;
+    }
+}
+
+/* Telefon: kutunun iç boşluğu ve takvim günleri biraz küçülür. */
+@media (max-width: 575.98px) {
+    .room-title-block .container,
+    .room-detail-section .container {
+        padding-inline: 16px;
+    }
+
+    .room-book-box {
+        padding: 1.1rem 1rem 1.25rem;
+    }
+
+    .room-book-box .flatpickr-day {
+        block-size: 44px !important;
+    }
+
+    .rbb-price-amount {
+        font-size: 1.7rem;
+    }
+}

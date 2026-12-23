@@ -1,0 +1,716 @@
+@using IVA.HotelManagement.Core.Entities
+@using IVA.HotelManagement.Web.Controllers.Admin
+@model List<Permission>
+
+@{
+    ViewData["Title"] = "Yetki Yönetimi";
+    ViewData["ActiveMenu"] = "Permissions";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    var rolePermissions = ViewBag.RolePermissions as Dictionary<string, bool> ?? new();
+    var managerUsers = ViewBag.ManagerUsers as List<ManagerUserViewModel> ?? new();
+    var defaultManagerPermissions = ViewBag.DefaultManagerPermissions as HashSet<string> ?? new();
+    var criticalPermissions = ViewBag.CriticalPermissions as HashSet<string> ?? new();
+
+    // Sidebar'daki sıralamayla birebir aynı (Dashboard → Takvim → Rezervasyon → Oda → Finans → Dil → Araçlar).
+    // Önceden alfabetik sıralanıyordu (Araçlar, Dashboard, Dil...), menüyle hiç eşleşmiyordu.
+    var groupOrder = new List<string>
+    {
+        "Dashboard", "Takvim Yönetimi", "Rezervasyon Yönetimi", "Oda Yönetimi",
+        "Finans", "Dil & İçerik", "Araçlar"
+    };
+    var groups = Model.GroupBy(p => p.Group)
+        .OrderBy(g => groupOrder.IndexOf(g.Key) is var idx && idx >= 0 ? idx : int.MaxValue)
+        .ToList();
+
+    // Sidebar'daki grup ikonlarıyla birebir aynı — kullanıcı için tanıdık gelsin diye
+    var groupIcons = new Dictionary<string, string>
+    {
+        ["Dashboard"] = "bi-grid-1x2-fill",
+        ["Takvim Yönetimi"] = "bi-calendar3",
+        ["Rezervasyon Yönetimi"] = "bi-calendar-check",
+        ["Oda Yönetimi"] = "bi-house-door",
+        ["Finans"] = "bi-wallet2",
+        ["Dil & İçerik"] = "bi-translate",
+        ["Araçlar"] = "bi-tools"
+    };
+
+    var totalCount = Model.Count;
+    var grantedCount = Model.Count(p => rolePermissions.GetValueOrDefault(p.Key));
+    var defaultGrantedCount = Model.Count(p => defaultManagerPermissions.Contains(p.Key));
+    var criticalGrantedCount = Model.Count(p => criticalPermissions.Contains(p.Key) && rolePermissions.GetValueOrDefault(p.Key));
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <h1 class="admin-page-title"><i class="bi bi-shield-lock me-2"></i>Yetki Yönetimi</h1>
+            <p class="admin-page-subtitle">Manager rolünün panel erişim yetkilerini yönetin</p>
+        </div>
+        <div class="text-center px-3 py-2" style="background:#f8f9fa; border-radius:10px; min-width:110px;">
+            <div class="fw-bold" style="font-size:1.1rem; color:#1B2A4A;">@grantedCount / @totalCount</div>
+            <div class="text-muted" style="font-size:0.7rem;">Açık Yetki</div>
+        </div>
+    </div>
+</div>
+
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4">
+        <div class="permission-summary-card">
+            <div class="permission-summary-icon">
+                <i class="bi bi-person-badge"></i>
+            </div>
+            <div>
+                <div class="permission-summary-title">Manager Rolü</div>
+                <div class="permission-summary-text">Operasyon kullanıcısıdır. Admin değildir; sadece burada açılan ekranlara erişir.</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="permission-summary-card">
+            <div class="permission-summary-icon">
+                <i class="bi bi-stars"></i>
+            </div>
+            <div>
+                <div class="permission-summary-title">Önerilen Profil</div>
+                <div class="permission-summary-text">Varsayılan Manager profili @defaultGrantedCount temel operasyon yetkisiyle başlar.</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="permission-summary-card @(criticalGrantedCount > 0 ? "permission-summary-warning" : "")">
+            <div class="permission-summary-icon">
+                <i class="bi bi-exclamation-triangle"></i>
+            </div>
+            <div>
+                <div class="permission-summary-title">Riskli Yetkiler</div>
+                <div class="permission-summary-text">@criticalGrantedCount kritik yetki açık. Silme, finans, ayar ve fiyat yetkilerini dikkatli verin.</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <div class="table-card" style="padding:1.5rem;">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                <div class="d-flex align-items-center gap-2">
+                    <div style="width:36px;height:36px;border-radius:50%;background:var(--brand-primary);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                        <i class="bi bi-person-gear text-white"></i>
+                    </div>
+                    <div>
+                        <div style="font-weight:600;font-size:0.95rem;">Manager Rolü</div>
+                        <div style="font-size:0.78rem;color:var(--brand-text-muted);" id="saveStatus">Değişiklikler anında kaydedilir</div>
+                    </div>
+                </div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="expandAll()">
+                        <i class="bi bi-arrows-expand me-1"></i>Tümünü Aç
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="collapseAll()">
+                        <i class="bi bi-arrows-collapse me-1"></i>Tümünü Kapat
+                    </button>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text" id="permSearch" class="form-control border-start-0"
+                           placeholder="Yetki ara... (örn: rezervasyon, fiyat, rapor)"
+                           onkeyup="filterPermissions(this.value)" />
+                </div>
+            </div>
+
+            <div class="permission-tree" id="permTree">
+                @foreach (var group in groups)
+                {
+                    var groupKey = group.Key.Replace(" ", "_").Replace("&", "").ToLower();
+                    var allGranted = group.All(p => rolePermissions.GetValueOrDefault(p.Key));
+                    var anyGranted = group.Any(p => rolePermissions.GetValueOrDefault(p.Key));
+                    var grantedInGroup = group.Count(p => rolePermissions.GetValueOrDefault(p.Key));
+                    var icon = groupIcons.GetValueOrDefault(group.Key, "bi-folder");
+
+                    <div class="perm-group" data-group="@groupKey">
+                        <!-- Ana Düğüm -->
+                        <div class="perm-group-header" onclick="toggleGroup('@groupKey')">
+                            <div class="d-flex align-items-center gap-2">
+                                <input type="checkbox"
+                                       class="perm-checkbox group-checkbox"
+                                       id="group_@groupKey"
+                                       data-group="@groupKey"
+                                @(allGranted ? "checked" : "")
+                                       onchange="onGroupChange('@groupKey', this.checked)"
+                                       onclick="event.stopPropagation()" />
+                                <i class="bi @icon" style="color:var(--brand-primary); font-size:0.95rem;"></i>
+                                <label for="group_@groupKey" class="perm-group-label" onclick="event.stopPropagation()">
+                                    @group.Key
+                                </label>
+                                <span class="perm-group-count" id="count_@groupKey">@grantedInGroup/@group.Count()</span>
+                            </div>
+                            <i class="bi bi-chevron-down perm-chevron @(anyGranted ? "open" : "")" id="chevron_@groupKey"></i>
+                        </div>
+
+                        <!-- Alt Düğümler -->
+                        <div class="perm-children @(anyGranted ? "open" : "")" id="children_@groupKey">
+                            @foreach (var perm in group.OrderBy(p => p.SortOrder))
+                            {
+                                var isGranted = rolePermissions.GetValueOrDefault(perm.Key);
+                                <div class="perm-item" data-search="@perm.DisplayName.ToLower() @perm.Key.ToLower()">
+                                    <input type="checkbox"
+                                           class="perm-checkbox child-checkbox"
+                                           id="perm_@perm.Key.Replace(".", "_")"
+                                           data-key="@perm.Key"
+                                           data-group="@groupKey"
+                                    @(isGranted ? "checked" : "")
+                                           onchange="onPermissionChange('@perm.Key', '@groupKey', this.checked)" />
+                                    <label for="perm_@perm.Key.Replace(".", "_")" class="perm-item-label">
+                                        @perm.DisplayName
+                                        @if (defaultManagerPermissions.Contains(perm.Key))
+                                        {
+                                            <span class="perm-badge perm-badge-default">Varsayılan</span>
+                                        }
+                                        @if (criticalPermissions.Contains(perm.Key))
+                                        {
+                                            <span class="perm-badge perm-badge-critical">Dikkat</span>
+                                        }
+                                        <span class="perm-item-key">@perm.Key</span>
+                                    </label>
+                                    <i class="bi bi-check-circle-fill perm-saved-icon" id="saved_@perm.Key.Replace(".", "_")"></i>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <p class="text-center text-muted mt-3 mb-0" id="noResults" style="display:none; font-size:0.85rem;">
+                <i class="bi bi-search me-1"></i>Aramanızla eşleşen yetki bulunamadı.
+            </p>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="table-card mb-3" style="padding:1.5rem;">
+            <h6 style="font-weight:600;margin-bottom:1rem;">
+                <i class="bi bi-people me-1"></i> Manager Kullanıcıları
+            </h6>
+
+            @if (!managerUsers.Any())
+            {
+                <div class="manager-empty-state">
+                    <i class="bi bi-person-plus"></i>
+                    <span>Henüz Manager kullanıcısı yok.</span>
+                </div>
+            }
+            else
+            {
+                <div class="manager-user-list">
+                    @foreach (var manager in managerUsers)
+                    {
+                        var formId = $"managerForm_{manager.Id}";
+                        <div class="manager-user-item">
+                            <div class="manager-user-head">
+                                <div>
+                                    <strong>@manager.FullName</strong>
+                                    <span>@manager.Email</span>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="toggleManagerForm('@formId')">
+                                    <i class="bi bi-pencil-square"></i>
+                                </button>
+                            </div>
+                            <form method="post" action="/Admin/Permission/SaveManagerUser" class="manager-user-form" id="@formId">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="UserId" value="@manager.Id" />
+                                <div class="mb-2">
+                                    <label class="form-label form-label-sm">Ad Soyad</label>
+                                    <input class="form-control form-control-sm" name="FullName" value="@manager.FullName" maxlength="100" required />
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label form-label-sm">E-posta</label>
+                                    <input class="form-control form-control-sm" name="Email" value="@manager.Email" type="email" required />
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label form-label-sm">Yeni Şifre</label>
+                                    <input class="form-control form-control-sm" name="NewPassword" type="password" autocomplete="new-password" minlength="@IVA.HotelManagement.Web.Security.PasswordPolicy.MinimumLength" placeholder="Boş bırakılırsa değişmez; en az 12 karakter" title="@IVA.HotelManagement.Web.Security.PasswordPolicy.Help" />
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-primary w-100">
+                                    <i class="bi bi-check2 me-1"></i>Bilgileri Güncelle
+                                </button>
+                            </form>
+                        </div>
+                    }
+                </div>
+            }
+
+            <div class="manager-create-divider">Yeni Manager Oluştur</div>
+            <form method="post" action="/Admin/Permission/SaveManagerUser">
+                @Html.AntiForgeryToken()
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">Ad Soyad</label>
+                    <input class="form-control form-control-sm" name="FullName" maxlength="100" required />
+                </div>
+                <div class="mb-2">
+                    <label class="form-label form-label-sm">E-posta</label>
+                    <input class="form-control form-control-sm" name="Email" type="email" required />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label form-label-sm">Şifre</label>
+                    <input class="form-control form-control-sm" name="NewPassword" type="password" autocomplete="new-password" minlength="@IVA.HotelManagement.Web.Security.PasswordPolicy.MinimumLength" placeholder="@IVA.HotelManagement.Web.Security.PasswordPolicy.Help" required />
+                </div>
+                <button type="submit" class="btn btn-sm btn-outline-primary w-100">
+                    <i class="bi bi-person-plus me-1"></i>Manager Oluştur
+                </button>
+            </form>
+        </div>
+
+        <div class="table-card mb-3" style="padding:1.5rem;">
+            <h6 style="font-weight:600;margin-bottom:1rem;">
+                <i class="bi bi-person-vcard me-1"></i> Manager Kimdir?
+            </h6>
+            <p style="font-size:0.85rem;color:var(--brand-text-muted);margin-bottom:1rem;">
+                Manager; resepsiyon, operasyon veya tesis yöneticisi gibi günlük işleri takip eden kullanıcıdır. Sistem ayarları, kritik silme işlemleri ve tüm yönetim kontrolleri varsayılan olarak Admin'de kalmalıdır.
+            </p>
+            <div class="role-split">
+                <div>
+                    <strong>Admin</strong>
+                    <span>Tüm ayarlar, yetkiler, loglar ve kritik sistem işlemleri.</span>
+                </div>
+                <div>
+                    <strong>Manager</strong>
+                    <span>Rezervasyon, takvim, temel finans ve operasyon ekranları.</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-card mb-3" style="padding:1.5rem;">
+            <h6 style="font-weight:600;margin-bottom:1rem;">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Önerilen Profile Dön
+            </h6>
+            <p style="font-size:0.83rem;color:var(--brand-text-muted);">
+                Manager yetkileri karıştıysa, operasyon için önerilen varsayılan sete geri dönebilirsiniz.
+            </p>
+            <form method="post" action="/Admin/Permission/ResetManagerDefaults" data-confirm="Manager yetkileri önerilen varsayılan profile döndürülsün mü?">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-sm btn-outline-primary w-100">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Varsayılan Manager Yetkileri
+                </button>
+            </form>
+        </div>
+
+        <div class="table-card mb-3" style="padding:1.5rem;">
+            <h6 style="font-weight:600;margin-bottom:1rem;">
+                <i class="bi bi-info-circle me-1"></i> Nasıl Çalışır
+            </h6>
+            <ul style="font-size:0.83rem;color:var(--brand-text-muted);padding-left:1.2rem;margin:0;">
+                <li class="mb-2">Değişiklikler <strong>anında</strong> kaydedilir, ayrıca bir "Kaydet" butonuna gerek yok.</li>
+                <li class="mb-2">Ana grup seçilince o gruptaki <strong>tüm</strong> alt yetkiler birlikte açılır/kapanır.</li>
+                <li class="mb-2">Bir alt yetki değiştirildiğinde grup kutusu otomatik güncellenir (hepsi açıksa dolu, kısmen açıksa boş görünür).</li>
+                <li class="mb-2"><strong>Admin</strong> rolü her zaman tüm yetkilere sahiptir, buradan etkilenmez.</li>
+                <li class="mb-0">Bu sayfadaki gruplar, sol menüdeki bölümlerle birebir eşleşecek şekilde düzenlenmiştir.</li>
+            </ul>
+        </div>
+
+    </div>
+</div>
+
+<style>
+    .permission-summary-card {
+        display: flex;
+        gap: 0.8rem;
+        align-items: flex-start;
+        height: 100%;
+        padding: 1rem;
+        border: 1px solid var(--brand-border);
+        border-radius: 10px;
+        background: var(--brand-surface);
+    }
+
+    .permission-summary-warning {
+        border-color: #f3c36b;
+        background: #fff8e7;
+    }
+
+    .permission-summary-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #fff;
+        background: var(--brand-primary);
+        flex-shrink: 0;
+    }
+
+    .permission-summary-title {
+        font-weight: 700;
+        font-size: 0.92rem;
+        color: var(--brand-text);
+        margin-bottom: 0.2rem;
+    }
+
+    .permission-summary-text {
+        font-size: 0.8rem;
+        color: var(--brand-text-muted);
+        line-height: 1.45;
+    }
+
+    .role-split {
+        display: grid;
+        gap: 0.65rem;
+    }
+
+    .role-split > div {
+        padding: 0.75rem;
+        border: 1px solid var(--brand-border);
+        border-radius: 8px;
+        background: var(--brand-bg);
+    }
+
+    .role-split strong {
+        display: block;
+        font-size: 0.85rem;
+        color: var(--brand-text);
+        margin-bottom: 0.25rem;
+    }
+
+    .role-split span {
+        display: block;
+        font-size: 0.76rem;
+        color: var(--brand-text-muted);
+        line-height: 1.35;
+    }
+
+    .manager-empty-state {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.75rem;
+        border: 1px dashed var(--brand-border);
+        border-radius: 8px;
+        color: var(--brand-text-muted);
+        font-size: 0.82rem;
+        margin-bottom: 1rem;
+    }
+
+    .manager-user-list {
+        display: grid;
+        gap: 0.75rem;
+        margin-bottom: 1rem;
+    }
+
+    .manager-user-item {
+        border: 1px solid var(--brand-border);
+        border-radius: 8px;
+        padding: 0.8rem;
+        background: var(--brand-bg);
+    }
+
+    .manager-user-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+    }
+
+    .manager-user-head strong {
+        display: block;
+        font-size: 0.86rem;
+        color: var(--brand-text);
+    }
+
+    .manager-user-head span {
+        display: block;
+        font-size: 0.74rem;
+        color: var(--brand-text-muted);
+        word-break: break-all;
+    }
+
+    .manager-user-form {
+        display: none;
+        margin-top: 0.85rem;
+        padding-top: 0.85rem;
+        border-top: 1px solid var(--brand-border);
+    }
+
+    .manager-user-form.open {
+        display: block;
+    }
+
+    .manager-create-divider {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 1rem 0 0.85rem;
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: var(--brand-text-muted);
+        text-transform: uppercase;
+    }
+
+    .manager-create-divider::before,
+    .manager-create-divider::after {
+        content: "";
+        height: 1px;
+        background: var(--brand-border);
+        flex: 1;
+    }
+
+    .permission-tree {
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+    }
+
+    .perm-group {
+        border: 1px solid var(--brand-border);
+        border-radius: 10px;
+        overflow: hidden;
+        transition: opacity 0.15s;
+    }
+
+        .perm-group.perm-hidden {
+            display: none;
+        }
+
+    .perm-group-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.85rem 1.1rem;
+        background: var(--brand-bg);
+        cursor: pointer;
+        user-select: none;
+        transition: background 0.15s;
+    }
+
+        .perm-group-header:hover {
+            background: #eef2f7;
+        }
+
+    .perm-group-label {
+        font-weight: 600;
+        font-size: 0.9rem;
+        color: var(--brand-text);
+        cursor: pointer;
+        margin: 0;
+    }
+
+    .perm-group-count {
+        font-size: 0.72rem;
+        color: var(--brand-text-muted);
+        background: #fff;
+        border: 1px solid var(--brand-border);
+        border-radius: 20px;
+        padding: 0.1rem 0.55rem;
+        margin-left: 0.2rem;
+    }
+
+    .perm-chevron {
+        font-size: 0.8rem;
+        color: var(--brand-text-muted);
+        transition: transform 0.2s ease;
+    }
+
+        .perm-chevron.open {
+            transform: rotate(180deg);
+        }
+
+    .perm-children {
+        display: none;
+        padding: 0.5rem 1rem 0.75rem 1rem;
+        border-top: 1px solid var(--brand-border);
+        background: var(--brand-surface);
+    }
+
+        .perm-children.open {
+            display: block;
+        }
+
+    .perm-item {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        padding: 0.45rem 0.5rem;
+        border-radius: 6px;
+        transition: background 0.15s;
+    }
+
+        .perm-item.perm-hidden {
+            display: none;
+        }
+
+        .perm-item:hover {
+            background: var(--brand-bg);
+        }
+
+    .perm-item-label {
+        font-size: 0.87rem;
+        color: var(--brand-text);
+        cursor: pointer;
+        margin: 0;
+        flex: 1;
+        display: flex;
+        align-items: baseline;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+
+    .perm-item-key {
+        font-size: 0.68rem;
+        color: var(--brand-text-muted);
+        font-family: monospace;
+    }
+
+    .perm-badge {
+        font-size: 0.65rem;
+        border-radius: 999px;
+        padding: 0.08rem 0.45rem;
+        font-weight: 600;
+    }
+
+    .perm-badge-default {
+        color: #0f5132;
+        background: #d1e7dd;
+    }
+
+    .perm-badge-critical {
+        color: #842029;
+        background: #f8d7da;
+    }
+
+    .perm-checkbox {
+        width: 16px;
+        height: 16px;
+        cursor: pointer;
+        accent-color: var(--brand-primary);
+        flex-shrink: 0;
+    }
+
+    .perm-saved-icon {
+        color: #22c55e;
+        font-size: 0.9rem;
+        opacity: 0;
+        transition: opacity 0.2s ease;
+    }
+
+        .perm-saved-icon.show {
+            opacity: 1;
+        }
+</style>
+
+<script>
+    function toggleManagerForm(formId) {
+        var form = document.getElementById(formId);
+        if (form) form.classList.toggle('open');
+    }
+
+    function toggleGroup(groupKey) {
+        var children = document.getElementById('children_' + groupKey);
+        var chevron = document.getElementById('chevron_' + groupKey);
+        children.classList.toggle('open');
+        chevron.classList.toggle('open');
+    }
+
+    function expandAll() {
+        document.querySelectorAll('.perm-children').forEach(el => el.classList.add('open'));
+        document.querySelectorAll('.perm-chevron').forEach(el => el.classList.add('open'));
+    }
+
+    function collapseAll() {
+        document.querySelectorAll('.perm-children').forEach(el => el.classList.remove('open'));
+        document.querySelectorAll('.perm-chevron').forEach(el => el.classList.remove('open'));
+    }
+
+    function filterPermissions(query) {
+        query = query.trim().toLowerCase();
+        var anyVisibleTotal = false;
+
+        document.querySelectorAll('.perm-group').forEach(function (group) {
+            var items = group.querySelectorAll('.perm-item');
+            var anyVisible = false;
+
+            items.forEach(function (item) {
+                var match = query === '' || item.dataset.search.includes(query);
+                item.classList.toggle('perm-hidden', !match);
+                if (match) anyVisible = true;
+            });
+
+            group.classList.toggle('perm-hidden', !anyVisible);
+            if (anyVisible) {
+                anyVisibleTotal = true;
+                if (query !== '') {
+                    document.getElementById('children_' + group.dataset.group).classList.add('open');
+                    document.getElementById('chevron_' + group.dataset.group).classList.add('open');
+                }
+            }
+        });
+
+        document.getElementById('noResults').style.display = anyVisibleTotal ? 'none' : 'block';
+    }
+
+    function onGroupChange(groupKey, isChecked) {
+        var children = document.querySelectorAll('.child-checkbox[data-group="' + groupKey + '"]');
+
+        children.forEach(function (chk) {
+            chk.checked = isChecked;
+            savePermission(chk.dataset.key, isChecked);
+        });
+
+        updateGroupCount(groupKey);
+
+        if (isChecked) {
+            document.getElementById('children_' + groupKey).classList.add('open');
+            document.getElementById('chevron_' + groupKey).classList.add('open');
+        }
+    }
+
+    function onPermissionChange(permKey, groupKey, isChecked) {
+        savePermission(permKey, isChecked);
+        updateGroupCheckbox(groupKey);
+        updateGroupCount(groupKey);
+    }
+
+    function updateGroupCheckbox(groupKey) {
+        var children = document.querySelectorAll('.child-checkbox[data-group="' + groupKey + '"]');
+        var groupChk = document.getElementById('group_' + groupKey);
+        var allChecked = Array.from(children).every(c => c.checked);
+        groupChk.checked = allChecked;
+    }
+
+    function updateGroupCount(groupKey) {
+        var children = document.querySelectorAll('.child-checkbox[data-group="' + groupKey + '"]');
+        var checkedCount = Array.from(children).filter(c => c.checked).length;
+        var countEl = document.getElementById('count_' + groupKey);
+        if (countEl) countEl.textContent = checkedCount + '/' + children.length;
+    }
+
+    function savePermission(permKey, isGranted) {
+        var tokenInput = document.querySelector('input[name="__RequestVerificationToken"]');
+        var token = tokenInput ? tokenInput.value : '';
+        var savedIcon = document.getElementById('saved_' + permKey.replace(/\./g, '_'));
+
+        fetch('/Admin/Permission/Toggle', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'RequestVerificationToken': token
+            },
+            body: 'permissionKey=' + encodeURIComponent(permKey) + '&isGranted=' + isGranted
+        }).then(function (resp) {
+            if (!resp.ok) throw new Error('Kaydedilemedi');
+            if (savedIcon) {
+                savedIcon.classList.add('show');
+                setTimeout(function () { savedIcon.classList.remove('show'); }, 1200);
+            }
+            // Sonuç kısa bildirimdir (wwwroot/js/toast.js); aynı bildirim üst üste binmez, süresi yenilenir.
+            Toast.success('Yetki değişikliği kaydedildi.');
+        }).catch(function () {
+            Toast.error('Yetki değişikliği kaydedilemedi, tekrar deneyin.');
+        });
+    }
+</script>
+
+@Html.AntiForgeryToken()

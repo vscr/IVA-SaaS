@@ -1,0 +1,106 @@
+@model IVA.HotelManagement.Web.Models.Setup.SetupPaymentModel
+@{
+    Layout = "_SetupLayout";
+}
+<form method="post" action="/Setup/Step/5">
+    @Html.AntiForgeryToken()
+    <p class="hint">Misafirin rezervasyonda seçebileceği ödeme yolları. Yayın için en az biri gerekli. Tahsilat Türk Lirası ile yapılır.</p>
+
+    <div class="card setup-card" id="setup-bank">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-3"><i class="bi bi-bank me-1" aria-hidden="true"></i>Havale / EFT</h3>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="bank-name">Banka</label>
+                    <input class="form-control" id="bank-name" name="BankName" value="@Model.BankName" maxlength="100" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="bank-holder">Hesap sahibi</label>
+                    <input class="form-control" id="bank-holder" name="BankAccountHolder" value="@Model.BankAccountHolder" maxlength="100" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="bank-iban">IBAN</label>
+                    <input class="form-control" id="bank-iban" name="BankIban" value="@Model.BankIban" maxlength="50" dir="ltr" autocomplete="off" placeholder="TR00 0000 0000 0000 0000 0000 00" />
+                    <div class="hint">Boş bırakırsanız havale seçeneği gösterilmez.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-3"><i class="bi bi-house-door me-1" aria-hidden="true"></i>Otelde ödeme</h3>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="pay-at-hotel" name="PayAtHotelEnabled" value="true" checked="@Model.PayAtHotelEnabled" />
+                <label class="form-check-label" for="pay-at-hotel">Misafir girişte ödeyebilsin</label>
+            </div>
+        </div>
+    </div>
+
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-3">Western Union (isteğe bağlı)</h3>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="wu-name">Alıcı adı</label>
+                    <input class="form-control" id="wu-name" name="WesternUnionReceiverName" value="@Model.WesternUnionReceiverName" maxlength="100" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="wu-country">Alıcı ülkesi</label>
+                    <input class="form-control" id="wu-country" name="WesternUnionReceiverCountry" value="@Model.WesternUnionReceiverCountry" maxlength="100" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card setup-card" id="setup-online-payment">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-2"><i class="bi bi-credit-card me-1" aria-hidden="true"></i>Online kartla ödeme</h3>
+            @if (Model.OnlinePaymentReady)
+            {
+                <p class="mb-0 text-success">Online ödeme açık; misafir kartla ödeyebilir.</p>
+            }
+            else if (Model.OnlinePaymentGranted)
+            {
+                <p class="mb-0 hint">Paketinizde var. Ödeme hesabınız bağlandığında açılır; bunu kurulumdan sonra panelden yapabilirsiniz.</p>
+            }
+            else
+            {
+                <p class="mb-0 hint"><i class="bi bi-lock me-1" aria-hidden="true"></i>Premium pakette. Paket yükseltmek için platform yöneticinizle görüşün.</p>
+            }
+        </div>
+    </div>
+
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-1">Ödenmeyen rezervasyonun bekleme süresi</h3>
+            <p class="hint">Süre dolunca ödenmemiş rezervasyon iptal edilir ve oda yeniden satışa açılır.</p>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label" for="cc-minutes">Kartla ödeme (dakika)</label>
+                    <input class="form-control" id="cc-minutes" name="CreditCardMinutes" type="number" min="5" max="1440" value="@Model.CreditCardMinutes" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="bank-hours">Havale (saat)</label>
+                    <input class="form-control" id="bank-hours" name="BankTransferHours" type="number" min="1" max="168" value="@Model.BankTransferHours" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="wu-hours">Western Union (saat)</label>
+                    <input class="form-control" id="wu-hours" name="WesternUnionHours" type="number" min="1" max="168" value="@Model.WesternUnionHours" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="fx" name="ExchangeRatesEnabled" value="true" checked="@Model.ExchangeRatesEnabled" />
+                <label class="form-check-label" for="fx">Yabancı misafire fiyatların yaklaşık döviz karşılığını göster</label>
+            </div>
+            <div class="hint">Yalnız bilgi amaçlıdır; tahsilat Türk Lirası ile yapılır.</div>
+        </div>
+    </div>
+
+    <partial name="_SetupActions" />
+</form>

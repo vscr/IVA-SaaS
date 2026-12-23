@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build & test (.NET 10)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore IVA.HotelManagement.slnx
+
+      - name: Build
+        run: dotnet build IVA.HotelManagement.slnx -c Release --no-restore
+
+      # PostgreSQL integration tests are skipped here (they need IVA_RUN_SQL_TESTS=1 and a local PostgreSQL 16).
+      - name: Test
+        run: dotnet test IVA.HotelManagement.slnx -c Release --no-build --logger "trx;LogFileName=results.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"
+          retention-days: 7

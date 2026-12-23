@@ -1,0 +1,32 @@
+@model IVA.HotelManagement.Web.Models.PlatformPaymentTestViewModel
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = "Test ödemesi";
+}
+<div class="pf-head"><div><h1>Test ödemesi · @Model.HotelName</h1><p class="sub">Test ortamındaki kendi rezervasyonunuzla misafirin ödeme akışını deneyin.</p></div></div>
+<section class="card">
+    <div class="card-b">
+        <p>Otel panelinde misafir adı <b>IVA POS test</b>, e-posta adresi <b>pos-test@example.test</b> ve para birimi Türk lirası (TL/TRY) olan bir test rezervasyonu oluşturun. Bu kayıt ve test tahsilatı otelin kayıtlarında görünür.</p>
+        <p>Kart bilgilerinizi ödeme sağlayıcısının sayfasında girin. Bu bağlantı yalnız test ortamında açılır.</p>
+        @if (Model.Reservations.Count == 0)
+        {
+            <p class="hint">Ödemeye açık bir test rezervasyonu bulunamadı.</p>
+        }
+        else
+        {
+            <form method="post" action="/Platform/@Model.TenantId/PaymentTest">
+                @Html.AntiForgeryToken()
+                <div class="field"><label class="f" for="testReservation">Kendi test rezervasyonunuz</label>
+                    <select id="testReservation" name="reservationId">
+                        @foreach (var reservation in Model.Reservations)
+                        {
+                            <option value="@reservation.Id">#@reservation.Id · @MoneyFormat.N2(reservation.Remaining) TRY</option>
+                        }
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Ödeme özetine geç</button>
+            </form>
+        }
+    </div>
+    <div class="card-f"><a class="btn" href="/Platform/@Model.TenantId#odeme">Online ödeme ayarlarına dön</a></div>
+</section>

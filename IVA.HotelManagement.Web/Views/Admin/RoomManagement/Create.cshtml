@@ -1,0 +1,104 @@
+@model IVA.HotelManagement.Core.DTOs.RoomListDto
+
+@{
+    ViewData["Title"] = "Yeni Oda Ekle";
+    ViewData["ActiveMenu"] = "Rooms";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-room-form.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="admin-page-title"><i class="bi bi-plus-circle me-2"></i>Yeni Oda Ekle</h1>
+            <p class="admin-page-subtitle">Sisteme yeni bir Oda/oda tanımlayın</p>
+        </div>
+        <a href="/Admin/RoomManagement" class="btn btn-sm btn-admin-outline">
+            <i class="bi bi-arrow-left me-1"></i> Geri Dön
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-7">
+        <div class="table-card" style="padding: 2rem;">
+            <form asp-action="Create" method="post">
+                @Html.AntiForgeryToken()
+
+                <div asp-validation-summary="All" class="alert alert-danger"
+                     style="display:@(ViewData.ModelState.ErrorCount > 0 ? "block" : "none"); font-size:0.88rem; border-radius:8px;"></div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label asp-for="RoomCode" class="form-label">Oda Kodu *</label>
+                        <input asp-for="RoomCode" class="form-control form-control-sm" placeholder="101" maxlength="10" />
+                        <small class="text-muted">Örn: 101, 102, A1</small>
+                    </div>
+                    <div class="col-md-8">
+                        <label asp-for="Name" class="form-label">Oda Adı *</label>
+                        <input asp-for="Name" class="form-control form-control-sm" placeholder="Room 101" />
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    @{ ViewData["RoomTypeAutoFill"] = true; }
+                    <partial name="~/Views/Admin/RoomManagement/_RoomTypeChoice.cshtml" model="Model.RoomTypeId" />
+                    <label asp-for="Description" class="form-label">Açıklama</label>
+                    <textarea asp-for="Description" class="form-control form-control-sm" rows="6" maxlength="4000" aria-describedby="description-help"
+                              placeholder="Oda hakkında kısa bir açıklama..."></textarea>
+                    <small id="description-help" class="text-muted">En fazla 4000 karakter. Metin otomatik kısaltılmaz.</small>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label asp-for="Capacity" class="form-label">Kapasite *</label>
+                        <select asp-for="Capacity" class="form-select form-select-sm">
+                            @for (int i = 1; i <= 12; i++)
+                            {
+                                <option value="@i">@i Kişi</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Durum</label>
+                        <div class="form-check form-switch mt-1">
+                            <input asp-for="IsActive" class="form-check-input" />
+                            <label asp-for="IsActive" class="form-check-label" style="font-size:0.85rem;">Aktif</label>
+                        </div>
+                    </div>
+                </div>
+
+                <partial name="~/Views/Admin/RoomManagement/_RoomPrice.cshtml" model="Model" />
+
+                <partial name="~/Views/Admin/RoomManagement/_HeritageDetails.cshtml" model="Model" />
+                @if (Model.Options != null) { <partial name="~/Views/Admin/RoomManagement/_RoomOptions.cshtml" model="Model.Options" /> }
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-plus-lg me-1"></i> Oluştur
+                    </button>
+                    <a href="/Admin/RoomManagement" class="btn btn-sm btn-admin-outline">İptal</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="table-card" style="padding: 1.5rem;">
+            <h6 style="font-weight:600; margin-bottom:1rem;">
+                <i class="bi bi-info-circle me-1"></i> Bilgilendirme
+            </h6>
+            <ul style="font-size:0.85rem; color:#666; padding-left:1.2rem; margin:0;">
+                <li class="mb-2"><strong>Oda Kodu</strong> benzersiz olmalıdır (örn: 101, 102, A1).</li>
+                <li class="mb-2"><strong>Oda tipi</strong> seçilirse fiyat tipten gelir; tipi olmayan odanın ilk fiyatı burada girilir. Sonra fiyat <strong>Fiyatlar</strong> sayfasından değişir.</li>
+                <li class="mb-2">Belirli tarihlerin fiyatı (sezon) <strong>Fiyatlar</strong> sayfasından girilir.</li>
+                <li class="mb-2"><strong>Standart Kişi Sayısı</strong> üzerindeki her kişi için ekstra ücret uygulanır.</li>
+                <li class="mb-2">Odanın <strong>fotoğraflarını</strong> oluşturduktan sonra Odalar → Fotoğraflar bölümünden ekleyebilirsiniz.</li>
+                <li class="mb-2"><strong>Pasif</strong> Odalar müşteri sitesinde görünmez ama admin panelinde kalır.</li>
+            </ul>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,320 @@
+@model IVA.HotelManagement.Web.Models.PricesPageViewModel
+@using System.Globalization
+@using IVA.HotelManagement.Core.DTOs
+@using IVA.HotelManagement.Core.Helpers
+@using IVA.HotelManagement.Web.Controllers.Admin
+@using IVA.HotelManagement.Application.Services
+@*
+    Sezonlar altında katlı "Satışa kapatma ve en az gece": eski Sezon ve takvim sayfasının güncelleme formu, davranışı aynı
+    (POST /Admin/RoomManagement/Pricing → RoomCalendarBulkService; önce /Admin/RoomManagement/PricingPreview onay özeti,
+    admin-pricing.js). Sezon fiyatı artık sezon formunda girilir (kartta fiyat işlemi yok); kartlar satışa kapat/aç, en az/en çok
+    gece, giriş/çıkış kapat ve satışı durdur. Altında kayıtlı kurallar (#stayRules) ve kapalı günler (#dayClosures).
+*@
+@{
+    var targets = Model.Targets;
+    var edit = Model.CanEditPricing;
+    var hasTypes = targets.Any(t => t.IsType);
+    var errors = Model.RestrictionErrors;
+    var rows = Model.RestrictionRows.Count > 0 ? Model.RestrictionRows : [new BulkCalendarRowDto { Action = BulkCalendarAction.Close }];
+    var maxRows = RoomCalendarBulkService.MaxRows;
+    var single = targets.Count == 1 ? targets[0] : null;
+    var stayRules = Model.StayRules;
+    var dayClosures = Model.DayClosures;
+    var tr = MoneyFormat.Culture;
+    (DayOfWeek Day, string Label)[] weekdays =
+    [
+        (DayOfWeek.Monday, "Pt"), (DayOfWeek.Tuesday, "Sa"), (DayOfWeek.Wednesday, "Ça"), (DayOfWeek.Thursday, "Pe"),
+        (DayOfWeek.Friday, "Cu"), (DayOfWeek.Saturday, "Ct"), (DayOfWeek.Sunday, "Pz")
+    ];
+    string DayName(DayOfWeek d) => tr.DateTimeFormat.GetDayName(d);
+    static string Iso(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    string RoomsText(IReadOnlyList<string> names) => string.Join(", ", names);
+
+    (BulkCalendarAction Action, string Label)[] mainActions =
+        [(BulkCalendarAction.Close, "Satışa kapat"), (BulkCalendarAction.Open, "Satışa aç"), (BulkCalendarAction.MinStay, "En az gece")];
+    (BulkCalendarAction Action, string Label)[] advancedActions =
+        [(BulkCalendarAction.MaxStay, "En çok gece"), (BulkCalendarAction.ArrivalDeparture, "Giriş/çıkış kapat"), (BulkCalendarAction.StopSell, "Satışı durdur")];
+
+    // Bir değişiklik kartı. Alan adları rows[i].* (MVC liste bağlama); kimlikler r{i}-* (betik sıraları yeniden numaralar).
+    void Card(string index, BulkCalendarRowDto row)
+    {
+        // Eski form ya da boş satır fiyat işlemiyle gelirse ilk işlem (satışa kapat) seçili gelir.
+        var action = row.Action == BulkCalendarAction.SetPrice ? BulkCalendarAction.Close : row.Action;
+        var isAdvanced = advancedActions.Any(a => a.Action == action);
+        var blank = row.SelectedRoomIds.Count == 0 && row.SelectedRoomTypeIds.Count == 0;
+        bool IsChecked(PricingTarget t) => t.IsType
+            ? row.SelectedRoomTypeIds.Contains(t.TypeId!.Value) || (blank && single == t)
+            : row.SelectedRoomIds.Contains(t.RoomId!.Value) || (blank && single == t);
+        var reversed = row.StartDate is { } s && row.EndDate is { } e && e.Date < s.Date;
+        var number = index == "__i__" ? "" : (int.Parse(index, CultureInfo.InvariantCulture) + 1).ToString(CultureInfo.InvariantCulture);
+        <fieldset class="pricing-card" data-row>
+            <legend class="pricing-card-title">Değişiklik <span data-row-number>@number</span></legend>
+            <button type="button" class="btn-action pricing-card-remove" data-remove-row title="Bu değişikliği formdan kaldır" aria-label="Bu değişikliği formdan kaldır">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+
+            <div class="pricing-step">
+                <div class="pricing-step-label" id="r@(index)-rooms-label">@(hasTypes ? "1. Oda tipi" : "1. Oda")</div>
+                <div class="pricing-chips" role="group" aria-labelledby="r@(index)-rooms-label" data-room-picker>
+                    @if (targets.Count > 1)
+                    {
+                        <label class="pricing-chip pricing-chip-all"><input type="checkbox" class="form-check-input" data-room-all /> Hepsi</label>
+                    }
+                    @foreach (var target in targets)
+                    {
+                        <label class="pricing-chip@(target.IsType ? " pricing-chip-type" : "")" title="@(target.IsType ? RoomsText(target.RoomNames) : null)">
+                            @if (target.IsType)
+                            {
+                                <input type="checkbox" class="form-check-input" name="rows[@index].RoomTypeIds" value="@target.TypeId"
+                                       data-room-label="@target.Name" checked="@IsChecked(target)" />
+                                <span>@target.Name</span>
+                                @if (target.RoomIds.Count > 1)
+                                {
+                                    <small class="pricing-chip-code">@target.RoomIds.Count oda</small>
+                                }
+                            }
+                            else
+                            {
+                                <input type="checkbox" class="form-check-input" name="rows[@index].RoomIds" value="@target.RoomId"
+                                       data-room-label="@target.Name" checked="@IsChecked(target)" />
+                                <span>@target.Name</span>
+                                @if (!string.Equals(target.Name, target.Code, StringComparison.OrdinalIgnoreCase) && !target.Name.Contains(target.Code!, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <small class="pricing-chip-code">@target.Code</small>
+                                }
+                            }
+                        </label>
+                    }
+                </div>
+            </div>
+
+            <div class="pricing-step">
+                <div class="pricing-step-label">2. Tarih</div>
+                <div class="pricing-dates">
+                    <label class="pricing-field">
+                        <span>Başlangıç</span>
+                        <input type="date" name="rows[@index].StartDate" value="@Iso(row.StartDate)" class="form-control form-control-sm" data-start required />
+                    </label>
+                    <label class="pricing-field">
+                        <span>Bitiş (dahil)</span>
+                        <input type="date" name="rows[@index].EndDate" value="@Iso(row.EndDate)" min="@Iso(row.StartDate)"
+                               class="form-control form-control-sm@(reversed ? " is-invalid" : "")" data-end required
+                               aria-describedby="r@(index)-end-error" aria-invalid="@(reversed ? "true" : null)" />
+                        <span class="pricing-field-error" id="r@(index)-end-error" data-end-error>@(reversed ? RoomManagementController.ReversedRangeMessage : "")</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="pricing-step">
+                <div class="pricing-step-label" id="r@(index)-action-label">3. İşlem</div>
+                <div class="pricing-actions" role="radiogroup" aria-labelledby="r@(index)-action-label">
+                    @foreach (var (value, label) in mainActions)
+                    {
+                        <label class="pricing-action">
+                            <input type="radio" class="form-check-input" name="rows[@index].Action" value="@value" data-action checked="@(action == value)" />
+                            <span>@label</span>
+                        </label>
+                    }
+                </div>
+                <label class="pricing-field" data-for="MinStay">
+                    <span>En az gece (boş = kuralı kaldır)</span>
+                    <input type="number" name="rows[@index].MinNights" value="@row.MinNights" step="1" min="0" max="@StayRules.MaxMinNights"
+                           inputmode="numeric" class="form-control form-control-sm" />
+                </label>
+
+                <details class="pricing-advanced" id="r@(index)-advanced" data-advanced open="@isAdvanced">
+                    <summary>Diğer: en çok gece, giriş/çıkış, satışı durdur</summary>
+                    <div class="pricing-actions" role="radiogroup" aria-label="Diğer işlemler">
+                        @foreach (var (value, label) in advancedActions)
+                        {
+                            <label class="pricing-action">
+                                <input type="radio" class="form-check-input" name="rows[@index].Action" value="@value" data-action checked="@(action == value)" />
+                                <span>@label</span>
+                            </label>
+                        }
+                    </div>
+                </details>
+                <label class="pricing-field" data-for="MaxStay">
+                    <span>En çok gece (boş = kuralı kaldır)</span>
+                    <input type="number" name="rows[@index].MaxNights" value="@row.MaxNights" step="1" min="0" max="@StayRules.MaxMaxNights"
+                           inputmode="numeric" class="form-control form-control-sm" />
+                </label>
+                <div class="pricing-flags" data-for="ArrivalDeparture">
+                    <label class="pricing-days-flag">
+                        <input type="checkbox" class="form-check-input" name="rows[@index].ClosedToArrival" value="true" checked="@row.ClosedToArrival" /> Giriş yok
+                    </label>
+                    <label class="pricing-days-flag">
+                        <input type="checkbox" class="form-check-input" name="rows[@index].ClosedToDeparture" value="true" checked="@row.ClosedToDeparture" /> Çıkış yok
+                    </label>
+                </div>
+                <div class="pricing-flags" data-for="StopSell">
+                    <label class="pricing-days-flag">
+                        <input type="checkbox" class="form-check-input" name="rows[@index].StopSell" value="true" checked="@row.StopSell" /> Satış durdurulsun
+                    </label>
+                </div>
+                <div class="pricing-weekdays" role="group" aria-label="Haftanın günleri (boş = hepsi)" data-for="ArrivalDeparture StopSell">
+                    @foreach (var (day, label) in weekdays)
+                    {
+                        <label class="pricing-weekday" title="@DayName(day)">
+                            <input type="checkbox" name="rows[@index].Weekdays" value="@day" checked="@row.Weekdays.Contains(day)" aria-label="@DayName(day)" /><span>@label</span>
+                        </label>
+                    }
+                </div>
+            </div>
+        </fieldset>
+    }
+}
+<details class="prices-sub" id="kisitlar" open="@Model.RestrictionsOpen">
+    <summary class="prices-sub-head">
+        <span class="prices-sub-title"><i class="bi bi-calendar2-x me-1" aria-hidden="true"></i>Satışa kapatma ve en az gece</span>
+        <span class="prices-muted">günleri kapatın, açın ya da en az / en çok gece koyun</span>
+    </summary>
+
+    <div class="prices-sub-body">
+        @if (edit && targets.Count > 0)
+        {
+            <div id="pricingForm" class="pricing-form-card">
+                @if (errors.Count > 0)
+                {
+                    <div class="alert alert-danger pricing-errors" role="alert">
+                        <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i> Kaydedilmedi. Lütfen şunları düzeltin:
+                        <ul class="mb-0 mt-1">
+                            @foreach (var error in errors) { <li>@error</li> }
+                        </ul>
+                    </div>
+                }
+                <form method="post" action="/Admin/RoomManagement/Pricing" id="bulkForm" novalidate
+                      data-partial-submit data-partial-targets="#pricingForm,#stayRules,#dayClosures" data-partial-anchor="#kisitlar"
+                      data-preview-url="/Admin/RoomManagement/PricingPreview">
+                    @Html.AntiForgeryToken()
+                    <div class="pricing-cards" id="bulkRows" data-max-rows="@maxRows">
+                        @for (var i = 0; i < rows.Count; i++)
+                        {
+                            Card(i.ToString(CultureInfo.InvariantCulture), rows[i]);
+                        }
+                    </div>
+                    <template id="bulkRowTemplate">@{ Card("__i__", new BulkCalendarRowDto { Action = BulkCalendarAction.Close }); }</template>
+
+                    <div class="pricing-form-actions">
+                        <button type="button" class="btn btn-sm btn-admin-outline" id="bulkAddRow">
+                            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Başka değişiklik ekle
+                        </button>
+                        <button type="submit" class="btn btn-sm btn-admin-primary" id="bulkSubmit">
+                            <i class="bi bi-check2 me-1" aria-hidden="true"></i> Devam et
+                        </button>
+                    </div>
+                    <p class="prices-muted mt-2 mb-0">Kaydetmeden önce kaç oda ve günün değişeceğini gösteren bir özet açılır.</p>
+                </form>
+
+                <details class="pricing-help mt-3">
+                    <summary>Nasıl çalışır?</summary>
+                    <ul class="text-muted ps-3 mb-0 mt-2">
+                        <li><strong>Satışa kapat:</strong> seçilen günleri takvimde kapatır; rezervasyonlu, zaten kapalı ve geçmiş günler atlanır.</li>
+                        <li><strong>Satışa aç:</strong> yalnızca elle kapatılmış günleri açar; rezervasyon sitelerinin takviminden gelen kapatmalara dokunmaz.</li>
+                        <li><strong>En az gece:</strong> girişi bu günlere düşen konaklama en az bu kadar gece olmalı. Boş bırakırsanız seçilen günlerde kural kalkar.</li>
+                        <li><strong>En çok gece:</strong> girişi bu günlere düşen konaklama en fazla bu kadar gece olabilir. Boş bırakırsanız kural kalkar.</li>
+                        <li><strong>Giriş/çıkış kapat:</strong> "Giriş yok" günlerinde konaklama başlayamaz, "Çıkış yok" günlerinde bitemez. İki kutu da boşsa kapanış kalkar.</li>
+                        <li><strong>Satışı durdur:</strong> seçilen geceler misafir sitesinde, acentede ve rezervasyon sitelerinde satılmaz; oda bloke edilmez.</li>
+                        <li>Oda tipi seçilince tipin bütün odalarına uygulanır. Rezervasyon sitelerine bağlıysanız değişiklik birkaç dakikada gider.</li>
+                    </ul>
+                </details>
+            </div>
+
+            <div class="modal fade" id="pricingConfirm" tabindex="-1" aria-labelledby="pricingConfirmTitle" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                    <div class="modal-content border-0 shadow">
+                        <div class="modal-header">
+                            <h2 class="modal-title h6 fw-bold" id="pricingConfirmTitle">Değişiklikleri onaylayın</h2>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Kapat"></button>
+                        </div>
+                        <div class="modal-body" id="pricingConfirmBody" aria-live="polite"></div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Vazgeç</button>
+                            <button type="button" class="btn btn-sm btn-admin-outline" id="pricingConfirmReplace" hidden>Üzerine yazarak devam et</button>
+                            <button type="button" class="btn btn-sm btn-admin-primary" id="pricingConfirmOk">
+                                <i class="bi bi-check2 me-1" aria-hidden="true"></i> Onayla
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="prices-rules" id="stayRules">
+            <h3 class="prices-sub-list-title">En az / en çok gece kuralları <span class="prices-muted">(@stayRules.Count)</span></h3>
+            @if (stayRules.Count == 0)
+            {
+                <p class="prices-muted mb-0">Kural yok; her gün tek gecelik ve sınırsız uzunlukta konaklama alınabilir.</p>
+            }
+            else
+            {
+                <form method="post" action="/Admin/RoomManagement/DeleteStayRules"
+                      data-confirm="Seçilen kalış süresi kuralları (en az ve en çok gece) silinsin mi?">
+                    @Html.AntiForgeryToken()
+                    <ul class="prices-rule-list">
+                        @foreach (var rule in stayRules)
+                        {
+                            <li data-stay-rule>
+                                @if (edit)
+                                {
+                                    <input type="checkbox" class="form-check-input" name="ids" value="@rule.Id"
+                                           aria-label="Seç: Oda @rule.RoomCode, @rule.StartDate.ToString("dd.MM.yyyy") – @rule.EndDate.ToString("dd.MM.yyyy")" />
+                                }
+                                <span><strong>@rule.RoomCode</strong> @rule.RoomName</span>
+                                <span class="prices-muted">@rule.StartDate.ToString("dd.MM.yyyy") – @rule.EndDate.ToString("dd.MM.yyyy")</span>
+                                <span>
+                                    @if (rule.MinNights > 1) { <span class="status-badge pending">en az @rule.MinNights gece</span> }
+                                    @if (rule.MaxNights is int maxNights) { <span class="status-badge pending">en çok @maxNights gece</span> }
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                    @if (edit)
+                    {
+                        <button type="submit" class="btn btn-sm btn-link prices-danger"><i class="bi bi-trash me-1" aria-hidden="true"></i>Seçilenleri sil</button>
+                    }
+                </form>
+            }
+        </div>
+
+        <div class="prices-rules" id="dayClosures">
+            <h3 class="prices-sub-list-title">Giriş/çıkış kapalı ve satışı durdurulan günler <span class="prices-muted">(@dayClosures.Sum(c => c.DayCount) gün)</span></h3>
+            @if (dayClosures.Count == 0)
+            {
+                <p class="prices-muted mb-0">Kapalı gün yok; her gün giriş ve çıkış yapılabilir, her gece satılır.</p>
+            }
+            else
+            {
+                <form method="post" action="/Admin/RoomManagement/DeleteDayClosures"
+                      data-confirm="Seçilen günlerin giriş/çıkış kapanışı ve satış durdurması kaldırılsın mı?">
+                    @Html.AntiForgeryToken()
+                    <ul class="prices-rule-list">
+                        @foreach (var c in dayClosures)
+                        {
+                            var range = c.StartDate == c.EndDate
+                                ? c.StartDate.ToString("dd.MM.yyyy")
+                                : $"{c.StartDate:dd.MM.yyyy} – {c.EndDate:dd.MM.yyyy}";
+                            <li data-day-closure>
+                                @if (edit)
+                                {
+                                    <input type="checkbox" class="form-check-input" name="groups" value="@string.Join(",", c.Ids)" aria-label="Seç: Oda @c.RoomCode, @range" />
+                                }
+                                <span><strong>@c.RoomCode</strong> @c.RoomName</span>
+                                <span class="prices-muted">@range · @c.DayCount gün@(c.Weekdays.Count > 0 ? " · yalnız " + string.Join(", ", c.Weekdays.Select(DayName)) : "")</span>
+                                <span>
+                                    @if (c.ClosedToArrival) { <span class="status-badge pending">Giriş yok</span> }
+                                    @if (c.ClosedToDeparture) { <span class="status-badge pending">Çıkış yok</span> }
+                                    @if (c.StopSell) { <span class="status-badge cancelled">Satış durduruldu</span> }
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                    @if (edit)
+                    {
+                        <button type="submit" class="btn btn-sm btn-link prices-danger"><i class="bi bi-trash me-1" aria-hidden="true"></i>Seçilenleri kaldır</button>
+                    }
+                </form>
+            }
+        </div>
+    </div>
+</details>

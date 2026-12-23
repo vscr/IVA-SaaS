@@ -1,0 +1,20 @@
+@model List<IVA.HotelManagement.Core.DTOs.CancellationPolicyTranslationInput>
+@* Heritage: sezon adının ve notunun diğer dillerdeki karşılığı. Ad boşsa misafire genel "sezon koşulları"
+   etiketi, not boşsa Türkçe not gösterilir. Alanlar sezon formunun parçasıdır (Translations[i].*). *@
+<div class="row g-2 pt-2">
+    @for (var i = 0; i < Model.Count; i++)
+    {
+        var t = Model[i];
+        <input type="hidden" name="Translations[@i].LangCode" value="@t.LangCode" />
+        <div class="col-md-4">
+            <label class="form-label">Sezon adı — @t.LangName (@t.LangCode.ToUpperInvariant())</label>
+            <input name="Translations[@i].Name" value="@t.Name" class="form-control form-control-sm"
+                   maxlength="100" dir="auto" placeholder="Boşsa: genel etiket" />
+        </div>
+        <div class="col-md-8">
+            <label class="form-label">Ek açıklama — @t.LangName (@t.LangCode.ToUpperInvariant())</label>
+            <input name="Translations[@i].Note" value="@t.Note" class="form-control form-control-sm"
+                   maxlength="500" dir="auto" placeholder="Boşsa Türkçe açıklama gösterilir" />
+        </div>
+    }
+</div>

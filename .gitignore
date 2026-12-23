@@ -1,0 +1,43 @@
+# Build output
+bin/
+obj/
+publish/
+*.Publish.xml
+
+# User/local IDE files
+*.user
+*.suo
+.vs/
+.vscode/
+.idea/
+
+# Local config / secrets
+**/appsettings.Production.json
+**/appsettings.*.local.json
+secrets.json
+.ftp-credential.xml
+.deploy-backups/
+.generated-assets/
+
+# Logs
+logs/
+*.log
+
+# Runtime uploads (keep folders via .gitkeep if needed)
+**/wwwroot/uploads/**
+!**/wwwroot/uploads/**/.gitkeep
+
+# Third-party reference downloads (not part of the app)
+channex-claude-skill-main/
+
+# Local runtime / scratch (not committed)
+.deploy-state/
+generated-assets/
+test-data/
+tmp/
+
+# ASP.NET App_Data (DataProtection keys, local runtime data)
+**/App_Data/
+
+# Test output
+TestResults/

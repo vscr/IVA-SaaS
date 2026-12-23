@@ -1,0 +1,82 @@
+@inject IVA.HotelManagement.Web.Services.ThemeResolver ThemeResolver
+@{
+    Layout = null;
+    var siteName = ViewBag.SiteName as string;
+    // Bilinçli olarak koyu bir sayfa: temanın koyu paleti ve fontları (_ThemeHead, data-mode="dark").
+    var theme = await ThemeResolver.GetAsync();
+}
+<!DOCTYPE html>
+<html lang="tr" @IVA.HotelManagement.Web.Services.ThemeMarkup.HtmlAttributes(theme, forceDark: true)>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>@(string.IsNullOrWhiteSpace(siteName) ? "Hazırlanıyor" : siteName) — Yakında</title>
+    <partial name="~/Views/Shared/_ThemeHead.cshtml" model="theme" />
+    <style>
+        :root {
+            --bg1: var(--iva-bg);
+            --bg2: var(--iva-dark-field);
+            --accent: var(--iva-accent-text);
+            --text: var(--iva-text);
+            --muted: var(--iva-text-muted);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--iva-font-body);
+            color: var(--text);
+            background: radial-gradient(1200px 600px at 50% -10%, var(--bg2), var(--bg1));
+            padding: 24px;
+        }
+        .wrap { text-align: center; max-width: 560px; }
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: .8rem;
+            letter-spacing: .12em;
+            text-transform: uppercase;
+            color: var(--accent);
+            border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+            border-radius: 999px;
+            padding: 8px 16px;
+            margin-bottom: 28px;
+        }
+        .dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: var(--accent);
+            animation: pulse 1.6s ease-in-out infinite;
+        }
+        @@keyframes pulse { 0%,100% { opacity: .35; } 50% { opacity: 1; } }
+        h1 {
+            font-family: var(--iva-font-heading);
+            font-size: clamp(1.9rem, 5vw, 3rem);
+            line-height: 1.1;
+            margin-bottom: 18px;
+        }
+        h1 .name { color: var(--accent); }
+        p { color: var(--muted); font-size: 1.05rem; line-height: 1.65; font-weight: 300; }
+        .rule { width: 64px; height: 2px; background: var(--accent); margin: 28px auto 0; border-radius: 2px; }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <span class="badge"><span class="dot"></span> Yakında</span>
+        <h1>
+            @if (!string.IsNullOrWhiteSpace(siteName))
+            {
+                <span class="name">@siteName</span><br />
+            }
+            web sitemiz hazırlanıyor
+        </h1>
+        <p>Konaklama deneyimimizi sizin için özenle hazırlıyoruz. Çok yakında buradayız.</p>
+        <div class="rule"></div>
+        <a href="@IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.Login" style="display:inline-block;margin-top:28px;color:var(--muted);font-size:.82rem;text-decoration:none;opacity:.7">Yönetici girişi →</a>
+    </div>
+</body>
+</html>

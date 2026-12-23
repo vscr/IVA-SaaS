@@ -1,0 +1,64 @@
+@model IVA.HotelManagement.Web.Models.PricesPageViewModel
+@*
+    Fiyatlar (23.11.2026): fiyatın tek sayfası. Üstte hesap sırası tek cümle; altında numaralı bölümler: 1) Gecelik fiyat
+    (rooms.view), 2) Sezonlar ve katlı "Satışa kapatma ve en az gece", 3) Seçenekler (pricing.view). "Fiyatı dene" geniş ekranda
+    yan kolonda, telefonda en altta. İzni olmayan bölüm çizilmez; düzenleme izni yoksa bölüm salt okunurdur. Kayıtlar sayfa
+    yenilenmeden yapılır (partial-submit.js, data-partial-page="prices"): yalnız ilgili bölüm yenilenir, sayfa başa zıplamaz.
+    Satır içi stil/betik yok; betikler wwwroot/js/pages altında, tutarlar MoneyFormat.N2.
+*@
+@{
+    ViewData["Title"] = "Fiyatlar";
+    ViewData["ActiveMenu"] = "Prices";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var nightlyNo = Model.NightlyNo;
+    var seasonNo = Model.SeasonNo;
+    var optionNo = Model.OptionNo;
+    var showCheck = Model.CanViewPricing && Model.Targets.Count > 0;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-pricing.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pages/admin-prices.css" asp-append-version="true" />
+}
+
+<div class="prices-page" data-partial-page="prices" data-channel-room-types="@(Model.Options?.ChannelRoomTypes ?? 0)">
+    <header class="admin-page-header prices-head">
+        <h1 class="admin-page-title">Fiyatlar</h1>
+        <p class="prices-flow" data-price-flow>
+            <span class="prices-flow-label">Misafir fiyatı:</span>
+            @if (nightlyNo > 0) { <a href="#gecelik">gecelik fiyat</a> } else { <span>gecelik fiyat</span> }
+            <span class="prices-flow-arrow" aria-hidden="true">→</span>
+            @if (seasonNo > 0) { <a href="#sezonlar">o tarihte sezon varsa sezon fiyatı</a> } else { <span>o tarihte sezon varsa sezon fiyatı</span> }
+            <span class="prices-flow-arrow" aria-hidden="true">→</span>
+            @if (optionNo > 0) { <a href="#secenekler">seçilen seçeneğin farkı</a> } else { <span>seçilen seçeneğin farkı</span> }.
+        </p>
+    </header>
+
+    <div class="prices-layout@(showCheck ? " has-aside" : "")">
+        <div class="prices-main">
+            @if (nightlyNo > 0)
+            {
+                <partial name="~/Views/Admin/Prices/_Nightly.cshtml" model="Model" />
+            }
+            @if (seasonNo > 0)
+            {
+                <partial name="~/Views/Admin/Prices/_Seasons.cshtml" model="Model" />
+                <partial name="~/Views/Admin/Prices/_Options.cshtml" model="Model" />
+            }
+        </div>
+        @if (showCheck)
+        {
+            <aside class="prices-aside" aria-label="Fiyatı dene">
+                <partial name="~/Views/Admin/Prices/_PriceCheck.cshtml" model="Model" />
+            </aside>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/stay-dates.js" asp-append-version="true"></script>
+    <script src="~/js/pages/admin-pricing.js" asp-append-version="true"></script>
+    <script src="~/js/pages/admin-rate-plan.js" asp-append-version="true"></script>
+    <script src="~/js/pages/admin-rate-plan-presets.js" asp-append-version="true"></script>
+    <script src="~/js/pages/admin-prices.js" asp-append-version="true"></script>
+}

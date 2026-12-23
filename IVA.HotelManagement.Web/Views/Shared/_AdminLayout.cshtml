@@ -1,0 +1,363 @@
+@using IVA.HotelManagement.Core.Entities
+@using IVA.HotelManagement.Core.Constants
+@using Microsoft.AspNetCore.Identity
+@inject UserManager<ApplicationUser> UserManager
+@inject IVA.HotelManagement.Core.Interfaces.IPermissionService PermissionService
+@inject IVA.HotelManagement.Core.Interfaces.IModuleService ModuleService
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SettingService
+@inject Microsoft.Extensions.Options.IOptions<IVA.HotelManagement.Web.Tenancy.TenantHostingOptions> TenantHosting
+@inject IVA.HotelManagement.Core.Interfaces.ITenantContext TenantContext
+@inject IVA.HotelManagement.Web.Tenancy.TenantRequest TenantRequest
+@inject IVA.HotelManagement.Core.Interfaces.IContactMessageService ContactMessages
+@inject IVA.HotelManagement.Web.Platform.ReleaseIdentity Release
+@inject IVA.HotelManagement.Core.Interfaces.IAgencyService AgencyService
+
+@{
+    var adminSettings = await SettingService.GetAllAsync();
+    var adminBrand = IVA.HotelManagement.Core.Helpers.SiteBranding.NameOrProduct(adminSettings, TenantRequest.Tenant?.Name);
+    var (adminBrandFirst, adminBrandSecond) = IVA.HotelManagement.Core.Helpers.SiteBranding.SplitForDisplay(adminBrand);
+}
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" />
+    <script src="~/js/keep-place.js" asp-append-version="true"></script>
+    @if (ViewData["PanelLists"] as bool? == true)
+    {
+        <link rel="stylesheet" href="~/css/pages/panel-lists.css" asp-append-version="true" />
+        <script src="~/js/panel-lists.js" asp-append-version="true" defer></script>
+    }
+    <title>@ViewData["Title"] - @adminBrand Admin</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    @* Tasarım T3a: panel temel CSS'i yalnız Heritage admin.css (birebir + SaaS rozet eki). Önceki hedef admin.css
+       Heritage'dan önce yükleniyor ve Heritage'un tanımlamadığı özellikleri her ekrana sızdırıyordu. *@
+    <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/toast.css" asp-append-version="true" />
+    @* İşlem sonucu bildirimleri (toast) sayfa betiklerinden önce hazır olsun; sunucu mesajları sayfa açılınca gösterilir. *@
+    <script src="~/js/toast.js" asp-append-version="true"></script>
+    <script src="~/js/admin-dialog.js" asp-append-version="true"></script>
+    @* Tutar biçimi (window.MoneyFormat) gövdedeki sayfa betiklerinden önce hazır olsun (H7; ör. Takvim betikleri
+       @section dışında, RenderBody içinde yüklenir). Bağımlılığı yoktur. *@
+    <script src="~/js/money-format.js" asp-append-version="true"></script>
+    @* Heritage T3c: Bugün sayfasının Takvim sekmesinde (iframe) açılan sayfa menüsüz görünür.
+       Boyamadan önce çalışır; ayrıntı wwwroot/js/admin-embed.js. *@
+    <script>
+        (function () {
+            try {
+                if (window.self !== window.top && window.parent.document.getElementById('dashPager'))
+                    document.documentElement.classList.add('admin-embed');
+            } catch (e) { }
+        })();
+    </script>
+
+    @await RenderSectionAsync("Styles", required: false)
+
+    <link rel="manifest" href="/admin.webmanifest" />
+    <meta name="theme-color" content="#1a2744" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="@adminBrand Admin" />
+    <link rel="apple-touch-icon" href="/images/pwa/icon-192x192.png" />
+    <link rel="apple-touch-icon" sizes="152x152" href="/images/pwa/icon-152x152.png" />
+    <link rel="apple-touch-icon" sizes="144x144" href="/images/pwa/icon-144x144.png" />
+    <link rel="apple-touch-icon" sizes="128x128" href="/images/pwa/icon-128x128.png" />
+    <style>
+            @@media (display-mode: standalone) {
+                html {
+                    background-color: #1a2744;
+                }
+
+                body {
+                    background-color: var(--admin-bg);
+                }
+            }
+    </style>
+</head>
+<body>
+    @{
+        var activeMenu = ViewData["ActiveMenu"]?.ToString() ?? "";
+        var isAdmin = User.IsInRole("Admin");
+        var isManager = User.IsInRole("Manager");
+        var isStaff = IVA.HotelManagement.Web.Infrastructure.StaffAccess.IsStaffOnly(User);
+
+        Dictionary<string, bool> managerPerms = new();
+        if (isManager)
+        {
+            var rp = await PermissionService.GetRolePermissionsAsync("Manager");
+            managerPerms = rp.ToDictionary(x => x.PermissionKey, x => x.IsGranted);
+        }
+
+        // Staff sees exactly what the server lets it run (StaffAccess); never the Admin-only items.
+        bool Can(string key) => isAdmin || (isManager && managerPerms.GetValueOrDefault(key))
+            || (isStaff && IVA.HotelManagement.Web.Infrastructure.StaffAccess.Permissions.Contains(key));
+
+        var modules = await ModuleService.GetModuleStatesAsync();
+        bool ModuleEnabled(string key) => modules.GetValueOrDefault(key);
+
+        // Çok-otelli modda global-only ekranlar (global dil listesi, sistem logları,
+        // yetki yönetimi) otel panelinde gizlenir — bunlar platform/süper-admin işidir.
+        // Çeviriler ve oda çevirileri tenant-scoped olduğundan otel panelinde kalır.
+        var tenantHosting = TenantHosting.Value.EnableMultiTenantHosting;
+        var isTenantOwner = tenantHosting && !TenantRequest.IsPlatform && TenantRequest.Tenant != null
+            && TenantContext.IsResolved && TenantContext.Role == TenantRole.Owner;
+
+        // Acente A-a: "Acenteler" bağlantısının yanında onay bekleyen acente talebi sayısı (yalnız görebilene sayılır).
+        var agencyPending = ModuleEnabled(ModuleKeys.Agency) && Can("reservations.edit") && !isStaff
+            ? await AgencyService.CountPendingRequestsAsync() : 0;
+        var menuGroups = IVA.HotelManagement.Web.Infrastructure.AdminMenu.Build(
+            Can, isAdmin, isTenantOwner, tenantHosting,
+            ModuleEnabled(ModuleKeys.IcalSync), ModuleEnabled(ModuleKeys.Agency),
+            ModuleEnabled(ModuleKeys.ExtraServices),
+            ModuleEnabled(ModuleKeys.ChannelChannex), isStaff, agencyPending);
+        var showInbox = (isAdmin || isManager) && !isStaff && Can("reservations.view") && TenantContext.IsResolved;
+        var showNewReservation = Can("reservations.create") &&
+            !Context.Request.Path.StartsWithSegments("/Admin/ReservationManagement/Create", StringComparison.OrdinalIgnoreCase);
+        // Rezervasyon listesinden açılan yeni kayıt, kaydedilince aynı filtre/sıralama/sayfaya döner
+        // (AJAX sayfalamada admin-reservations.js adresi günceller).
+        var newReservationHref = "/Admin/ReservationManagement/Create";
+        if (string.Equals(Context.Request.Path.Value?.TrimEnd('/'), IVA.HotelManagement.Web.Infrastructure.ReservationListQuery.ListPath, StringComparison.OrdinalIgnoreCase))
+            newReservationHref += "?returnUrl=" + Uri.EscapeDataString(IVA.HotelManagement.Web.Infrastructure.ReservationListQuery.ListPath + Context.Request.QueryString.Value);
+        var currentUser = User.Identity?.IsAuthenticated == true ? await UserManager.GetUserAsync(User) : null;
+        var userName = string.IsNullOrWhiteSpace(currentUser?.FullName) ? "Admin" : currentUser.FullName.Trim();
+        var userInitial = userName[..1].ToUpper(new System.Globalization.CultureInfo("tr-TR"));
+        var userRole = isAdmin ? "Yönetici" : isManager ? "Müdür" : isStaff ? "Personel" : "";
+    }
+
+    <a class="admin-skip-link" href="#adminContent">İçeriğe geç</a>
+    <aside class="admin-sidebar" id="adminSidebar">
+        <div class="sidebar-brand" id="adminBrand">
+            <span class="sb-iva">@adminBrandFirst</span>
+            @if (!string.IsNullOrWhiteSpace(adminBrandSecond))
+            {
+                <span class="sb-hotel">@adminBrandSecond</span>
+            }
+            <span class="sb-admin">ADMIN</span>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Yönetim menüsü">
+            @if (Can("dashboard.view"))
+            {
+                <a href="/Admin/Dashboard" class="sidebar-link @(activeMenu == "Dashboard" ? "active" : "")"
+                   aria-current="@(activeMenu == "Dashboard" ? "page" : null)">
+                    <i class="bi bi-sun" aria-hidden="true"></i><span>Bugün</span>
+                </a>
+            }
+            @foreach (var group in menuGroups)
+            {
+                var isOpen = group.Items.Any(item => item.Key == activeMenu);
+                <div class="sidebar-group @(isOpen ? "has-active" : "")">
+                    <button type="button" class="sidebar-group-toggle @(isOpen ? "" : "collapsed")"
+                       data-bs-toggle="collapse" data-bs-target="#@($"menu{group.Id}")"
+                       aria-expanded="@(isOpen ? "true" : "false")" aria-controls="@($"menu{group.Id}")">
+                        <i class="bi @group.Icon" aria-hidden="true"></i>
+                        <span>@group.Label</span>
+                        <i class="bi bi-chevron-down sidebar-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="collapse @(isOpen ? "show" : "")" id="@($"menu{group.Id}")">
+                        <div class="sidebar-submenu">
+                            @foreach (var item in group.Items)
+                            {
+                                <a href="@item.Url" class="sidebar-sublink @(activeMenu == item.Key ? "active" : "")"
+                                   aria-current="@(activeMenu == item.Key ? "page" : null)">
+                                    <i class="bi @item.Icon" aria-hidden="true"></i><span>@item.Label</span>
+                                    @if (item.Badge > 0)
+                                    {
+                                        <span class="sidebar-badge" data-menu-badge="@item.Key" aria-label="@item.Badge bekleyen">@(item.Badge > 99 ? "99+" : item.Badge.ToString())</span>
+                                    }
+                                </a>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </nav>
+
+        <div class="sidebar-footer">
+            <a href="/" class="sidebar-link" target="_blank" rel="noopener">
+                <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                <span>Siteyi Görüntüle</span>
+            </a>
+        </div>
+    </aside>
+
+    <div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>
+    <button class="sidebar-toggle sidebar-toggle-mobile" id="sidebarToggleMobile" type="button" data-toast-anchor
+            aria-controls="adminSidebar" aria-expanded="false" aria-label="Menüyü aç veya kapat">
+        <i class="bi bi-list" aria-hidden="true"></i>
+    </button>
+
+    <div class="admin-main">
+        <header class="admin-topbar" data-toast-anchor>
+            <button class="sidebar-toggle sidebar-toggle-desktop" id="sidebarToggleDesktop" type="button"
+                    aria-controls="adminSidebar" aria-expanded="true" aria-label="Menüyü aç veya kapat">
+                <i class="bi bi-list" aria-hidden="true"></i>
+            </button>
+            <div class="topbar-right">
+                @if (showNewReservation)
+                {
+                    <a href="@newReservationHref" class="btn-topbar-new" title="Yeni Rezervasyon" data-new-reservation>
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                        <span class="btn-topbar-new-text">Yeni Rezervasyon</span>
+                    </a>
+                }
+                @* Misafir mesajı kutusu (Heritage): okunmamış sayısı kırmızı rozette; wwwroot/js/admin-inbox.js
+                   dakikada bir yoklar. Mesajları görme izni olmayana (ön büro dahil) gösterilmez. *@
+                @if (showInbox)
+                {
+                    var inbox = await ContactMessages.GetInboxAsync();
+                    <div class="dropdown topbar-inbox" id="adminInbox" data-list-url="/Admin/ContactMessage"
+                         data-unread="@inbox.Unread" data-newest="@(inbox.Latest.Count > 0 ? inbox.Latest[0].Id : 0)">
+                        <button type="button" class="btn-topbar-inbox" data-inbox-button data-bs-toggle="dropdown" data-bs-display="static"
+                                data-bs-auto-close="outside" aria-expanded="false" aria-label="Misafir mesajları" title="Misafir mesajları">
+                            <i class="bi bi-envelope"></i>
+                            <span class="inbox-badge" data-inbox-count hidden="@(inbox.Unread == 0)">@(inbox.Unread > 99 ? "99+" : inbox.Unread.ToString())</span>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end inbox-menu">
+                            <div class="inbox-head">
+                                <strong>Misafir mesajları</strong>
+                                <span data-inbox-summary>@(inbox.Unread == 0 ? "Hepsi okundu" : inbox.Unread + " okunmamış")</span>
+                            </div>
+                            <div class="inbox-list" data-inbox-list>
+                                @if (inbox.Latest.Count == 0)
+                                {
+                                    <div class="inbox-empty">Okunmamış mesaj yok.</div>
+                                }
+                                @foreach (var m in inbox.Latest)
+                                {
+                                    <a class="inbox-item" href="/Admin/ContactMessage#msg-@m.Id">
+                                        <span class="inbox-item-top">
+                                            <span class="inbox-item-name">@m.Name</span>
+                                            <time class="inbox-item-time" data-utc="@m.CreatedAtUtc.ToString("o")"></time>
+                                        </span>
+                                        <span class="inbox-item-text">@m.Preview</span>
+                                    </a>
+                                }
+                            </div>
+                            <a class="inbox-all" href="/Admin/ContactMessage">Tüm mesajlar <i class="bi bi-arrow-right"></i></a>
+                        </div>
+                    </div>
+                }
+                <div class="dropdown topbar-account">
+                    <button type="button" class="btn-topbar-user" data-bs-toggle="dropdown" data-bs-display="static"
+                            aria-expanded="false" aria-label="Kullanıcı menüsü: @userName">
+                        <span class="topbar-avatar" aria-hidden="true">@userInitial</span>
+                        <span class="topbar-user">@userName</span>
+                        <i class="bi bi-chevron-down topbar-user-chevron" aria-hidden="true"></i>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end account-menu">
+                        <div class="account-menu-head"><strong>@userName</strong><span>@userRole</span></div>
+                        @* Çalışan sürüm (kısa commit): yalnız oturum açmış otel yöneticisine (Admin), göze batmadan. *@
+                        @if (User.Identity?.IsAuthenticated == true && isAdmin && Release.ShortCommit is { } releaseCommit)
+                        {
+                            <div class="account-menu-head small text-muted" id="running-release" title="@Release.Commit">Sürüm <code>@releaseCommit</code></div>
+                        }
+                        <a href="@IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.ChangePassword" class="dropdown-item">
+                            <i class="bi bi-shield-lock" aria-hidden="true"></i> Şifre Değiştir
+                        </a>
+                        <form action="@IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.Logout" method="post">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="dropdown-item account-logout">
+                                <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Çıkış Yap
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="admin-content" id="adminContent" tabindex="-1">
+            <partial name="~/Views/Shared/_SubscriptionNotice.cshtml" />
+            <partial name="~/Views/Shared/_SitePublicationNotice.cshtml" />
+            @RenderBody()
+        </main>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/admin-subscription.js" asp-append-version="true"></script>
+    @if (showInbox)
+    {
+        <script src="~/js/admin-inbox.js" asp-append-version="true"></script>
+    }
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+    <script>
+        (() => {
+            const sidebar = document.getElementById('adminSidebar');
+            const desktopToggle = document.getElementById('sidebarToggleDesktop');
+            const mobileToggle = document.getElementById('sidebarToggleMobile');
+            const overlay = document.getElementById('sidebarOverlay');
+            const main = document.querySelector('.admin-main');
+            const mobile = window.matchMedia('(max-width: 991px)');
+
+            function setMobileOpen(open) {
+                sidebar.classList.toggle('collapsed', open);
+                main.classList.toggle('expanded', open);
+                overlay.classList.toggle('is-active', open);
+                overlay.setAttribute('aria-hidden', open ? 'false' : 'true');
+                mobileToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                document.body.classList.toggle('sidebar-open', open);
+                if (open) {
+                    const first = sidebar.querySelector('[aria-current="page"]') || sidebar.querySelector('a, button');
+                    first?.focus({ preventScroll: true });
+                }
+            }
+
+            desktopToggle.addEventListener('click', () => {
+                const collapsed = sidebar.classList.toggle('collapsed');
+                main.classList.toggle('expanded', collapsed);
+                desktopToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            });
+            mobileToggle.addEventListener('click', () => setMobileOpen(!sidebar.classList.contains('collapsed')));
+            overlay.addEventListener('click', () => setMobileOpen(false));
+            sidebar.addEventListener('click', event => {
+                if (event.target.closest('a.sidebar-link, a.sidebar-sublink') && mobile.matches)
+                    setMobileOpen(false);
+            });
+            document.addEventListener('keydown', event => {
+                if (event.key === 'Escape' && mobile.matches && sidebar.classList.contains('collapsed')) {
+                    setMobileOpen(false);
+                    mobileToggle.focus();
+                }
+            });
+            mobile.addEventListener('change', () => {
+                sidebar.classList.remove('collapsed');
+                main.classList.remove('expanded');
+                overlay.classList.remove('is-active');
+                overlay.setAttribute('aria-hidden', 'true');
+                document.body.classList.remove('sidebar-open');
+                mobileToggle.setAttribute('aria-expanded', 'false');
+                desktopToggle.setAttribute('aria-expanded', 'true');
+            });
+        })();
+    </script>
+    <script src="~/js/admin-embed.js" asp-append-version="true"></script>
+    <script src="~/js/admin-pwa.js" asp-append-version="true"></script>
+    <script src="~/js/upload-limits.js" asp-append-version="true"></script>
+    @* İşlem sonucu bildirimleri: TempData ve sayfanın eklediği sonuçlar bir kez toplanır (Views/Shared/_Toasts.cshtml). *@
+    <partial name="~/Views/Shared/_Toasts.cshtml" />
+    @* Kısmi kayıt (data-partial-submit formları) ve bölüme dönüş/yer koruma; sayfa betiklerinden önce yüklenir. *@
+    <script src="~/js/partial-submit.js" asp-append-version="true"></script>
+    <script src="~/js/admin-flash.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+
+    <script>
+        if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw-admin.js', { scope: '/Admin' })
+        .then(function (reg) {
+        console.log('[PWA] Service Worker kayıt başarılı, scope:', reg.scope);
+        })
+        .catch(function (err) {
+        console.warn('[PWA] Service Worker kayıt hatası:', err);
+        });
+        });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,261 @@
+@using IVA.HotelManagement.Core.Entities
+@using IVA.HotelManagement.Core.Helpers
+@using IVA.HotelManagement.Web.Infrastructure
+@using System.Globalization
+@using System.Text.Json
+@model IVA.HotelManagement.Web.Models.PlatformSubscriptionViewModel
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = $"{Model.TenantName} — Lisans";
+    ViewData["PlatformNav"] = "hotels";
+    ViewData["PlatformCrumb"] = Model.TenantName;
+    static string StateName(SubscriptionState state) => state switch { SubscriptionState.Active => "Aktif", SubscriptionState.Suspended => "Askıda", _ => "İptal" };
+    static string Period(TenantSubscription s) => $"{s.PeriodStart:dd.MM.yyyy} – {s.PeriodEnd:dd.MM.yyyy}";
+    static string Iso(DateOnly? day) => day?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    var tone = Model.Status.Access switch
+    {
+        SubscriptionAccess.Active => "ok",
+        SubscriptionAccess.Unconfigured or SubscriptionAccess.Expiring or SubscriptionAccess.Grace => "warn",
+        _ => "danger"
+    };
+    var icon = tone switch { "ok" => "bi-shield-check", "warn" => "bi-exclamation-triangle", _ => "bi-slash-circle" };
+    var current = Model.Current;
+    var today = Model.Today;
+    var form = Model.Form;
+    var zone = Model.TimeZoneId;
+    var states = new[]
+    {
+        (SubscriptionState.Active, "Aktif", "bi-check-circle", "ok", "Panel dönem kurallarına göre açık; uyarı ve tolerans otomatik işler."),
+        (SubscriptionState.Suspended, "Askıda", "bi-pause-circle", "warn", "Geçici durdurma: panel kayıttan hemen sonra salt okunur olur."),
+        (SubscriptionState.Cancelled, "İptal", "bi-x-circle", "danger", "Lisans sona erer: panel hemen salt okunur; yeniden açmak için Aktif seçilir.")
+    };
+    var reasonChips = new[] { "Yıllık yenileme", "Ödeme alındı", "Ödeme gecikti", "Deneme süresi" };
+}
+
+<section class="entity-head">
+    <div class="entity-head-main">
+        <span class="avatar lg @PlatformUi.ColorClass(Model.TenantName)" aria-hidden="true">@PlatformUi.Initials(Model.TenantName)</span>
+        <div class="title">
+            <h1>@Model.TenantName</h1>
+            <div class="meta"><span>Lisans yönetimi</span><span class="badge @tone"><span class="dot"></span>@Model.Status.Label</span></div>
+        </div>
+        <div class="actions"><a class="btn" href="/Platform/@Model.TenantId"><i class="bi bi-arrow-left" aria-hidden="true"></i> Otele dön</a></div>
+    </div>
+</section>
+
+<nav class="segmented lic-tabs" aria-label="Lisans sayfaları">
+    <a class="active" aria-current="page" href="/Platform/@Model.TenantId/Subscription"><i class="bi bi-calendar-check" aria-hidden="true"></i>Lisans</a>
+    <a href="/Platform/@Model.TenantId/Billing"><i class="bi bi-receipt" aria-hidden="true"></i>Tahsilatlar</a>
+</nav>
+
+@* Mevcut lisans: durum, kalan gün ve dönem çubuğu (geçerli → uyarı → tolerans). Eski "Lisans dönemi / Kalan süre" kutularının yerine. *@
+<section class="card lic-overview tone-@tone" id="license-overview">
+    <div class="lic-overview-head">
+        <span class="lic-overview-ico" aria-hidden="true"><i class="bi @icon"></i></span>
+        <div class="lic-overview-text">
+            <b>@Model.Status.Label</b>
+            <p>@Model.Status.Message</p>
+        </div>
+        @if (current != null)
+        {
+            var afterEnd = today.DayNumber - current.PeriodEnd.DayNumber;
+            var (big, small) = today < current.PeriodStart ? ((current.PeriodStart.DayNumber - today.DayNumber).ToString(), "gün sonra başlar")
+                : afterEnd <= 0 ? ((1 - afterEnd).ToString(), "gün kaldı (bugün dahil)")
+                : afterEnd <= SubscriptionPolicy.GraceDays ? ((SubscriptionPolicy.GraceDays - afterEnd + 1).ToString(), "gün tolerans kaldı")
+                : ("—", "süre doldu");
+            <div class="lic-days" id="license-days"><span class="n">@big</span><small>@small</small></div>
+        }
+    </div>
+    @if (current != null)
+    {
+        var start = current.PeriodStart; var end = current.PeriodEnd;
+        var warn = SubscriptionPolicy.WarningStart(end); if (warn < start) warn = start;
+        var graceEnd = SubscriptionPolicy.GraceEnd(end);
+        double total = graceEnd.DayNumber - start.DayNumber + 1;
+        double Pos(DateOnly day) => (day.DayNumber - start.DayNumber) * 100.0 / total;
+        var manual = current.State != SubscriptionState.Active;
+        var inRange = today >= start && today <= graceEnd;
+        <div class="lic-bar-wrap">
+            <div class="lic-bar @(manual ? "is-paused" : null)" role="img"
+                 aria-label="Dönem @start.ToString("dd.MM.yyyy") – @end.ToString("dd.MM.yyyy"); uyarı @warn.ToString("dd.MM.yyyy") günü, tolerans @graceEnd.ToString("dd.MM.yyyy") günü biter.">
+                <span class="seg seg-active" style="width:@PlatformUi.Percent(Pos(warn))"></span>
+                <span class="seg seg-warn" style="width:@PlatformUi.Percent(Pos(SubscriptionPolicy.Shift(end, 1)) - Pos(warn))"></span>
+                <span class="seg seg-grace" style="width:@PlatformUi.Percent(100 - Pos(SubscriptionPolicy.Shift(end, 1)))"></span>
+                @if (inRange)
+                {
+                    <span class="lic-today" style="left:@PlatformUi.Percent((today.DayNumber - start.DayNumber + 0.5) * 100.0 / total)" title="Bugün @today.ToString("dd.MM.yyyy")"><span>Bugün</span></span>
+                }
+            </div>
+            <div class="lic-bar-ends"><span><small>başlangıç</small> @start.ToString("dd.MM.yyyy")</span><span><small>tolerans sonu</small> @graceEnd.ToString("dd.MM.yyyy")</span></div>
+            <ul class="lic-legend">
+                @if (warn > start) { <li><span class="sw sw-active" aria-hidden="true"></span>Geçerli <b>@start.ToString("dd.MM.yyyy") – @warn.AddDays(-1).ToString("dd.MM.yyyy")</b></li> }
+                <li><span class="sw sw-warn" aria-hidden="true"></span>Uyarı <b>@warn.ToString("dd.MM.yyyy") – @end.ToString("dd.MM.yyyy")</b></li>
+                <li><span class="sw sw-grace" aria-hidden="true"></span>Tolerans <b>@SubscriptionPolicy.Shift(end, 1).ToString("dd.MM.yyyy") – @graceEnd.ToString("dd.MM.yyyy")</b></li>
+            </ul>
+            @if (manual) { <p class="hint lic-paused-note"><i class="bi bi-pause-circle" aria-hidden="true"></i> @(current.State == SubscriptionState.Suspended ? "Lisans askıda" : "Lisans iptal edildi"); panel dönemden bağımsız olarak salt okunur.</p> }
+        </div>
+        <dl class="lic-facts">
+            <div><dt>Dönem</dt><dd>@Period(current) <small>@((end.DayNumber - start.DayNumber + 1)) gün</small></dd></div>
+            <div><dt>Dönem ücreti</dt><dd>@MoneyFormat.N2(current.Fee) TL</dd></div>
+            <div><dt>Durum</dt><dd>@StateName(current.State) <small>sürüm @current.Revision</small></dd></div>
+        </dl>
+    }
+</section>
+
+<div class="form-layout">
+    <section class="card">
+        <div class="card-h"><div><h2><i class="bi bi-pencil-square" aria-hidden="true"></i>Lisansı düzenle</h2><div class="sub">Gün sınırları otelin @zone saat dilimine göre hesaplanır. Bugün: @PlatformUi.LongDate(today).</div></div></div>
+        <form method="post" action="/Platform/@Model.TenantId/Subscription" id="licenseForm" data-license-form
+              data-warning-days="@SubscriptionPolicy.WarningDays" data-grace-days="@SubscriptionPolicy.GraceDays" data-today="@Iso(today)"
+              data-current-start="@Iso(current?.PeriodStart)" data-current-end="@Iso(current?.PeriodEnd)"
+              data-current-fee="@(current?.Fee.ToString("0.00", CultureInfo.InvariantCulture))" data-current-state="@(current?.State.ToString())">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="ExpectedRevision" value="@form.ExpectedRevision" />
+            <div class="card-b">
+                <div asp-validation-summary="All" class="alert err" role="alert"></div>
+
+                <fieldset class="lic-section">
+                    <legend class="form-section-title"><i class="bi bi-calendar-range" aria-hidden="true"></i>Dönem</legend>
+                    <div class="quick-row" role="group" aria-label="Hızlı dönem">
+                        <span class="quick-label">Sonu uzat</span>
+                        <button type="button" class="chip" data-extend-months="1">+1 ay</button>
+                        <button type="button" class="chip" data-extend-months="3">+3 ay</button>
+                        <button type="button" class="chip" data-extend-months="6">+6 ay</button>
+                        <button type="button" class="chip" data-extend-months="12">+1 yıl</button>
+                        <span class="quick-sep" aria-hidden="true"></span>
+                        <button type="button" class="chip" data-start-today title="Başlangıç bugün; dönem sonu boşsa veya önceyse 1 yıl sonrası">Bugünden başlat</button>
+                        <button type="button" class="chip chip-ghost" data-reset hidden><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Geri al</button>
+                    </div>
+                    <div class="grid2">
+                        <div class="field">
+                            <label class="f" for="PeriodStart">Dönem başlangıcı</label>
+                            <div class="date-input"><i class="bi bi-calendar3" aria-hidden="true"></i><input id="PeriodStart" name="PeriodStart" type="date" value="@Iso(form.PeriodStart)" required aria-describedby="PeriodStartLong" /></div>
+                            <div class="date-long" id="PeriodStartLong" data-long-for="PeriodStart">@(form.PeriodStart is { } ps ? PlatformUi.LongDate(ps) : "Tarih seçin")</div>
+                        </div>
+                        <div class="field">
+                            <label class="f" for="PeriodEnd">Dönem sonu (dahil)</label>
+                            <div class="date-input"><i class="bi bi-calendar3" aria-hidden="true"></i><input id="PeriodEnd" name="PeriodEnd" type="date" value="@Iso(form.PeriodEnd)" required aria-describedby="PeriodEndLong periodError" /></div>
+                            <div class="date-long" id="PeriodEndLong" data-long-for="PeriodEnd">@(form.PeriodEnd is { } pe ? PlatformUi.LongDate(pe) : "Tarih seçin")</div>
+                        </div>
+                    </div>
+                    <div class="field-error" id="periodError" role="alert"></div>
+                    <ul class="period-summary" id="periodSummary" aria-live="polite">
+                        <li class="muted">Tarihleri seçince süre, uyarı ve tolerans günleri burada görünür.</li>
+                    </ul>
+                </fieldset>
+
+                <fieldset class="lic-section">
+                    <legend class="form-section-title"><i class="bi bi-cash-coin" aria-hidden="true"></i>Dönem ücreti</legend>
+                    <div class="field">
+                        <label class="f" for="Fee">Sözleşme bedeli</label>
+                        <div class="suffix-input input-medium"><input id="Fee" name="Fee" type="number" inputmode="decimal" min="0" step="0.01" value="@form.Fee" required aria-describedby="feeHelp" /><span>TL</span></div>
+                        <div class="hint" id="feeHelp">Ondalık için nokta kullanılır (ör. 1999.95). Bu bir tahsilat değildir.</div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="lic-section">
+                    <legend class="form-section-title"><i class="bi bi-toggles" aria-hidden="true"></i>Lisans durumu</legend>
+                    <div class="state-options">
+                        @foreach (var (value, label, stateIcon, stateTone, consequence) in states)
+                        {
+                            <label class="state-option tone-@stateTone">
+                                <input type="radio" name="State" value="@value" checked="@(form.State == value)" />
+                                <span class="state-head"><i class="bi @stateIcon" aria-hidden="true"></i><b>@label</b><i class="bi bi-check-circle-fill state-tick" aria-hidden="true"></i></span>
+                                <small>@consequence</small>
+                            </label>
+                        }
+                    </div>
+                    <div class="alert warn state-warning" id="stateWarning" role="status" hidden>
+                        <i class="bi bi-exclamation-octagon" aria-hidden="true"></i>
+                        <div><b data-state-warning-title></b> <span data-state-warning-text></span></div>
+                    </div>
+                </fieldset>
+
+                <fieldset class="lic-section">
+                    <legend class="form-section-title"><i class="bi bi-chat-left-text" aria-hidden="true"></i>Değişiklik nedeni</legend>
+                    <div class="field">
+                        <label class="f" for="Reason">Değişiklik nedeni / yenileme notu</label>
+                        <div class="quick-row" role="group" aria-label="Hazır notlar">
+                            @foreach (var chip in reasonChips) { <button type="button" class="chip" data-reason="@chip">@chip</button> }
+                        </div>
+                        <textarea id="Reason" name="Reason" maxlength="500" required>@form.Reason</textarea>
+                        <div class="hint">Zorunlu; geçmişte bu not görünür. Hazır not yazdığınızın sonuna eklenir.</div>
+                    </div>
+                </fieldset>
+
+                <div class="lic-diff" id="licenseDiff" aria-live="polite" hidden>
+                    <div class="lic-diff-h"><i class="bi bi-arrow-left-right" aria-hidden="true"></i>Kaydedilecek değişiklik</div>
+                    <table>
+                        <thead><tr><th scope="col"></th><th scope="col">Önce</th><th scope="col">Sonra</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card-f">
+                <p class="hint">Yenilemede dönem sonunu uzatın. Gelecekte başlayan dönem, başlangıcına kadar paneli salt okunur yapar.</p>
+                <button type="submit" class="btn btn-primary" id="licenseSubmit">Lisansı kaydet</button>
+            </div>
+        </form>
+    </section>
+
+    <aside class="card aside-card">
+        <div class="card-h"><div><h2><i class="bi bi-info-circle" aria-hidden="true"></i>Lisans kuralları</h2></div></div>
+        <div class="card-b">
+            <ul class="next-steps rule-list">
+                <li><span class="n"><i class="bi bi-bell" aria-hidden="true"></i></span><div><b>Son @SubscriptionPolicy.WarningDays gün uyarı</b><small>Dönem sonu dahil geçerlidir; panelde yenileme uyarısı görünür.</small></div></li>
+                <li><span class="n"><i class="bi bi-hourglass" aria-hidden="true"></i></span><div><b>@SubscriptionPolicy.GraceDays gün tolerans</b><small>Ardından veya manuel askı/iptalde panel salt okunur olur.</small></div></li>
+                <li><span class="n"><i class="bi bi-globe2" aria-hidden="true"></i></span><div><b>Açık kalanlar</b><small>Rapor/dışa aktarım, misafir sitesi, mevcut rezervasyonlar, ödeme callback'leri ve arka plan işleri.</small></div></li>
+                <li><span class="n"><i class="bi bi-cash-stack" aria-hidden="true"></i></span><div><b>Tahsilat değildir</b><small>Dönem ücreti TL sözleşme bedelidir; otel rezervasyon kasasını değiştirmez. Ödemeyi <a href="/Platform/@Model.TenantId/Billing">Tahsilatlar</a> sekmesine işleyin.</small></div></li>
+            </ul>
+        </div>
+    </aside>
+</div>
+
+<section class="card">
+    <div class="card-h"><div><h2><i class="bi bi-clock-history" aria-hidden="true"></i>Değişiklik geçmişi</h2><div class="sub">Zamanlar otelin @zone saat dilimiyle gösterilir; UTC için zamanın üzerine gelin. Yalnız değişen alanlar listelenir. Eski bir sayfa başka bir değişikliğin üzerine yazamaz.</div></div></div>
+    @if (Model.History.Count == 0)
+    {
+        <div class="empty"><div class="ico"><i class="bi bi-clock-history" aria-hidden="true"></i></div><div class="big">Henüz lisans değişikliği yok</div><div>İlk lisans kaydedildiğinde burada görünür.</div></div>
+    }
+    else
+    {
+        <ol class="timeline lic-history">
+            @foreach (var item in Model.History)
+            {
+                var before = item.BeforeJson == null ? null : JsonSerializer.Deserialize<TenantSubscription>(item.BeforeJson);
+                var after = JsonSerializer.Deserialize<TenantSubscription>(item.AfterJson)!;
+                var rows = new List<(string Field, string? From, string To)>();
+                if (before == null || before.PeriodStart != after.PeriodStart || before.PeriodEnd != after.PeriodEnd) rows.Add(("Dönem", before == null ? null : Period(before), Period(after)));
+                if (before == null || before.Fee != after.Fee) rows.Add(("Ücret", before == null ? null : MoneyFormat.N2(before.Fee) + " TL", MoneyFormat.N2(after.Fee) + " TL"));
+                if (before == null || before.State != after.State) rows.Add(("Durum", before == null ? null : StateName(before.State), StateName(after.State)));
+                var utc = DateTime.SpecifyKind(item.ChangedAtUtc, DateTimeKind.Utc);
+                var local = PlatformUi.HotelTime(utc, zone);
+                <li data-revision="@item.Revision">
+                    <span class="timeline-dot @(after.State != SubscriptionState.Active ? "is-danger" : null)" aria-hidden="true"></span>
+                    <div class="timeline-body">
+                        <div class="timeline-head"><b>@item.Reason</b><span class="pill">Sürüm @item.Revision</span>@if (before == null) { <span class="badge brand">İlk lisans</span> }</div>
+                        @if (rows.Count == 0)
+                        {
+                            <div class="hint lic-change-none">Alan değişikliği yok; yalnız not kaydedildi.</div>
+                        }
+                        else
+                        {
+                            <ul class="lic-changes">
+                                @foreach (var row in rows)
+                                {
+                                    <li><span class="k">@row.Field</span>@if (row.From != null) { <span class="from">@row.From</span><i class="bi bi-arrow-right" aria-hidden="true"></i> }<span class="to">@row.To</span></li>
+                                }
+                            </ul>
+                        }
+                        <small><time datetime="@utc.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)" title="UTC @utc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)">@local.ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture)</time> · @item.ActorName</small>
+                    </div>
+                </li>
+            }
+        </ol>
+    }
+</section>
+
+@section Scripts {
+    <script src="~/js/license-dates.js" asp-append-version="true"></script>
+    <script src="~/js/pages/platform-subscription.js" asp-append-version="true"></script>
+}

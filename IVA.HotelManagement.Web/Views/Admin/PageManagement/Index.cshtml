@@ -1,0 +1,172 @@
+@inject IVA.HotelManagement.Core.Interfaces.IPermissionService ListPermissions
+@using IVA.HotelManagement.Core.DTOs
+@using IVA.HotelManagement.Core.Enums
+@{
+    ViewData["PanelLists"] = true;
+    var canEdit = User.IsInRole("Admin") || (User.IsInRole("Manager") && await ListPermissions.HasPermissionAsync("Manager", "pages.edit"));
+    ViewData["Title"] = "Sayfalar ve Yasal Metinler";
+    ViewData["ActiveMenu"] = "Pages";
+    Layout = "_AdminLayout";
+
+    var pages = ViewBag.Pages as List<PageListDto> ?? new List<PageListDto>();
+    var missingLegal = IVA.HotelManagement.Core.Helpers.LegalDrafts.Documents.Count(d => pages.All(p => p.LegalDocument != d));
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <h1 class="admin-page-title">Sayfalar ve Yasal Metinler</h1>
+            <p class="admin-page-subtitle">
+                Hakkımızda, galeri, ulaşım gibi sayfalar ve yasal metinler. Adres kök seviyededir:
+                <code>/hakkimizda</code>, <code>/en/hakkimizda</code>.
+            </p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            @if (canEdit && missingLegal > 0)
+            {
+                <form method="post" action="/Admin/PageManagement/CreateLegalPages">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-admin-outline btn-sm"
+                            title="Gizlilik, Mesafeli Satış ve İptal-İade sayfalarını yayında olmayan taslak olarak açar">
+                        <i class="bi bi-shield-check me-1"></i> Yasal Sayfaları Oluştur
+                    </button>
+                </form>
+            }
+            @if (canEdit) {
+            <a href="/Admin/PageManagement/Create" class="btn btn-admin-primary btn-sm">
+                <i class="bi bi-plus-lg me-1"></i> Yeni Sayfa
+            </a>
+            }
+        </div>
+    </div>
+</div>
+
+@* Yasal metinler (menü yeniden gruplaması, 06.11.2026): eski Site Ayarları → Yasal sekmesindeki bilgi kartı. Şirket
+   bilgileri Tesis ve Yönetim → Şirket ve Vergi ekranında. *@
+<div class="alert alert-light border d-flex gap-2 align-items-start mb-3" style="font-size:0.82rem;" id="legalPagesInfo">
+    <i class="bi bi-shield-check mt-1" aria-hidden="true"></i>
+    <div>
+        <strong>Yasal metinler:</strong> Gizlilik Politikası, Mesafeli Satış Sözleşmesi ve İptal ve İade Şartları bu listedeki
+        birer sayfadır@(missingLegal > 0 ? "; eksik olanları \"Yasal Sayfaları Oluştur\" yayında olmayan taslak olarak açar" : "").
+        Metni boş bırakılan sayfada misafire
+        <a href="@IVA.HotelManagement.Web.Infrastructure.AdminMenu.SettingsUrl("sirket")">Şirket ve Vergi</a> bilgileriyle doldurulmuş
+        varsayılan taslak gösterilir; yayında olmayan sayfa alt bilgide ve rezervasyon onayında görünmez. Varsayılan taslaklar
+        başlangıç metnidir; canlıya geçmeden önce bir hukukçuya kontrol ettirmeniz önerilir.
+    </div>
+</div>
+
+
+@foreach (var legal in new[] { true, false })
+{
+    var groupPages = pages.Where(p => (p.LegalDocument != null) == legal).ToList();
+    <section id="pages-@(legal ? "legal" : "content")" class="mb-4">
+    <h2 class="h5">@(legal ? "Yasal metinler" : "Diğer sayfalar")</h2>
+<div class="card border-0 shadow-sm panel-list-container">
+    <div class="card-body p-0">
+        @if (groupPages.Count == 0)
+        {
+            <div class="text-center text-muted py-5">
+                <i class="bi bi-file-earmark-text" style="font-size:2rem;"></i>
+                <p class="mt-2 mb-1">Henüz sayfa eklenmemiş.</p>
+                <p style="font-size:0.82rem;">
+                    "Yeni Sayfa" ile başlayın — sayfa yayına alınana kadar ziyaretçilere görünmez.
+                </p>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 panel-list-table">
+                    <thead style="background:#f8f9fa;">
+                        <tr>
+                            <th style="width:60px;">Sıra</th>
+                            <th>Başlık</th>
+                            <th>Adres</th>
+                            <th style="width:110px;">Tür</th>
+                            <th style="width:150px;">Görünürlük</th>
+                            <th style="width:130px;">Çeviriler</th>
+                            <th style="width:140px;"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var cmsPage in groupPages)
+                        {
+                            <tr id="page-@cmsPage.Id">
+                                <td class="text-muted">@cmsPage.SortOrder</td>
+                                <td class="list-card-title">
+                                    <div class="fw-600">@cmsPage.Title</div>
+                                    @if (cmsPage.PageType == PageType.Gallery)
+                                    {
+                                        <span class="text-muted" style="font-size:0.76rem;">
+                                            <i class="bi bi-images me-1"></i>@cmsPage.ImageCount görsel
+                                        </span>
+                                    }
+                                </td>
+                                <td class="list-card-meta">
+                                    <a href="/@cmsPage.Slug" target="_blank" class="text-decoration-none">
+                                        <code>/@cmsPage.Slug</code>
+                                        <i class="bi bi-box-arrow-up-right ms-1" style="font-size:0.7rem;"></i>
+                                    </a>
+                                </td>
+                                <td>
+                                    <span class="badge bg-light text-dark border">
+                                        @(cmsPage.LegalDocument != null ? "Yasal" : cmsPage.PageType == PageType.Gallery ? "Galeri" : "Metin")
+                                    </span>
+                                </td>
+                                <td class="list-card-status">
+                                    @if (cmsPage.IsPublished)
+                                    {
+                                        <span class="badge" style="background:#e8f5e9; color:#2e7d32;">Yayında</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge" style="background:#f5f5f5; color:#888;">Taslak</span>
+                                    }
+                                    @if (cmsPage.ShowInMenu)
+                                    {
+                                        <span class="badge bg-light text-dark border ms-1" title="Üst menüde">Menü</span>
+                                    }
+                                    @if (cmsPage.ShowInFooter)
+                                    {
+                                        <span class="badge bg-light text-dark border ms-1" title="Altbilgide">Alt</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (cmsPage.TranslatedLanguages.Count == 0)
+                                    {
+                                        <span class="text-muted" style="font-size:0.78rem;">—</span>
+                                    }
+                                    else
+                                    {
+                                        @foreach (var code in cmsPage.TranslatedLanguages)
+                                        {
+                                            <span class="badge bg-light text-dark border me-1 text-uppercase">@code</span>
+                                        }
+                                    }
+                                </td>
+                                <td class="text-end" data-list-actions="page-@cmsPage.Id">
+                                    @if (canEdit) {
+                                    <a href="/Admin/PageManagement/Edit/@cmsPage.Id" class="btn btn-sm btn-admin-outline">
+                                        <i class="bi bi-pencil"></i> Düzenle
+                                    </a>
+                                    <form asp-action="Delete" asp-route-id="@cmsPage.Id" method="post"
+                                          class="d-inline"
+                                          data-confirm="@cmsPage.Title sayfası ve görselleri silinecek. Onaylıyor musunuz?">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-sm btn-outline-danger" title="Sil">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>
+
+</section>
+}

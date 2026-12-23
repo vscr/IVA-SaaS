@@ -1,0 +1,133 @@
+@model IVA.HotelManagement.Core.DTOs.ExtraServiceDto
+
+@{
+    ViewData["Title"] = "Ek Hizmet Düzenle";
+    ViewData["ActiveMenu"] = "ExtraServices";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    // Türkçe ad hatası nesne düzeyinde (ExtraServiceDto.Validate); özetin yanında ad alanının altında da gösterilir.
+    var trNameError = ViewData.ModelState[string.Empty]?.Errors
+        .Select(e => e.ErrorMessage).FirstOrDefault(m => m.StartsWith("Türkçe ek hizmet adı", StringComparison.Ordinal));
+    var langs = new[]
+  {
+        new { Code = "tr", Label = "Türkçe" },
+        new { Code = "en", Label = "English" },
+        new { Code = "ar", Label = "العربية" }
+  };
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="admin-page-title">Ek Hizmet Düzenle</h1>
+        </div>
+        <a href="@ViewBag.ListUrl" class="btn btn-sm btn-admin-outline">
+            <i class="bi bi-arrow-left me-1"></i> Geri Dön
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-6">
+        <div class="table-card" style="padding:2rem;">
+            <form asp-action="Edit" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+                <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
+                <input type="hidden" asp-for="Id" />
+
+                <div class="mb-4">
+                    <label class="form-label">Ek Hizmet Çevirileri *</label>
+
+                    @for (var i = 0; i < langs.Length; i++)
+                    {
+                        var lang = langs[i];
+                        var tr = Model.Translations.FirstOrDefault(x =>
+                            x.LanguageCode.Equals(lang.Code, StringComparison.OrdinalIgnoreCase));
+
+                        <div class="border rounded p-3 mb-3">
+                            <input type="hidden" name="Translations[@i].LanguageCode" value="@lang.Code" />
+
+                            <div class="mb-2">
+                                <label class="form-label">@lang.Label Ad</label>
+                                @{ var fieldError = lang.Code == "tr" ? trNameError : null; }
+                                <input name="Translations[@i].Name" id="esName-@lang.Code"
+                                       value="@(tr?.Name ?? "")"
+                                       class="form-control form-control-sm @(fieldError != null ? "is-invalid" : null)"
+                                       aria-invalid="@(fieldError != null ? "true" : null)" aria-describedby="@(fieldError != null ? "esNameError" : null)"
+                                       autofocus="@(fieldError != null)"
+                                       placeholder="@(lang.Code == "tr" ? "Kahvaltı" : lang.Code == "en" ? "Breakfast" : "الإفطار")" />
+                                @if (fieldError != null)
+                                {
+                                    <span class="field-error" id="esNameError">@fieldError</span>
+                                }
+                            </div>
+
+                            <div>
+                                <label class="form-label">@lang.Label Açıklama</label>
+                                <textarea name="Translations[@i].Description"
+                                          class="form-control form-control-sm"
+                                          rows="2"
+                                          placeholder="@(lang.Code == "tr" ? "Yetişkin başı sabah kahvaltısı" : lang.Code == "en" ? "Breakfast per adult" : "إفطار لكل بالغ")">@(tr?.Description ?? "")</textarea>
+                            </div>
+                        </div>
+                    }
+
+                    <small class="text-muted">
+                        Türkçe alan fallback olarak kullanılır. İngilizce/Arapça boş bırakılırsa Türkçe gösterilir.
+                    </small>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Fiyat Tipi *</label>
+                    <select asp-for="PricingType" class="form-select form-select-sm">
+                        <option value="1">Yetişkin Başı / Gece</option>
+                        <option value="2">Sabit Tutar / Rezervasyon</option>
+                    </select>
+                    <small class="text-muted">
+                        Yetişkin/Gece: Toplam = Fiyat × Yetişkin × Gece (çocuklar sayılmaz) | Sabit: Toplam = Fiyat (tek seferlik)
+                    </small>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">İkon Sınıfı</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i id="iconPreview" class="@(Model.IconClass ?? "bi bi-cup-hot") fs-5"></i></span>
+                        <input asp-for="IconClass" id="iconClassInput" class="form-control form-control-sm"
+                               placeholder="bi bi-cup-hot" />
+                        <button type="button" id="iconPickerTrigger" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-grid-3x3-gap me-1"></i> İkon Seç
+                        </button>
+                    </div>
+                    <small class="text-muted">Kataloğa girmeyen nadir bir ikon gerekirse elle de yazabilirsin (Bootstrap Icons sınıfı, örn: bi bi-cup-hot).</small>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Sıra</label>
+                        <input asp-for="SortOrder" type="number" min="0"
+                               class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Durum</label>
+                        <div class="form-check form-switch mt-2">
+                            <input asp-for="IsActive" class="form-check-input" />
+                            <label asp-for="IsActive" class="form-check-label">Aktif</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-check-lg me-1"></i> Kaydet
+                    </button>
+                    <a href="@ViewBag.ListUrl" class="btn btn-sm btn-admin-outline">İptal</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/icon-picker.js" asp-append-version="true"></script>
+}

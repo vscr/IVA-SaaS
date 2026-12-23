@@ -1,0 +1,260 @@
+@model IVA.HotelManagement.Core.DTOs.TranslationManagementDto
+
+@{
+    // Diller ve Çeviriler → Site Metinleri (menü yeniden gruplaması, 06.11.2026); sekme şeridi _LanguagesTabs.
+    ViewData["Title"] = "Diller ve Çeviriler";
+    ViewData["ActiveMenu"] = "SiteLanguages";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["PanelLists"] = true; // telefonda etiketli kart (panel-lists.css)
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-translation.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <h1 class="admin-page-title">Diller ve Çeviriler</h1>
+    <p class="admin-page-subtitle">Site metinleri: misafir sitesindeki sabit metinlerin dil karşılıkları — @Model.TotalKeys anahtar tanımlı</p>
+</div>
+
+<partial name="~/Views/Shared/_LanguagesTabs.cshtml" model="@("metinler")" />
+
+<!-- Alerts -->
+
+<!-- Eksik Çeviri Uyarıları -->
+@foreach (var lang in Model.Languages.Where(l => l.MissingTranslationCount > 0))
+{
+    <div class="alert alert-warning py-2 px-3 d-flex align-items-center justify-content-between" style="font-size:0.8rem;">
+        <span>
+            @lang.FlagIcon <strong>@lang.Name</strong>: <strong>@lang.MissingTranslationCount</strong> eksik çeviri
+        </span>
+        <a href="/Admin/Translation?lang=@lang.Code&status=missing"
+           class="btn btn-sm btn-outline-warning" style="font-size:0.7rem; padding:2px 8px;">
+            Eksikleri Göster
+        </a>
+    </div>
+}
+
+<!-- Filtreler + Aksiyonlar -->
+<div class="filter-card">
+    <form method="get" asp-action="Index" id="filterForm">
+        <div class="row g-2 align-items-end">
+            <div class="col-md-2">
+                <label class="filter-label">Bölüm</label>
+                <select name="section" class="form-select form-select-sm" data-auto-submit>
+                    <option value="">Tümü</option>
+                    @foreach (var sec in Model.Sections)
+                    {
+                        <option value="@sec" selected="@(Model.FilterSection == sec)">@sec</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="filter-label">Arama</label>
+                <input type="text" name="search" value="@Model.FilterSearch" class="form-control form-control-sm"
+                       placeholder="Anahtar veya değer ara..." />
+            </div>
+            <div class="col-md-2">
+                <label class="filter-label">Durum</label>
+                <select name="status" class="form-select form-select-sm">
+                    <option value="all" selected="@(Model.FilterStatus == "all" || Model.FilterStatus == null)">Tümü</option>
+                    <option value="missing" selected="@(Model.FilterStatus == "missing")">Eksik</option>
+                    <option value="completed" selected="@(Model.FilterStatus == "completed")">Tamamlanmış</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="filter-label">Dil (Durum için)</label>
+                <select name="lang" class="form-select form-select-sm">
+                    @foreach (var l in Model.Languages)
+                    {
+                        <option value="@l.Code" selected="@(Model.FilterLanguage == l.Code)">@l.FlagIcon @l.Code</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-1">
+                <button type="submit" class="btn btn-sm btn-admin-primary w-100">
+                    <i class="bi bi-funnel"></i>
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Toolbar -->
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <span class="text-muted" style="font-size:0.8rem;">
+        @Model.Translations.Count sonuç gösteriliyor
+    </span>
+    <div class="d-flex gap-2 flex-wrap">
+        <!-- Yeni metin anahtarı -->
+        <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#addKeyModal" style="font-size:0.75rem;">
+            <i class="bi bi-plus-lg me-1"></i> Yeni Metin Anahtarı
+        </button>
+        <!-- Excel'e aktar -->
+        <a href="/Admin/Translation/Export@(string.IsNullOrEmpty(Model.FilterSection) ? "" : "?section=" + Uri.EscapeDataString(Model.FilterSection))"
+           class="btn btn-sm btn-outline-success" style="font-size:0.75rem;">
+            <i class="bi bi-download me-1"></i> Excel'e aktar
+        </a>
+        <!-- Excel'den al -->
+        <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#importModal" style="font-size:0.75rem;">
+            <i class="bi bi-upload me-1"></i> Excel’den Al
+        </button>
+    </div>
+</div>
+
+<!-- Çeviri Grid -->
+<div class="table-card">
+    <div class="table-responsive">
+        <table class="admin-table panel-list-table" id="translationGrid">
+            <thead>
+                <tr>
+                    <th style="width:30%; min-width:200px;">Anahtar</th>
+                    <th style="width:80px;">Bölüm</th>
+                    @foreach (var lang in Model.Languages)
+                    {
+                        <th style="min-width:180px;">
+                            @lang.FlagIcon @lang.Code.ToUpper()
+                            @if (lang.IsDefault)
+                            {
+                                <small class="text-success">(varsayılan)</small>
+                            }
+                        </th>
+                    }
+                    <th style="width:50px;"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in Model.Translations)
+                {
+                    <tr data-key="@row.Key" data-section="@row.Section">
+                        <td class="list-card-title">
+                            <code style="font-size:0.75rem; word-break:break-all;">@row.Key</code>
+                        </td>
+                        <td data-label="Bölüm">
+                            <span class="badge bg-light text-dark" style="font-size:0.65rem;">@row.Section</span>
+                        </td>
+                        @foreach (var lang in Model.Languages)
+                        {
+                            var val = row.Values.GetValueOrDefault(lang.Code) ?? "";
+                            var isEmpty = string.IsNullOrEmpty(val);
+                            <td data-label="@lang.FlagIcon @lang.Code.ToUpper()">
+                                <div class="translation-cell @(isEmpty ? "missing" : "")">
+                                    <input type="text"
+                                           class="form-control form-control-sm translation-input"
+                                           value="@val"
+                                           data-key="@row.Key"
+                                           data-lang="@lang.Code"
+                                           data-section="@row.Section"
+                                           data-original="@val"
+                                           placeholder="@(isEmpty ? "Çeviri ekle..." : "")"
+                                           @(lang.IsRtl ? "dir=rtl" : "") />
+                                    <span class="save-indicator" style="display:none;">
+                                        <i class="bi bi-check-circle text-success"></i>
+                                    </span>
+                                </div>
+                            </td>
+                        }
+                        <td class="text-center list-card-actions">
+                            <form method="post" asp-action="DeleteKey" class="d-inline"
+                                  data-confirm="Bu anahtarı ve tüm çevirilerini silmek istediğinize emin misiniz?">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="key" value="@row.Key" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger" style="font-size:0.7rem; padding:1px 5px;" title="Sil">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (!Model.Translations.Any())
+{
+    <div class="text-center py-4 text-muted" style="font-size:0.85rem;">
+        <i class="bi bi-translate" style="font-size:2rem; display:block; margin-bottom:0.5rem;"></i>
+        Filtrelere uygun çeviri bulunamadı.
+    </div>
+}
+
+<!-- Add Key Modal -->
+<div class="modal fade" id="addKeyModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" asp-action="AddKey">
+                @Html.AntiForgeryToken()
+                <div class="modal-header" style="background:var(--admin-primary); color:white;">
+                    <h6 class="modal-title">Yeni Metin Anahtarı Ekle</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:0.85rem;">Anahtar</label>
+                        <input type="text" name="key" class="form-control form-control-sm"
+                               placeholder="ör: home.features.pool" required />
+                        <small class="text-muted">Format: bolum.altbolum.anahtar</small>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" style="font-size:0.85rem;">Bölüm</label>
+                        <select name="section" class="form-select form-select-sm" id="sectionSelect">
+                            @foreach (var sec in Model.Sections)
+                            {
+                                <option value="@sec">@sec</option>
+                            }
+                            <option value="__new__">+ Yeni bölüm...</option>
+                        </select>
+                        <input type="text" id="newSectionInput" class="form-control form-control-sm mt-2" style="display:none;"
+                               placeholder="Yeni bölüm adı..." />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-sm btn-admin-primary">Ekle</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Import Modal -->
+<div class="modal fade" id="importModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="post" asp-action="Import" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <div class="modal-header" style="background:var(--admin-primary); color:white;">
+                    <h6 class="modal-title">Excel’den Al</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p style="font-size:0.8rem; color:#666;">
+                        Excel formatı: <code>Key | Section | tr | en | ar | ...</code>
+                        <br />
+                        <small>İlk satır başlık olmalıdır. Mevcut çeviriler güncellenir, yeniler eklenir.</small>
+                    </p>
+                    <div class="mb-3">
+                        <input type="file" name="file" class="form-control form-control-sm" accept=".xlsx" required />
+                    </div>
+                    <div class="alert alert-info py-2" style="font-size:0.75rem;">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Önce <a href="/Admin/Translation/Export">Excel'e aktar</a> ile mevcut şablonu indirip düzenleyebilirsiniz.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-upload me-1"></i> Excel’den Al
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @* Bölüm seçilince süzgeç formu requestSubmit ile gönderilir (data-auto-submit). *@
+    <script src="~/js/pages/auto-submit.js" asp-append-version="true"></script>
+    <script src="~/js/pages/admin-translation.js" asp-append-version="true"></script>
+}

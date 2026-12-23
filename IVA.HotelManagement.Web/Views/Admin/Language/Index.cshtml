@@ -1,0 +1,126 @@
+@model List<IVA.HotelManagement.Core.DTOs.LanguageDto>
+
+@{
+    ViewData["Title"] = "Dil Yönetimi";
+    ViewData["ActiveMenu"] = "Languages";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["PanelLists"] = true; // telefonda etiketli kart (panel-lists.css)
+}
+
+<div class="admin-page-header">
+    <h1 class="admin-page-title">Dil Yönetimi</h1>
+    <p class="admin-page-subtitle">Desteklenen dilleri yönetin</p>
+</div>
+
+<!-- Alerts -->
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <span class="text-muted" style="font-size:0.85rem;">Toplam @Model.Count dil tanımlı</span>
+    <a href="/Admin/Language/Create" class="btn btn-sm btn-admin-primary">
+        <i class="bi bi-plus-lg me-1"></i> Yeni Dil Ekle
+    </a>
+</div>
+
+<div class="table-card">
+    <div class="table-responsive">
+        <table class="admin-table panel-list-table">
+            <thead>
+                <tr>
+                    <th style="width:50px;">Sıra</th>
+                    <th>Dil</th>
+                    <th>Kod</th>
+                    <th>Yerel Ad</th>
+                    <th class="text-center">RTL</th>
+                    <th class="text-center">Varsayılan</th>
+                    <th class="text-center">Durum</th>
+                    <th class="text-center">Çeviriler</th>
+                    <th class="text-center">Eksik</th>
+                    <th style="width:180px;"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var lang in Model)
+                {
+                    <tr>
+                        <td>@lang.DisplayOrder</td>
+                        <td class="list-card-title">
+                            <span style="font-size:1.3rem; margin-right:6px;">@lang.FlagIcon</span>
+                            <strong>@lang.Name</strong>
+                        </td>
+                        <td data-label="Kod"><code>@lang.Code</code></td>
+                        <td data-label="Yerel Ad">@lang.NativeName</td>
+                        <td class="text-center" data-label="RTL">
+                            @if (lang.IsRtl)
+                            {
+                                <span class="badge bg-info" style="font-size:0.7rem;">RTL</span>
+                            }
+                            else
+                            {
+                                <span class="text-muted" style="font-size:0.75rem;">LTR</span>
+                            }
+                        </td>
+                        <td class="text-center" data-label="Varsayılan">
+                            @if (lang.IsDefault)
+                            {
+                                <span class="badge bg-success" style="font-size:0.7rem;">Varsayılan</span>
+                            }
+                            else
+                            {
+                                <form method="post" asp-action="SetDefault" asp-route-id="@lang.Id" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary" style="font-size:0.7rem; padding:1px 6px;"
+                                            title="Varsayılan yap">
+                                        Varsayılan Yap
+                                    </button>
+                                </form>
+                            }
+                        </td>
+                        <td class="text-center" data-label="Durum">
+                            @if (lang.IsActive)
+                            {
+                                <span class="badge bg-success" style="font-size:0.7rem;">Aktif</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-secondary" style="font-size:0.7rem;">Pasif</span>
+                            }
+                        </td>
+                        <td class="text-center" data-label="Çeviriler">
+                            <strong>@lang.TranslationCount</strong>
+                        </td>
+                        <td class="text-center" data-label="Eksik">
+                            @if (lang.MissingTranslationCount > 0)
+                            {
+                                <span class="badge bg-warning text-dark" style="font-size:0.7rem;">
+                                    @lang.MissingTranslationCount eksik
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-success" style="font-size:0.75rem;"><i class="bi bi-check-circle"></i> Tam</span>
+                            }
+                        </td>
+                        <td class="text-end list-card-actions">
+                            <a href="/Admin/Translation?lang=@lang.Code&status=missing" class="btn btn-sm btn-outline-warning" title="Eksik çevirileri gör" style="font-size:0.75rem;">
+                                <i class="bi bi-translate"></i>
+                            </a>
+                            <a href="/Admin/Language/Edit/@lang.Id" class="btn btn-sm btn-outline-primary" style="font-size:0.75rem;" title="Düzenle">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                            @if (!lang.IsDefault)
+                            {
+                                <form method="post" asp-action="Delete" asp-route-id="@lang.Id" class="d-inline"
+                                      data-confirm="Bu dili ve tüm çevirilerini silmek istediğinize emin misiniz?">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" style="font-size:0.75rem;" title="Sil">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

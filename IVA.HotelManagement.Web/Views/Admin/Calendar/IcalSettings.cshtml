@@ -1,0 +1,318 @@
+@{
+    ViewData["Title"] = "Takvim Bağlantıları";
+    ViewData["ActiveMenu"] = "IcalSettings";
+    Layout = "_AdminLayout";
+
+    var settingsDict = ViewBag.IcalSettings as Dictionary<string, string?> ?? new Dictionary<string, string?>();
+    var channexActive = ViewBag.ChannexActive == true;
+    var icalSyncEnabled = !channexActive && settingsDict.GetValueOrDefault("ical_sync_enabled") == "true";
+    var intervalVal = settingsDict.GetValueOrDefault("ical_sync_interval_minutes") ?? "15";
+    var roomList = ViewBag.Rooms != null ? (List<IVA.HotelManagement.Core.DTOs.RoomListDto>)ViewBag.Rooms : new();
+    // Hedef (R1B): Airbnb sahiplik incelemesi ve iCal çakışma uyarıları korunur.
+    var ownershipReview = ViewBag.OwnershipReview as List<IVA.HotelManagement.Core.DTOs.ICalOwnershipReview> ?? new();
+    var syncIssues = ViewBag.IcalSyncIssues as List<IVA.HotelManagement.Core.Entities.ICalSyncIssue> ?? new();
+
+    var platformKeys = new[] { "booking", "airbnb", "hotels" };
+
+    // Geriye uyumluluk: toggle hiç dokunulmamışsa URL'si dolu platform aktif sayılır
+    // (ICalSyncService.IsPlatformEnabled ile aynı kural).
+    bool IsPlatformOn(string platform, string roomCode)
+    {
+        var stored = settingsDict.GetValueOrDefault($"ical_{platform}_enabled_{roomCode}");
+        var url = settingsDict.GetValueOrDefault($"ical_{platform}_{roomCode}");
+        return stored != null ? stored == "true" : !string.IsNullOrWhiteSpace(url);
+    }
+
+    bool HasUrl(string platform, string roomCode) =>
+        !string.IsNullOrWhiteSpace(settingsDict.GetValueOrDefault($"ical_{platform}_{roomCode}"));
+
+    // Bir odada en az bir platform kurulu ve aktifse "bağlı oda" sayılır (özet ve filtre için)
+    int connectedRoomCount = roomList.Count(r =>
+        platformKeys.Any(p => HasUrl(p, r.RoomCode) && IsPlatformOn(p, r.RoomCode)));
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-ical-settings.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <h1 class="admin-page-title">Takvim Bağlantıları</h1>
+            <p class="admin-page-subtitle">Booking.com, Airbnb ve Hotels.com takvimlerini içe/dışa aktarma ayarları</p>
+        </div>
+        <div class="d-flex gap-2">
+            <div class="text-center px-3 py-2" style="background:#f8f9fa; border-radius:10px; min-width:90px;">
+                <div class="fw-bold" style="font-size:1.1rem; color:#1B2A4A;">@roomList.Count</div>
+                <div class="text-muted" style="font-size:0.7rem;">Toplam Oda</div>
+            </div>
+            <div class="text-center px-3 py-2" style="background:#f8f9fa; border-radius:10px; min-width:90px;">
+                <div class="fw-bold" style="font-size:1.1rem; color:@(connectedRoomCount > 0 ? "#2e7d32" : "#999");">@connectedRoomCount</div>
+                <div class="text-muted" style="font-size:0.7rem;">Bağlı Oda</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@if (ownershipReview.Count > 0)
+{
+    <div class="alert alert-warning" role="alert">
+        <strong>Airbnb takvim bağlantısının sahipliği kontrol edilmeli</strong>
+        <p class="mb-2">Aşağıdaki odalarda eski rezervasyonların hangi içe aktarma yoluna ait olduğu doğrulanmamış.
+            Bu odaların Airbnb takvimleri otomatik güncellenmez; kayıtlar otomatik sahiplenilmez.
+            Yetkili bakım ekibi kayıtları tek tek doğrulamalıdır.</p>
+        <ul class="mb-0">
+            @foreach (var room in ownershipReview.GroupBy(r => r.RoomCode))
+            {
+                <li>Oda @room.Key — incelenecek rezervasyonlar: @string.Join(", ", room.Select(r => $"#{r.ReservationId}"))</li>
+            }
+        </ul>
+    </div>
+}
+@if (syncIssues.Count > 0)
+{
+    <div class="alert alert-warning" role="alert">
+        <strong>Takvim çakışmaları inceleme bekliyor</strong>
+        <p class="mb-2">Kaynak kayıtlar korunur ve sonraki otomatik güncellemede tekrar değerlendirilir. Oda takvimindeki çakışmayı inceleyin.</p>
+        <ul class="mb-0">
+            @foreach (var issue in syncIssues)
+            {
+                <li>Oda #@issue.RoomId — @issue.Source / @issue.ExternalId: @issue.StartDate.ToString("dd.MM.yyyy")–@issue.EndDate.ToString("dd.MM.yyyy") — @issue.Message</li>
+            }
+        </ul>
+    </div>
+}
+
+<!-- ===== GENEL SENKRONIZASYON AYARLARI ===== -->
+<div class="card border-0 shadow-sm mb-4" style="border-radius:12px;">
+    <div class="card-body d-flex align-items-center justify-content-between flex-wrap gap-3 py-3">
+        <div>
+            <h5 class="fw-bold mb-0"><i class="bi bi-arrow-repeat me-2"></i>Otomatik Güncelleme</h5>
+            <p class="text-muted small mb-0">Takvim bağlantılarının ne sıklıkla kontrol edileceğini seçin</p>
+        </div>
+
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <span class="badge @(icalSyncEnabled ? "text-bg-success" : "text-bg-secondary")">Otomatik güncelleme @(icalSyncEnabled ? "Aktif" : "Pasif")</span>
+
+            <form asp-controller="Calendar" asp-action="UpdateIcalSyncInterval" method="post" class="d-flex align-items-center gap-2 mb-0">
+                @Html.AntiForgeryToken()
+                <label class="small mb-0 text-muted">Sıklık:</label>
+                <input type="number" name="minutes" value="@intervalVal" min="5" max="1440"
+                       class="form-control form-control-sm" style="width:70px;" />
+                <span class="small text-muted">dk</span>
+                <button type="submit" class="btn btn-sm btn-admin-outline">
+                    <i class="bi bi-check-lg"></i>
+                </button>
+            </form>
+
+            <form id="syncForm" asp-controller="Calendar" asp-action="SyncIcal" method="post" class="mb-0">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-sm btn-admin-primary" @(icalSyncEnabled ? "" : "disabled")>
+                    <i class="bi bi-arrow-repeat me-1"></i> Şimdi Senkronize Et
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+@if (!icalSyncEnabled)
+{
+    <div class="alert alert-warning py-2 px-3 mb-3" style="font-size:0.82rem; border-radius:8px;">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        @(channexActive ? "Rezervasyonlar şu anda Channex üzerinden alınıyor; takvim bağlantılarından kayıt alınmıyor." : "Takvim bağlantılarından kayıt alma şu anda kapalı.")
+        Bağlantıları şimdiden girebilirsiniz.
+        @if (User.IsInRole("Admin"))
+        {
+            <a href="/Admin/ChannelSource" class="alert-link">Kanal kaynağını değiştir</a>
+        }
+        else
+        {
+            <span>Kaynağı yönetici değiştirebilir.</span>
+        }
+    </div>
+}
+
+@{
+    @* ===== SENKRONIZASYON LİMİTLERİ ===== SaaS farkı: Heritage "Eşzamanlı İndirme" ayarı yok (hedef senkron sıralı ve kilitli). *@
+    // Tek genel limit (16.11.2026, IcalSyncWindow): bütün iCal bağlantıları için. Eski kanal bazlı değerler yalnız genel
+    // ayar hiç kaydedilmemişse okunur (en genişi).
+    var syncMonths = IVA.HotelManagement.Core.Helpers.IcalSyncWindow.FromSettings(settingsDict);
+
+    <div class="card border-0 shadow-sm mb-4" style="border-radius:12px;" id="icalSyncLimit">
+        <div class="card-body">
+            <h6 class="fw-bold mb-1"><i class="bi bi-calendar-range me-2"></i>Otomatik Güncelleme Aralığı</h6>
+            <p class="text-muted mb-3" style="font-size:0.82rem;">
+                Bütün takvim bağlantıları (Airbnb, Booking.com ve diğerleri) bugünden itibaren bu kadar ay ilerisine kadar okunur.
+                (En az @IVA.HotelManagement.Core.Helpers.IcalSyncWindow.Min, en çok @IVA.HotelManagement.Core.Helpers.IcalSyncWindow.Max ay)
+            </p>
+            <form asp-controller="Calendar" asp-action="UpdateSyncLimits" method="post">
+                @Html.AntiForgeryToken()
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-6">
+                        <label class="form-label" for="icalSyncMonths" style="font-size:0.82rem;">Kaç ay ilerisi kontrol edilsin?</label>
+                        <input type="number" id="icalSyncMonths" name="syncMonths" value="@syncMonths"
+                               min="@IVA.HotelManagement.Core.Helpers.IcalSyncWindow.Min" max="@IVA.HotelManagement.Core.Helpers.IcalSyncWindow.Max" class="form-control form-control-sm" />
+                        <small class="text-muted">Şu an: bugünden <strong>@syncMonths ay</strong> ilerisi</small>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-sm btn-admin-primary mt-3">
+                    <i class="bi bi-check-lg me-1"></i> Kaydet
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===== ODA BAZLI PLATFORM AYARLARI ===== -->
+    @* 24.09.2026: 14 odalı kurulumda bu bölüm 42 alanı tek seferde açıyordu. Odalar katlanır
+       hale getirildi; arama ve "sadece bağlı odalar" filtresi eklendi.
+       UYARI: Filtre YALNIZCA görünümü etkiler, hiçbir oda DOM'dan çıkarılmaz.
+       CalendarController.UpdateIcalUrls form'da gelmeyen her oda+platform toggle'ını "false"
+       yazdığı için gizlenen bir oda form dışında kalsaydı ayarları sessizce kapanırdı. *@
+    <form asp-controller="Calendar" asp-action="UpdateIcalUrls" method="post" id="icalRoomsForm">
+        @Html.AntiForgeryToken()
+
+        <div class="ical-toolbar d-flex align-items-center gap-2 flex-wrap">
+            <div class="input-group input-group-sm ical-search">
+                <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                <input type="search" id="icalSearch" class="form-control form-control-sm"
+                       placeholder="Oda kodu veya adı ara..." autocomplete="off" />
+            </div>
+
+            <div class="form-check form-check-inline mb-0">
+                <input class="form-check-input" type="checkbox" id="icalOnlyConnected" />
+                <label class="form-check-label small" for="icalOnlyConnected">Sadece bağlı odalar</label>
+            </div>
+
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <span class="text-muted" style="font-size:0.75rem;">
+                    <span id="icalVisibleCount">@roomList.Count</span> / @roomList.Count oda
+                </span>
+                <button type="button" id="icalExpandAll" class="btn btn-sm btn-admin-outline">
+                    <i class="bi bi-arrows-expand me-1"></i> Tümünü Aç
+                </button>
+                <button type="button" id="icalCollapseAll" class="btn btn-sm btn-admin-outline">
+                    <i class="bi bi-arrows-collapse me-1"></i> Tümünü Kapat
+                </button>
+            </div>
+        </div>
+
+        @foreach (var room in roomList)
+        {
+            var platforms = new[]
+            {
+                new { Key = "booking", Label = "Booking.com", Short = "Booking", Icon = "bi-building", Color = "#003580", Placeholder = "https://ical.booking.com/..." },
+                new { Key = "airbnb",  Label = "Airbnb",      Short = "Airbnb",  Icon = "bi-houses",   Color = "#FF5A5F", Placeholder = "https://www.airbnb.com/calendar/ical/..." },
+                new { Key = "hotels",  Label = "Hotels.com",  Short = "Hotels",  Icon = "bi-globe2",   Color = "#D32F2F", Placeholder = "https://ical.hotels.com/..." }
+            };
+            // Sabit alan adı yerine o anki isteğin gerçek host'undan üretiliyor — local'de
+            // localhost:xxxx, production'da sitenin kendi adresi olur.
+            var exportUrl = $"{Context.Request.Scheme}://{Context.Request.Host}/Room/Calendar/{room.RoomCode}.ics";
+            var panelId = $"icalRoom_{room.Id}";
+            var isConnected = platformKeys.Any(p => HasUrl(p, room.RoomCode) && IsPlatformOn(p, room.RoomCode));
+            var searchIndex = $"{room.RoomCode} {room.Name}".ToLowerInvariant();
+
+            <div class="ical-room-card"
+                 data-search="@searchIndex"
+                 data-connected="@(isConnected ? "true" : "false")">
+
+                <button type="button" class="ical-room-head collapsed"
+                        data-bs-toggle="collapse" data-bs-target="#@panelId"
+                        aria-expanded="false" aria-controls="@panelId">
+                    <i class="bi bi-chevron-right ical-caret"></i>
+                    <span class="ical-room-code">@room.RoomCode</span>
+                    <span class="ical-room-name">@room.Name</span>
+                    <span class="ical-chips">
+                        @foreach (var p in platforms)
+                        {
+                            var chipClass = !HasUrl(p.Key, room.RoomCode)
+                                ? "none"
+                                : (IsPlatformOn(p.Key, room.RoomCode) ? "on" : "off");
+                            <span class="ical-chip @chipClass" data-platform="@p.Key">
+                                <i class="bi @p.Icon"></i>@p.Short
+                            </span>
+                        }
+                    </span>
+                </button>
+
+                <div class="collapse ical-room-panel" id="@panelId" data-room-code="@room.RoomCode">
+                    <div class="ical-room-body pt-3">
+                        <div class="row g-3">
+                            @foreach (var p in platforms)
+                            {
+                                var urlKey = $"ical_{p.Key}_{room.RoomCode}";
+                                var enabledKey = $"ical_{p.Key}_enabled_{room.RoomCode}";
+                                var urlVal = settingsDict.GetValueOrDefault(urlKey) ?? "";
+                                var isEnabled = IsPlatformOn(p.Key, room.RoomCode);
+                                var boxId = $"{p.Key}_{room.RoomCode}";
+
+                                <div class="col-md-4">
+                                    <div class="platform-box @(isEnabled ? "" : "platform-off")" id="box_@boxId">
+                                        <div class="d-flex align-items-center justify-content-between mb-2">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <i class="bi @p.Icon" style="color:@p.Color; font-size:1.05rem;"></i>
+                                                <span class="fw-600" style="font-size:0.85rem;">@p.Label</span>
+                                            </div>
+                                            <div class="form-check form-switch mb-0">
+                                                <input class="form-check-input platform-toggle" type="checkbox"
+                                                       name="@enabledKey" value="true"
+                                                       data-target="box_@boxId" data-platform="@p.Key"
+                                                @(isEnabled ? "checked" : "") />
+                                            </div>
+                                        </div>
+                                        <textarea name="@urlKey"
+                                                  class="form-control form-control-sm auto-grow-url"
+                                                  placeholder="@p.Placeholder"
+                                                  rows="1"
+                                                  spellcheck="false">@urlVal</textarea>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="mt-3 pt-3" style="border-top:1px dashed #e0e0e0;">
+                            <div class="d-flex align-items-center gap-1 mb-2">
+                                <i class="bi bi-box-arrow-up text-success"></i>
+                                <span class="fw-bold small text-success">Dışa Aktar (PMS → diğer platformlar)</span>
+                            </div>
+                            <div class="input-group input-group-sm" style="max-width:520px;">
+                                <input type="text" value="@exportUrl"
+                                       id="exportUrl_@room.RoomCode"
+                                       class="form-control form-control-sm bg-light"
+                                       readonly style="font-size:0.75rem;" />
+                                <button type="button" class="btn btn-outline-secondary"
+                                        data-copy-room="@room.RoomCode" title="Kopyala">
+                                    <i class="bi bi-clipboard" id="clipIcon_@room.RoomCode"></i>
+                                </button>
+                                <a href="@exportUrl" target="_blank" class="btn btn-outline-primary" title="Aç">
+                                    <i class="bi bi-box-arrow-up-right"></i>
+                                </a>
+                            </div>
+                            <p class="text-muted mt-1 mb-0" style="font-size:0.72rem;">
+                                Bu tek URL, Booking/Airbnb/Hotels'in hepsinin takvimi içe aktarma bölümüne eklenebilir.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div id="icalFilterEmpty" class="ical-filter-empty">
+            <i class="bi bi-search me-1"></i> Aramaya uyan oda bulunamadı.
+        </div>
+
+        <div class="ical-save-bar d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <span class="text-muted" style="font-size:0.75rem;">
+                <i class="bi bi-info-circle me-1"></i>
+                Arama ve katlama yalnızca görünümü etkiler; kaydetmek <strong>tüm odaları</strong> kaydeder.
+            </span>
+            <button type="submit" class="btn btn-admin-primary btn-sm">
+                <i class="bi bi-check-lg me-1"></i> Tüm Ayarları Kaydet
+            </button>
+        </div>
+    </form>
+}
+
+@section Scripts {
+    <script src="~/js/pages/admin-ical-settings.js" asp-append-version="true"></script>
+}

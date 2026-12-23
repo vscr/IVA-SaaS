@@ -1,0 +1,165 @@
+@model IVA.HotelManagement.Web.Models.PricesPageViewModel
+@using System.Globalization
+@using IVA.HotelManagement.Core.Helpers
+@*
+    1. Gecelik fiyat: her oda tipi tek satır ("Bungalov (4 oda)"), tipi olmayan her aktif oda da kendi satırıyla. Tek "Kaydet":
+    /Admin/Prices/Nightly → RoomTypeService.SavePricesAsync (tip satırı tipin bütün odalarına; doğrulama ve Channex kilidi).
+    Kahvaltı Fiyat seçeneklerinden gelir. rooms.edit yoksa değerler salt okunur metindir.
+    Telefonda (admin-prices.css) satırlar karta dönüşür; hücre başlığı data-label'dan.
+*@
+@{
+    var edit = Model.CanEditRooms;
+    var rows = Model.Nightly;
+    static string Num(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+    string Invalid(int row, string field) => Model.NightlyError(row, field) != null ? " is-invalid" : "";
+    var generalErrors = Model.NightlyErrors.Where(e => e.Row < 0).Select(e => e.Message).ToList();
+}
+<section class="prices-section" id="gecelik" aria-labelledby="gecelik-title">
+    <div class="prices-section-head">
+        <span class="prices-step" aria-hidden="true">@Model.NightlyNo</span>
+        <div>
+            <h2 class="prices-section-title" id="gecelik-title">Gecelik fiyat</h2>
+            <p class="prices-section-hint">Sezon olmayan her gece bu fiyat geçerli. Oda tipinin fiyatı tipin bütün odalarına yazılır.</p>
+            <p class="prices-section-hint">Kahvaltı fiyatı Fiyat seçeneklerinden gelir; acenteler de aynı seçenekleri görür.</p>
+        </div>
+    </div>
+
+    @if (rows.Count == 0)
+    {
+        <div class="prices-empty">
+            <i class="bi bi-house-add" aria-hidden="true"></i>
+            <p>Henüz oda yok. Fiyat girmek için önce <a href="/Admin/RoomManagement/Create">ilk odanızı ekleyin</a>.</p>
+        </div>
+    }
+    else
+    {
+        <form method="post" action="/Admin/Prices/Nightly" class="nightly-form" novalidate
+              data-partial-submit data-partial-targets="#gecelik,#secenekListe" data-partial-anchor="#gecelik">
+            @Html.AntiForgeryToken()
+            @if (generalErrors.Count > 0)
+            {
+                <div class="alert alert-danger prices-errors" role="alert">
+                    @foreach (var error in generalErrors) { <div>@error</div> }
+                </div>
+            }
+            <table class="prices-table nightly-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Oda tipi / oda</th>
+                        <th scope="col" class="num">Gecelik fiyat</th>
+                        <th scope="col">Fiyata dahil kişi</th>
+                        <th scope="col" class="num">Ek kişi ücreti <span class="prices-th-unit">gece/kişi</span></th>
+                        <th scope="col" class="center">Standart fiyata kahvaltı dahil</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < rows.Count; i++)
+                    {
+                        var row = rows[i];
+                        var p = $"n{i}";
+                        var rowError = Model.NightlyError(i, "");
+                        var maxGuests = Math.Max(Math.Min(row.Capacity, 12), row.BaseGuestCount);
+                        <tr data-nightly-row="@row.Key" class="@(Model.NightlyErrors.Any(e => e.Row == i) ? "has-error" : "")">
+                            <th scope="row" class="nightly-name">
+                                <div class="nightly-title">
+                                    <strong>@row.Name</strong>
+                                    @if (row.IsType)
+                                    {
+                                        <span class="prices-muted" title="@string.Join(", ", row.RoomNames)">(@(row.RoomNames.Count == 0 ? "oda yok" : $"{row.RoomNames.Count} oda"))</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="prices-muted">oda @row.Code · tipi yok</span>
+                                    }
+                                </div>
+                                @if (row.IsType)
+                                {
+                                    <input type="hidden" name="rows[@i].TypeId" value="@row.TypeId" />
+                                }
+                                else
+                                {
+                                    <input type="hidden" name="rows[@i].RoomId" value="@row.RoomId" />
+                                }
+                                @if (rowError != null)
+                                {
+                                    <span class="field-error" role="alert">@rowError</span>
+                                }
+                            </th>
+                            <td class="num" data-label="Gecelik fiyat">
+                                @if (edit)
+                                {
+                                    <span class="prices-money">
+                                        <input name="rows[@i].BasePrice" type="number" min="0.01" step="0.01" inputmode="decimal" required value="@Num(row.BasePrice)"
+                                               class="form-control form-control-sm@(Invalid(i, "BasePrice"))" aria-label="Gecelik fiyat: @row.Name" />
+                                        <span class="prices-money-unit">₺</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <strong>@MoneyFormat.N2(row.BasePrice) ₺</strong>
+                                }
+                                @if (Model.NightlyError(i, "BasePrice") is { } priceError) { <span class="field-error">@priceError</span> }
+                            </td>
+                            <td data-label="Fiyata dahil kişi">
+                                @if (edit)
+                                {
+                                    <select name="rows[@i].BaseGuestCount" class="form-select form-select-sm@(Invalid(i, "BaseGuestCount"))" aria-label="Fiyata dahil kişi: @row.Name">
+                                        @for (var g = 1; g <= maxGuests; g++)
+                                        {
+                                            <option value="@g" selected="@(g == row.BaseGuestCount)">@g kişi</option>
+                                        }
+                                    </select>
+                                }
+                                else
+                                {
+                                    <span>@row.BaseGuestCount kişi</span>
+                                }
+                                @if (Model.NightlyError(i, "BaseGuestCount") is { } guestError) { <span class="field-error">@guestError</span> }
+                            </td>
+                            <td class="num" data-label="Ek kişi ücreti (gece/kişi)">
+                                @if (edit)
+                                {
+                                    <span class="prices-money">
+                                        <input name="rows[@i].ExtraGuestPrice" type="number" min="0" step="0.01" inputmode="decimal" value="@Num(row.ExtraGuestPrice)"
+                                               class="form-control form-control-sm@(Invalid(i, "ExtraGuestPrice"))" aria-label="Ek kişi ücreti: @row.Name" />
+                                        <span class="prices-money-unit">₺</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span>@MoneyFormat.N2(row.ExtraGuestPrice) ₺</span>
+                                }
+                                @if (Model.NightlyError(i, "ExtraGuestPrice") is { } extraError) { <span class="field-error">@extraError</span> }
+                            </td>
+                            <td class="center" data-label="Standart fiyata kahvaltı dahil">
+                                @if (edit)
+                                {
+                                    <label class="prices-switch form-switch">
+                                        <input type="checkbox" class="form-check-input" role="switch" name="rows[@i].PriceIncludesBreakfast" value="true"
+                                               checked="@row.PriceIncludesBreakfast" aria-label="Standart fiyata kahvaltı dahil: @row.Name" />
+                                        <span class="prices-switch-text">@(row.PriceIncludesBreakfast ? "Dahil" : "Dahil değil")</span>
+                                    </label>
+                                }
+                                else
+                                {
+                                    <span>@(row.PriceIncludesBreakfast ? "Dahil" : "Dahil değil")</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (edit)
+            {
+                <div class="prices-actions">
+                    <button type="submit" class="btn btn-admin-primary"><i class="bi bi-check2 me-1" aria-hidden="true"></i> Kaydet</button>
+                    <span class="prices-muted">Kayıtlı rezervasyonların fiyatı değişmez. Oda tipleri, odalar ve kapasite <a href="/Admin/RoomType">Oda tipleri</a> sayfasında.</span>
+                </div>
+            }
+            else
+            {
+                <p class="prices-muted prices-readonly"><i class="bi bi-lock me-1" aria-hidden="true"></i>Gecelik fiyatı değiştirme izniniz yok.</p>
+            }
+        </form>
+    }
+</section>

@@ -1,0 +1,34 @@
+﻿/* ===== RTL SUPPORT (Arabic / Hebrew) ===== */
+/* Bootstrap RTL CSS handles most layout flips. */
+/* This file handles custom component overrides. */
+
+/* === General === */
+body.rtl {
+    font-family: 'Inter', 'Noto Sans Arabic', sans-serif;
+}
+
+    /* Üst menü ve açılır menüler mantıksal özelliklerle yazıldı (site-header.css); burada kural yok. */
+
+    /* === Hero Section === */
+    body.rtl .hero-content {
+        text-align: center;
+    }
+
+    /* Ana sayfa kartları, hakkımızda ve altbilgi (25.09.2026) mantıksal özelliklerle
+       yazıldı (inset-inline-*, margin-inline-*, gap); burada ayrıca çevrilmez. */
+
+    /* Oda listesi ve detay kartları (25.09.2026) gap + mantıksal özelliklerle yazıldı.
+       dir="rtl" flex sırasını zaten çevirir; row-reverse eklemek ikinci kez çevirir. */
+
+    /* === Room Detail === */
+    body.rtl .page-breadcrumb .bi-chevron-right {
+        transform: rotate(180deg);
+    }
+
+
+/* === Print === */
+@media print {
+    body.rtl {
+        direction: rtl;
+    }
+}

@@ -1,0 +1,296 @@
+@model IVA.HotelManagement.Core.DTOs.RoomTypeEditDto
+
+@{
+    var isNew = Model.Id == 0;
+    ViewData["Title"] = isNew ? "Yeni Oda Tipi" : $"{Model.Name} Düzenle";
+    ViewData["ActiveMenu"] = "RoomTypes";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var rooms = ViewBag.RoomChoices as List<IVA.HotelManagement.Core.DTOs.RoomTypeRoomChoiceDto> ?? new();
+    var applyToAll = ViewBag.ApplyToAll as bool? ?? false;
+    var selected = Model.RoomIds.ToHashSet();
+    // Kaydet çubuğundaki özet; aynı metni admin-room-type-form.js summary() üretir.
+    var selectedCount = rooms.Count(r => selected.Contains(r.RoomId));
+    var barSummary = selectedCount == 0 ? "Oda seçilmedi" : $"{selectedCount} oda seçili";
+    if (applyToAll && selectedCount > 0) barSummary += " · kapasite ve özellikler hepsine uygulanacak";
+    // Kayıtlı tipin fiyat özeti (ViewBag.StoredPrices: tipin kayıtlı değerleri; reddedilen formda da kayıtlı olan gösterilir).
+    var stored = ViewBag.StoredPrices as IVA.HotelManagement.Core.DTOs.RoomTypeEditDto ?? Model;
+    var priceSummary = $"Gecelik {IVA.HotelManagement.Core.Helpers.MoneyFormat.N2(stored.BasePrice)} ₺ · {stored.BaseGuestCount} kişi dahil · ek kişi {IVA.HotelManagement.Core.Helpers.MoneyFormat.N2(stored.ExtraGuestPrice)} ₺"
+        + (stored.PriceIncludesBreakfast ? " · kahvaltı dahil" : "");
+    var filledTranslations = Model.Translations.Count(t => !string.IsNullOrWhiteSpace(t.Name)
+        || !string.IsNullOrWhiteSpace(t.BedLayout) || !string.IsNullOrWhiteSpace(t.ViewDescription));
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-room-types.css" asp-append-version="true" />
+}
+
+@* Oda tipi formu (20.11.2026): bölüm kartları (Temel bilgi, Kapasite, Fiyat, Özellikler, Odalar, Çeviriler) ve altta
+   sabit Kaydet çubuğu. Alan adları, POST hedefi ve iş akışı önceki formla aynıdır. Masaüstünde odalar sağ sütunda;
+   telefonda sütunlar açılır (display: contents) ve odalar Özellikler'den sonra gelir. *@
+<div class="rty-page rty-edit">
+    <header class="rty-head">
+        <div class="rty-head-text">
+            <p class="rty-eyebrow">@(isNew ? "Yeni oda tipi" : "Oda tipi")</p>
+            <h1 class="admin-page-title">@(isNew ? "Yeni Oda Tipi" : Model.Name)</h1>
+            <p class="admin-page-subtitle">Kapasite ve özellikler bu tipin odalarına uygulanır; odada farklı girilmiş değer korunur. Fiyat Fiyatlar sayfasındadır.</p>
+        </div>
+        <a href="/Admin/RoomType" class="btn btn-admin-outline rty-head-back">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i><span>Oda tipleri</span>
+        </a>
+    </header>
+
+    <form method="post" action="/Admin/RoomType/Save" class="rty-form" data-rty-form>
+        @Html.AntiForgeryToken()
+        <input type="hidden" asp-for="Id" />
+
+        <div asp-validation-summary="All" class="alert alert-danger rty-errors" id="rty-errors" role="alert"></div>
+
+        <div class="rty-layout">
+            <div class="rty-main">
+                <section class="rty-section rty-section-basic" aria-labelledby="rty-sec-basic">
+                    <div class="rty-section-head">
+                        <span class="rty-section-icon" aria-hidden="true"><i class="bi bi-card-text"></i></span>
+                        <div>
+                            <h2 class="rty-section-title" id="rty-sec-basic">Temel bilgi</h2>
+                            <p class="rty-section-hint">Misafir sitesinde odalar bu adla gruplanır</p>
+                        </div>
+                    </div>
+                    <div class="rty-fields rty-fields-name">
+                        <div class="rty-field">
+                            <label asp-for="Name" class="form-label">Tip adı <span class="rty-req" aria-hidden="true">*</span></label>
+                            <input asp-for="Name" class="form-control" maxlength="100" required placeholder="ör. Standart Oda" />
+                        </div>
+                        <div class="rty-field">
+                            <label asp-for="SortOrder" class="form-label">Sıra</label>
+                            <input asp-for="SortOrder" type="number" class="form-control" inputmode="numeric" aria-describedby="rty-sort-hint" />
+                            <p class="rty-field-hint" id="rty-sort-hint">Küçük sayı önce gösterilir</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="rty-section rty-section-capacity" aria-labelledby="rty-sec-capacity">
+                    <div class="rty-section-head">
+                        <span class="rty-section-icon" aria-hidden="true"><i class="bi bi-people"></i></span>
+                        <div>
+                            <h2 class="rty-section-title" id="rty-sec-capacity">Kapasite</h2>
+                            <p class="rty-section-hint">Bağlı odalara uygulanır</p>
+                        </div>
+                    </div>
+                    <div class="rty-fields rty-fields-2">
+                        <div class="rty-field">
+                            <label asp-for="Capacity" class="form-label">Kapasite <span class="rty-req" aria-hidden="true">*</span></label>
+                            <select asp-for="Capacity" class="form-select">
+                                @for (int i = 1; i <= 12; i++) { <option value="@i">@i Kişi</option> }
+                            </select>
+                        </div>
+                        <div class="rty-field">
+                            <label asp-for="MaxChildren" class="form-label">Çocuk limiti</label>
+                            <select asp-for="MaxChildren" class="form-select">
+                                @for (int i = 0; i <= 6; i++) { <option value="@i">@i</option> }
+                            </select>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="rty-section rty-section-price" aria-labelledby="rty-sec-price" id="rty-price">
+                    <div class="rty-section-head">
+                        <span class="rty-section-icon" aria-hidden="true"><i class="bi bi-tag"></i></span>
+                        <div>
+                            <h2 class="rty-section-title" id="rty-sec-price">Fiyat</h2>
+                            <p class="rty-section-hint">@(isNew ? "Başlangıç fiyatı; sonra Fiyatlar sayfasında değiştirilir" : "Fiyatlar sayfasında, bu tipin satırında değiştirilir")</p>
+                        </div>
+                    </div>
+                    @if (isNew)
+                    {
+                        <div class="rty-fields rty-fields-2">
+                            <div class="rty-field">
+                                <label asp-for="BasePrice" class="form-label">Gecelik fiyat <span class="rty-req" aria-hidden="true">*</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text">₺</span>
+                                    <input asp-for="BasePrice" type="number" step="0.01" min="0.01" class="form-control" inputmode="decimal" />
+                                    <span class="input-group-text">/ gece</span>
+                                </div>
+                            </div>
+                            <div class="rty-field">
+                                <label asp-for="ExtraGuestPrice" class="form-label">Ek kişi ücreti</label>
+                                <div class="input-group">
+                                    <span class="input-group-text">₺</span>
+                                    <input asp-for="ExtraGuestPrice" type="number" step="0.01" min="0" class="form-control" inputmode="decimal" />
+                                    <span class="input-group-text">/ gece</span>
+                                </div>
+                            </div>
+                            <div class="rty-field">
+                                <label asp-for="BaseGuestCount" class="form-label">Fiyata dahil kişi <span class="rty-req" aria-hidden="true">*</span></label>
+                                <select asp-for="BaseGuestCount" class="form-select" aria-describedby="rty-guests-hint">
+                                    @for (int i = 1; i <= 12; i++) { <option value="@i">@i Kişi</option> }
+                                </select>
+                                <p class="rty-field-hint" id="rty-guests-hint">Bu kişi sayısına kadar gecelik fiyat geçerli</p>
+                            </div>
+                        </div>
+                        <div class="form-check rty-check">
+                            <input asp-for="PriceIncludesBreakfast" class="form-check-input" type="checkbox" />
+                            <label asp-for="PriceIncludesBreakfast" class="form-check-label">Standart fiyata kahvaltı dahil</label>
+                        </div>
+                    }
+                    else
+                    {
+                        @* Kayıtlı tipin fiyatı yalnız Fiyatlar sayfasında değişir: formda fiyat alanı yok, kayıt fiyatı tipin kayıtlı
+                           değerinden alır (RoomTypeEditDto.KeepStoredPrices), boş alan fiyatı sıfırlamaz. *@
+                        <p class="rty-price-summary" data-rty-price-summary>@priceSummary</p>
+                        <a href="/Admin/Prices#gecelik" class="btn btn-admin-outline rty-price-link">
+                            <i class="bi bi-tag" aria-hidden="true"></i><span>Fiyatlar'da değiştir</span>
+                        </a>
+                    }
+                    <p class="rty-note">
+                        <i class="bi bi-calendar3" aria-hidden="true"></i>
+                        <span>Belirli tarihlerin fiyatı <a href="/Admin/Prices#sezonlar">Fiyatlar → Sezonlar</a> bölümünden girilir.</span>
+                    </p>
+                </section>
+
+                <section class="rty-section rty-section-features" aria-labelledby="rty-sec-features">
+                    <div class="rty-section-head">
+                        <span class="rty-section-icon" aria-hidden="true"><i class="bi bi-stars"></i></span>
+                        <div>
+                            <h2 class="rty-section-title" id="rty-sec-features">Özellikler</h2>
+                            <p class="rty-section-hint">Bağlı odalara uygulanır</p>
+                        </div>
+                    </div>
+                    <div class="rty-fields rty-fields-features">
+                        <div class="rty-field">
+                            <label asp-for="BedLayout" class="form-label">Yatak düzeni</label>
+                            <input asp-for="BedLayout" maxlength="200" class="form-control" placeholder="ör. 1 çift kişilik yatak" />
+                        </div>
+                        <div class="rty-field">
+                            <label asp-for="ViewDescription" class="form-label">Manzara</label>
+                            <input asp-for="ViewDescription" maxlength="200" class="form-control" placeholder="ör. Vadi manzaralı" />
+                        </div>
+                        <div class="rty-field rty-field-area">
+                            <label asp-for="AreaSqm" class="form-label">Alan</label>
+                            <div class="input-group">
+                                <input asp-for="AreaSqm" type="number" min="1" max="2000" class="form-control" inputmode="numeric" />
+                                <span class="input-group-text">m²</span>
+                            </div>
+                        </div>
+                    </div>
+                    <p class="rty-note">
+                        <i class="bi bi-images" aria-hidden="true"></i>
+                        <span>Açıklama, fotoğraf ve özellikler her odanın kendi sayfasındadır.</span>
+                    </p>
+                </section>
+
+                @if (Model.Translations.Count > 0)
+                {
+                    <details class="rty-section rty-section-translations" id="rty-translations" open="@(filledTranslations > 0)">
+                        <summary class="rty-section-head rty-summary-head">
+                            <span class="rty-section-icon" aria-hidden="true"><i class="bi bi-translate"></i></span>
+                            <span class="rty-summary-text">
+                                <span class="rty-section-title">Çeviriler</span>
+                                <span class="rty-section-hint">@filledTranslations / @Model.Translations.Count dil dolu · boş bırakılan Türkçe gösterilir</span>
+                            </span>
+                            <i class="bi bi-chevron-down rty-summary-chevron" aria-hidden="true"></i>
+                        </summary>
+                        @for (var i = 0; i < Model.Translations.Count; i++)
+                        {
+                            <input type="hidden" name="Translations[@i].LangCode" value="@Model.Translations[i].LangCode" />
+                            <input type="hidden" name="Translations[@i].LangName" value="@Model.Translations[i].LangName" />
+                            <fieldset class="rty-lang">
+                                <legend class="rty-lang-name">@Model.Translations[i].LangName <span>@Model.Translations[i].LangCode.ToUpperInvariant()</span></legend>
+                                <div class="rty-fields rty-fields-lang">
+                                    <input name="Translations[@i].Name" value="@Model.Translations[i].Name" maxlength="100" class="form-control"
+                                           placeholder="Tip adı" aria-label="Tip adı (@Model.Translations[i].LangName)" />
+                                    <input name="Translations[@i].BedLayout" value="@Model.Translations[i].BedLayout" maxlength="200" class="form-control"
+                                           placeholder="Yatak düzeni" aria-label="Yatak düzeni (@Model.Translations[i].LangName)" />
+                                    <input name="Translations[@i].ViewDescription" value="@Model.Translations[i].ViewDescription" maxlength="200" class="form-control"
+                                           placeholder="Manzara" aria-label="Manzara (@Model.Translations[i].LangName)" />
+                                </div>
+                            </fieldset>
+                        }
+                        <p class="rty-note mb-0">
+                            <i class="bi bi-info-circle" aria-hidden="true"></i>
+                            <span>Boş bırakılan çeviri Türkçe metinle gösterilir. Yatak düzeni ve manzara çevirileri odaların çevirilerine de uygulanır.</span>
+                        </p>
+                    </details>
+                }
+            </div>
+
+            <div class="rty-side">
+                <section class="rty-section rty-section-rooms" aria-labelledby="rty-sec-rooms">
+                    <div class="rty-section-head">
+                        <span class="rty-section-icon" aria-hidden="true"><i class="bi bi-door-open"></i></span>
+                        <div>
+                            <h2 class="rty-section-title" id="rty-sec-rooms">Bu tipteki odalar</h2>
+                            <p class="rty-section-hint">İşaretli odalar bu tipe bağlanır</p>
+                        </div>
+                    </div>
+                    @if (rooms.Count == 0)
+                    {
+                        <p class="rty-rooms-empty">Henüz oda yok.</p>
+                    }
+                    else
+                    {
+                        <div class="rty-room-list">
+                            @foreach (var room in rooms)
+                            {
+                                var otherType = room.RoomTypeId != null && room.RoomTypeId != Model.Id ? room.RoomTypeName : null;
+                                <label class="rty-room" for="room-@room.RoomId">
+                                    <input class="form-check-input" type="checkbox" name="RoomIds" value="@room.RoomId" id="room-@room.RoomId"
+                                           checked="@selected.Contains(room.RoomId)" />
+                                    <span class="rty-room-body">
+                                        <span class="rty-room-line">
+                                            <strong class="rty-room-code">@room.RoomCode</strong>
+                                            <span class="rty-room-name">@room.Name</span>
+                                        </span>
+                                        @if (!room.IsActive || otherType != null)
+                                        {
+                                            <span class="rty-room-tags">
+                                                @if (!room.IsActive) { <span class="rty-tag">pasif</span> }
+                                                @if (otherType != null) { <span class="rty-tag rty-tag-move">şu an: @otherType</span> }
+                                            </span>
+                                        }
+                                        @if (room.DifferingFields.Count > 0)
+                                        {
+                                            <span class="rty-room-differ" data-differing="@room.RoomId">
+                                                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Tipten farklı: @string.Join(", ", room.DifferingFields)
+                                            </span>
+                                        }
+                                    </span>
+                                </label>
+                            }
+                        </div>
+                    }
+                    <p class="rty-note">
+                        <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+                        <span>Başka tipteki bir odayı işaretlemek onu bu tipe taşır. İşareti kaldırılan oda tipsiz kalır; değerleri değişmez.</span>
+                    </p>
+
+                    <div class="rty-apply">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" name="applyToAll" value="true" id="applyToAll"
+                                   checked="@applyToAll" aria-describedby="rty-apply-hint" />
+                            <label class="form-check-label" for="applyToAll">@IVA.HotelManagement.Web.Controllers.Admin.RoomTypeController.ApplyToAllLabel</label>
+                        </div>
+                        <p class="rty-apply-hint" id="rty-apply-hint">
+                            Tipin fiyatı her kayıtta seçili bütün odalara yazılır. Kapasite, çocuk limiti, yatak, manzara ve alan için: işaretsizken
+                            yalnız değiştirdiğiniz değerler, o alanda hâlâ eski tip değerini taşıyan odalara yazılır; işaretliyken farklı değer
+                            girilmiş ve yeni eklenen odalar dahil hepsi tip değerlerini alır.
+                        </p>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <div class="rty-bar">
+            <div class="rty-bar-inner">
+                <span class="rty-bar-count" data-rty-count aria-live="polite">@barSummary</span>
+                <a href="/Admin/RoomType" class="btn btn-admin-outline rty-bar-cancel">İptal</a>
+                <button type="submit" class="btn btn-admin-primary rty-bar-save">
+                    <i class="bi bi-check-lg" aria-hidden="true"></i><span>Kaydet</span>
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/admin-room-type-form.js" asp-append-version="true"></script>
+}

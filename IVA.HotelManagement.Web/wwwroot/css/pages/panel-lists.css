@@ -1,0 +1,59 @@
+
+.panel-list-menu { position:relative; display:inline-block; text-align:left; }
+.panel-list-menu > summary { list-style:none; display:grid; place-items:center; min-width:44px; min-height:44px; font-size:1.5rem; cursor:pointer; border:1px solid var(--admin-border); border-radius:var(--admin-radius-sm); color:var(--admin-text); background:var(--admin-white); }
+.panel-list-menu > summary::-webkit-details-marker { display:none; }
+.panel-list-menu[open] { z-index:25; }
+.panel-list-items { position:absolute; right:0; top:100%; z-index:30; min-width:180px; max-width:calc(100vw - 64px); padding:8px; background:var(--admin-white); color:var(--admin-text); border:1px solid var(--admin-border); border-radius:var(--admin-radius-sm); box-shadow:var(--admin-shadow); }
+.panel-list-items .action-buttons { display:block; }
+.panel-list-items form { display:block!important; }
+.panel-list-items a, .panel-list-items button { display:flex; align-items:center; gap:8px; width:100%; min-height:44px; padding:8px 12px; white-space:normal; text-align:left; font-size:1rem; }
+.panel-list-items button[title=Sil]::after { content:'Sil'; }
+.panel-list-items .btn-action[title=Düzenle]::after { content:'Düzenle'; }
+.panel-metric, .list-mobile-name, .panel-list-items .list-mobile-edit { display:none; }
+.panel-list-container { overflow:visible; }
+@media(max-width:767px) {
+    .admin-page-header .btn, .rp button, .rp select, .rp-preset, .lookup-add .btn, .lookup-add input, .lookup-tabs a { min-height:44px; min-width:44px; }
+    .rp-preset { display:flex; align-items:center; justify-content:center; }
+    .lookup-tabs { flex-wrap:wrap; overflow:visible; }
+    .panel-list-items .lookup-save { display:none; }
+    .panel-list-table [data-editing] .lookup-save { display:flex; }
+    .panel-list-container, .panel-list-container > .table-responsive { overflow:visible; }
+    table.panel-list-table { display:block; width:100%; min-width:0; }
+    .panel-list-table > thead { display:none; }
+    .panel-list-table > tbody { display:grid; gap:12px; }
+    .panel-list-table > tbody > tr { position:relative; display:grid; grid-template-columns:minmax(0,1fr) 48px; padding:16px; border:1px solid var(--admin-border); border-radius:var(--admin-radius); background:var(--admin-white); }
+    .panel-list-table > tbody > tr > td { display:none; min-width:0; padding:4px 0; border:0; white-space:normal; overflow-wrap:anywhere; }
+    .panel-list-table > tbody > tr > .list-card-title, .panel-list-table > tbody > tr > .list-card-meta, .panel-list-table > tbody > tr > .list-card-status { display:block; grid-column:1; }
+    .panel-list-table > tbody > tr > .list-card-title { font-size:1rem; font-weight:600; padding-right:8px; }
+    .panel-list-table > tbody > tr > [data-list-actions] { display:block; grid-column:2; grid-row:1 / span 3; text-align:right; padding:0; }
+    .panel-list-menu { display:block; }
+    .panel-list-items { top:44px; }
+    .panel-list-table input, .panel-list-table select, .panel-list-table button, .panel-list-table a.btn { min-height:44px; }
+    .list-mobile-name, .panel-list-items .list-mobile-edit { display:block; }
+    .panel-list-table .lookup-name input, .panel-list-table .lookup-state .form-switch, .panel-list-table .lookup-code { display:none; }
+    .panel-list-table [data-editing] .lookup-name input, .panel-list-table [data-editing] .lookup-sort { display:block; grid-column:1; }
+    .panel-list-table [data-editing] .list-mobile-name { display:none; }
+    .panel-list-table .lookup-state > .list-mobile-name { font-size:1rem; }
+    .panel-metric { display:block; margin-bottom:12px; font-size:1rem; }
+    .panel-metric select { min-height:44px; margin-top:4px; }
+    .rp .rp-table { min-width:0; width:100%; table-layout:fixed; }
+    .rp .rp-table th, .rp .rp-table td { overflow-wrap:anywhere; white-space:normal; }
+    .rp .rp-table-wrap { overflow:visible; }
+    /* Etiketli kart (Misafirler, Giderler, Personel, Diller, Olanak kataloğu, Çeviriler, Oda ek hizmetleri):
+       data-label taşıyan hücre "etiket + değer" satırı olur (ekstre tablosundaki desen); form ve alanlar etiketin altına
+       tam genişlikte iner. İşlemler menüye girmez, kartın altında dokunmaya uygun düğme satırıdır; masaüstü aynı kalır. */
+    .panel-list-table > tbody > tr:not(:has(> [data-list-actions])) { grid-template-columns:minmax(0,1fr); }
+    .panel-list-table > tbody > tr > td[colspan] { display:block; grid-column:1 / -1; }
+    .panel-list-table > tbody > tr > .list-card-title:empty { display:none; }
+    .panel-list-table > tbody > tr > td[data-label] { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:12px; row-gap:4px; grid-column:1; order:1; font-size:var(--admin-fs-base); }
+    .panel-list-table > tbody > tr > td[data-label]::before { content:attr(data-label); flex:0 0 7rem; text-align:start; color:var(--admin-text-muted); font-size:var(--admin-fs-sm); font-weight:500; }
+    .panel-list-table > tbody > tr > td[data-label] > :is(form, div) { flex:1 1 100%; min-width:0; text-align:start; }
+    .panel-list-table > tbody > tr > td[data-label] :is(button, .btn) { flex-shrink:0; white-space:nowrap; }
+    .panel-list-table > tbody > tr > .list-card-actions { display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px; grid-column:1; order:2; padding-top:8px; }
+    .panel-list-table > tbody > tr > .list-card-actions:not(:has(a, button)) { display:none; }
+    .panel-list-table .list-card-actions .action-buttons { display:flex; flex-wrap:wrap; gap:8px; }
+    .panel-list-table .list-card-actions :is(a, button) { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-width:44px; min-height:44px; padding:0 12px; }
+    .panel-list-table .list-card-actions :is(a, button)[title]::after { content:attr(title); }
+    .admin-pagination .pagination { flex-wrap:wrap; justify-content:center; }
+    .admin-pagination .page-link { display:flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; }
+}

@@ -1,0 +1,65 @@
+@model IVA.HotelManagement.Web.Models.Setup.SetupBusinessModel
+@using IVA.HotelManagement.Core.Constants
+@{
+    Layout = "_SetupLayout";
+}
+<form method="post" action="/Setup/Step/1">
+    @Html.AntiForgeryToken()
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <p class="hint">Misafirlerin sitenizde, e-postalarda ve faturalarda göreceği temel bilgiler.</p>
+            <div class="row g-3">
+                <div class="col-md-7">
+                    <label asp-for="BusinessName" class="form-label required"></label>
+                    <input asp-for="BusinessName" class="form-control" />
+                    <span asp-validation-for="BusinessName" class="text-danger small"></span>
+                </div>
+                <div class="col-md-5">
+                    <label asp-for="BusinessType" class="form-label required"></label>
+                    <select asp-for="BusinessType" class="form-select">
+                        @foreach (var option in BusinessTypes.All)
+                        {
+                            <option value="@option.Value">@option.Label</option>
+                        }
+                    </select>
+                    <div class="hint">Oda adları ve arama motorlarındaki tanım buna göre önerilir.</div>
+                    <span asp-validation-for="BusinessType" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="ContactPhone" class="form-label"></label>
+                    <input asp-for="ContactPhone" class="form-control" type="tel" placeholder="+90 5XX XXX XX XX" />
+                    <span asp-validation-for="ContactPhone" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="ContactEmail" class="form-label"></label>
+                    <input asp-for="ContactEmail" class="form-control" type="email" />
+                    <div class="hint">Telefon ya da e-postadan en az biri gerekli.</div>
+                    <span asp-validation-for="ContactEmail" class="text-danger small"></span>
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="WhatsappNumber" class="form-label"></label>
+                    <input asp-for="WhatsappNumber" class="form-control" placeholder="905551234567" />
+                </div>
+                <div class="col-md-6">
+                    <label asp-for="InstagramUrl" class="form-label"></label>
+                    <input asp-for="InstagramUrl" class="form-control" placeholder="https://instagram.com/..." />
+                </div>
+                <div class="col-12">
+                    <label asp-for="ContactAddress" class="form-label required"></label>
+                    <textarea asp-for="ContactAddress" class="form-control" rows="2"></textarea>
+                    <span asp-validation-for="ContactAddress" class="text-danger small"></span>
+                </div>
+                <div class="col-12">
+                    <label asp-for="MapUrl" class="form-label"></label>
+                    <textarea asp-for="MapUrl" class="form-control" rows="2" placeholder="Google Haritalar'da Paylaş → Haritayı yerleştir bağlantısı"></textarea>
+                    <div class="hint">İsteğe bağlı. İletişim sayfasında harita olarak görünür.</div>
+                    <span asp-validation-for="MapUrl" class="text-danger small"></span>
+                </div>
+                <div class="col-12 hint">
+                    <i class="bi bi-clock me-1" aria-hidden="true"></i>Saat dilimi: <strong>@Model.TimeZoneId</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+    <partial name="_SetupActions" />
+</form>

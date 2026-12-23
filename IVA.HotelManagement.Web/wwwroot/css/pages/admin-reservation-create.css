@@ -1,0 +1,412 @@
+/* Panel Yeni Rezervasyon (14.11.2026): numaralı bölüm kartları (Tarihler, Odalar, Misafir, Ayrıntılar), oda kartları ve
+   eklenebilir oda seçenekleri, katlı ayrıntılar; telefonda altta sabit özet + kayıt düğmesi, masaüstünde (≥ 992 px) sağda özet.
+   Panelde html/body/.admin-main "overflow-x: hidden" olduğundan position: sticky çalışmaz; özet çubuğu fixed'dir. */
+
+.rc-form { padding-bottom: 5.5rem; max-width: 1180px; }
+
+.rc-layout { display: block; min-width: 0; }
+
+.rc-main { min-width: 0; }
+
+.rc-alert { font-size: 0.88rem; border-radius: var(--admin-radius-sm); }
+
+/* Bölüm kartları */
+.rc-step {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+    padding: 1.1rem 1.25rem 1.2rem;
+    margin-bottom: 0.9rem;
+}
+
+.rc-step-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    margin-bottom: 0.8rem;
+}
+
+    .rc-step-head .rc-step-title { margin-bottom: 0; }
+
+.rc-step-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--admin-text);
+    margin: 0 0 0.8rem;
+    letter-spacing: 0;
+}
+
+.rc-step-no { color: var(--admin-text-muted); font-weight: 600; }
+
+.rc-hint {
+    font-weight: 400;
+    color: var(--admin-text-muted);
+    font-size: 0.8rem;
+}
+
+.rc-field { min-width: 0; }
+
+.rc-form .form-label { font-size: 0.82rem; color: var(--admin-text-light); margin-bottom: 0.3rem; }
+
+/* 1 · Tarihler */
+.rc-dates {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem 0.9rem;
+}
+
+.rc-nights {
+    margin: 0.65rem 0 0.25rem;
+    font-weight: 600;
+    color: var(--admin-text);
+}
+
+    .rc-nights:empty { display: none; }
+
+/* 2 · Odalar */
+.rc-availability { font-size: 0.85rem; color: var(--admin-text-light); }
+
+    .rc-availability.is-none { color: var(--admin-danger); font-weight: 600; }
+
+.rc-rooms { display: grid; gap: 0.7rem; }
+
+.rc-room {
+    background: var(--admin-surface-muted);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    padding: 0.75rem 0.85rem 0.85rem;
+    min-width: 0;
+}
+
+    .rc-room.has-error { border-color: var(--admin-danger); }
+
+.rc-room-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.rc-room-name {
+    font-weight: 700;
+    color: var(--admin-text);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rc-room-remove {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--admin-border);
+    border-radius: 50%;
+    background: var(--admin-white);
+    color: var(--admin-text-light);
+}
+
+    .rc-room-remove:hover { color: var(--admin-danger); border-color: var(--admin-danger); }
+    .rc-room-remove:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); }
+
+.rc-room-people {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.rc-ages { margin-top: 0.5rem; padding: 0; }
+
+.rc-room-status {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.45rem;
+    margin-top: 0.7rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-white);
+    color: var(--admin-text-light);
+    font-weight: 600;
+    font-size: 0.9rem;
+    line-height: 1.35;
+}
+
+    .rc-room-status .bi { margin-top: 0.1rem; }
+    .rc-room-status.is-ok { background: var(--admin-success-bg); color: var(--admin-success); }
+    .rc-room-status.is-full { background: var(--admin-danger-bg); color: var(--admin-danger); }
+    .rc-room-status.is-closed,
+    .rc-room-status.is-warn { background: var(--admin-warning-bg); color: var(--admin-warning); }
+
+.rc-room-price {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.6rem;
+    margin-top: 0.6rem;
+}
+
+    .rc-room-price .form-label { margin: 0; }
+    .rc-room-price .form-control { width: 9.5rem; max-width: 100%; }
+
+.rc-message {
+    margin: 0.4rem 0 0;
+    font-size: 0.82rem;
+    color: var(--admin-text-light);
+}
+
+    .rc-message:empty { display: none; }
+
+.rc-breakdown { margin-top: 0.4rem; font-size: 0.85rem; }
+
+    .rc-breakdown > summary {
+        cursor: pointer;
+        color: var(--admin-text-light);
+        padding: 0.3rem 0;
+    }
+
+.rc-empty { margin: 0 0 0.5rem; color: var(--admin-text-light); font-size: 0.9rem; }
+
+/* Eklenebilir odalar: "+ Bungalov 2"; dolu oda soluk ve tıklanmaz. */
+.rc-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.8rem;
+}
+
+    .rc-chips:empty { display: none; }
+
+.rc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-height: 40px;
+    max-width: 100%;
+    padding: 0.35rem 0.85rem;
+    border: 1px dashed var(--admin-border-strong);
+    border-radius: var(--admin-radius-pill);
+    background: var(--admin-white);
+    color: var(--admin-primary);
+    font-weight: 600;
+    font-size: 0.88rem;
+    line-height: 1.2;
+    text-align: left;
+}
+
+    .rc-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rc-chip:hover:not(:disabled) { background: var(--admin-primary-soft); border-style: solid; }
+    .rc-chip:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); }
+    .rc-chip.is-closed { color: var(--admin-warning); border-color: var(--admin-warning); }
+
+    .rc-chip:disabled {
+        border-style: solid;
+        border-color: var(--admin-border);
+        background: var(--admin-neutral-bg);
+        color: var(--admin-text-muted);
+        font-weight: 500;
+        cursor: not-allowed;
+    }
+
+        .rc-chip:disabled .bi { display: none; }
+
+/* 4 · Katlı ayrıntılar */
+.rc-more { margin-bottom: 0.9rem; }
+
+.rc-section {
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-white);
+    margin-bottom: 0.5rem;
+}
+
+    .rc-section:last-child { margin-bottom: 0; }
+
+    .rc-section > summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        min-height: 48px;
+        padding: 0.6rem 0.85rem;
+        cursor: pointer;
+        list-style: none;
+    }
+
+        .rc-section > summary::-webkit-details-marker { display: none; }
+
+        .rc-section > summary::after {
+            content: "\F282"; /* bootstrap-icons chevron-down */
+            font-family: "bootstrap-icons";
+            color: var(--admin-text-muted);
+            transition: transform 0.15s ease;
+            flex: none;
+        }
+
+    .rc-section[open] > summary::after { transform: rotate(180deg); }
+    .rc-section[open] > summary { border-bottom: 1px solid var(--admin-border); }
+
+.rc-section-name {
+    font-weight: 600;
+    color: var(--admin-text);
+    white-space: nowrap;
+}
+
+    .rc-section-name .bi { color: var(--admin-text-muted); margin-right: 0.3rem; }
+
+.rc-section-value {
+    flex: 1;
+    min-width: 0;
+    text-align: right;
+    color: var(--admin-text-light);
+    font-size: 0.82rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rc-section-body { padding: 0.75rem 0.85rem 0.9rem; margin: 0; }
+
+.rc-cancel { margin-top: 0.25rem; }
+
+/* Masaüstü özet kartı (telefonda gizli) */
+.rc-side { display: none; }
+
+.rc-side-card {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+    padding: 1.1rem 1.2rem;
+}
+
+.rc-side-title { font-size: 1rem; font-weight: 700; margin: 0 0 0.4rem; color: var(--admin-text); }
+
+.rc-side-stay { margin: 0 0 0.6rem; color: var(--admin-text-light); font-size: 0.88rem; }
+
+.rc-side-rooms { list-style: none; margin: 0; padding: 0; }
+
+    .rc-side-rooms li {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.4rem 0;
+        border-top: 1px solid var(--admin-border);
+        font-size: 0.9rem;
+    }
+
+        .rc-side-rooms li span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rc-side-rooms li.is-full { color: var(--admin-danger); }
+        .rc-side-rooms li.is-closed { color: var(--admin-warning); }
+
+.rc-side-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--admin-border-strong);
+    font-size: 0.95rem;
+}
+
+    .rc-side-total strong { font-size: 1.2rem; color: var(--admin-text); }
+
+.rc-side-paid { margin: 0.25rem 0 0; font-size: 0.82rem; color: var(--admin-text-light); }
+
+    .rc-side-paid:empty { display: none; }
+
+.rc-side-submit { width: 100%; min-height: 48px; margin-top: 0.9rem; font-weight: 600; }
+
+/* Altta sabit özet + kayıt düğmesi */
+.rc-bar {
+    position: fixed;
+    left: var(--admin-sidebar-width);
+    right: 0;
+    bottom: 0;
+    z-index: 990;
+    background: var(--admin-white);
+    border-top: 1px solid var(--admin-border);
+    box-shadow: 0 -8px 20px rgba(15, 23, 42, 0.08);
+    padding: 0.6rem 1.25rem calc(0.6rem + env(safe-area-inset-bottom));
+    transition: left 0.25s ease;
+}
+
+.admin-main.expanded .rc-bar { left: 0; }
+
+.rc-bar-inner {
+    max-width: 920px;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.rc-bar-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.3;
+}
+
+.rc-bar-line {
+    font-size: 0.85rem;
+    color: var(--admin-text-light);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.rc-bar[data-state="full"] .rc-bar-line { color: var(--admin-danger); font-weight: 600; }
+
+.rc-bar-total {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--admin-text);
+}
+
+    .rc-bar-total:empty { display: none; }
+
+.rc-bar-submit {
+    flex: none;
+    min-height: 48px;
+    padding-inline: 1.1rem;
+    font-weight: 600;
+}
+
+@media (min-width: 992px) {
+    .rc-form { padding-bottom: 1.5rem; }
+    .rc-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 320px;
+        gap: 1.25rem;
+        align-items: start;
+    }
+    .rc-side { display: block; }
+    .rc-bar { display: none; }
+    .rc-room-people { grid-template-columns: repeat(2, minmax(0, 10rem)); }
+    .rc-dates { grid-template-columns: repeat(2, minmax(0, 14rem)); }
+}
+
+@media (max-width: 991px) {
+    .rc-bar { left: 0; padding-inline: 1rem; }
+}
+
+@media (max-width: 575.98px) {
+    .rc-step { padding: 0.9rem 0.85rem 1rem; border-radius: var(--admin-radius-sm); }
+    .rc-room { padding: 0.7rem 0.7rem 0.8rem; }
+    .rc-form { padding-bottom: 6rem; }
+    /* iOS yakınlaştırmasın: 16px. */
+    .rc-form .form-control,
+    .rc-form .form-select { font-size: 1rem; min-height: 44px; }
+    .rc-room-price .form-control { flex: 1; width: auto; min-width: 0; }
+    .rc-bar-submit { padding-inline: 0.85rem; }
+    /* Katlı bölüm başlığı: seçili değer ikinci satırda, kesilmeden okunur. */
+    .rc-section > summary { flex-wrap: wrap; row-gap: 0.15rem; }
+    .rc-section > summary::after { order: 2; }
+    .rc-section-value { order: 3; flex-basis: 100%; text-align: left; }
+}

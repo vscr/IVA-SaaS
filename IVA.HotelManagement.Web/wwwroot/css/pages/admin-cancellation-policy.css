@@ -1,0 +1,50 @@
+/* İptal ve Ön Ödeme Koşulları — /Admin/CancellationPolicy
+   Heritage: sezon satırları kart olarak basılıyor (form <tr> içine konulamaz). */
+
+.policy-freeze-note {
+    background: #eef4ff;
+    border: 1px solid #d6e2fb;
+    color: #1f3a68;
+    border-radius: 10px;
+    font-size: 0.82rem;
+    line-height: 1.6;
+}
+
+.policy-row {
+    border: 1px solid #eee;
+    border-radius: 10px;
+    padding: 0.75rem;
+    margin-bottom: 0.6rem;
+    background: #fff;
+}
+
+.policy-row .form-label {
+    font-size: 0.75rem;
+    margin-bottom: 0.15rem;
+    color: #666;
+}
+
+.policy-row.policy-inactive {
+    opacity: 0.6;
+    background: #fafafa;
+}
+
+.policy-preview {
+    background: #f8f9fa;
+    border: 1px solid #eee;
+    border-radius: 8px;
+    padding: 0.7rem 0.8rem;
+    font-size: 0.8rem;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+    margin: 0;
+    font-family: inherit;
+    color: #333;
+}
+
+/* Sezon adı/notu çevirileri (katlanır) */
+.policy-translations summary {
+    cursor: pointer;
+    color: var(--admin-text-muted, #6c757d);
+}

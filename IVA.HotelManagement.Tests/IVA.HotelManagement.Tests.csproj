@@ -1,0 +1,114 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+    <PackageReference Include="xunit" Version="2.7.0" />
+    <PackageReference Include="PdfPig" Version="0.1.16" PrivateAssets="all" />
+    <PackageReference Include="ZXing.Net" Version="0.16.11" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.12" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.7" PrivateAssets="all" />
+    <ProjectReference Include="../IVA.HotelManagement.Infrastructure/IVA.HotelManagement.Infrastructure.csproj" />
+    <ProjectReference Include="../IVA.HotelManagement.Application/IVA.HotelManagement.Application.csproj" />
+    <ProjectReference Include="../IVA.HotelManagement.Web/IVA.HotelManagement.Web.csproj" Aliases="WebHost" />
+    <ProjectReference Include="../IVA.HotelManagement.Tests.RecoveryProbe/IVA.HotelManagement.Tests.RecoveryProbe.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../IVA.HotelManagement.Tests.OperatorAuditProbe/IVA.HotelManagement.Tests.OperatorAuditProbe.csproj" ReferenceOutputAssembly="false" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/TenantIntegrationStore.cs" Link="Web/TenantIntegrationStore.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/TenantPaymentCredentialService.NestPay.cs" Link="Web/TenantPaymentCredentialService.NestPay.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/TenantPaymentCredentialService.cs" Link="Web/TenantPaymentCredentialService.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/TenantDemoNoticeService.cs" Link="Web/TenantDemoNoticeService.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/TenantVisionKeyService.cs" Link="Web/TenantVisionKeyService.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/TenantExchangeRateKeyService.cs" Link="Web/TenantExchangeRateKeyService.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/GuestExchangeRateCache.cs" Link="Web/GuestExchangeRateCache.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/ExchangeRateRefreshWorker.cs" Link="Web/ExchangeRateRefreshWorker.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/ChannexActivationService.cs" Link="Web/ChannexActivationService.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/ChannexRuntimeGuard.cs" Link="Web/ChannexRuntimeGuard.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/ChannelSupportService.cs" Link="Web/ChannelSupportService.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/ChannelSiteNames.cs" Link="Web/ChannelSiteNames.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/ChannexConnectedSites.cs" Link="Web/ChannexConnectedSites.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/ChannexScreenReader.cs" Link="Web/ChannexScreenReader.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/PlatformChannelSupportController.cs" Link="Controllers/PlatformChannelSupportController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/ChannelSupportOverview.cs" Link="Web/ChannelSupportOverview.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/ChannelSupportAuditFilter.cs" Link="Web/ChannelSupportAuditFilter.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Models/ChannexConnectViewModel.cs" Link="Web/ChannexConnectViewModel.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Models/ChannexOperationsViewModel.cs" Link="Web/ChannexOperationsViewModel.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Models/ChannexRoomTypesViewModel.cs" Link="Web/ChannexRoomTypesViewModel.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Models/ChannexRevisionViewModel.cs" Link="Web/ChannexRevisionViewModel.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Admin/ChannexController.cs" Link="Web/ChannexController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Api/ChannexWebhookController.cs" Link="Web/ChannexWebhookController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/ChannexInventoryCache.cs" Link="Web/ChannexInventoryCache.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/ChannexReadbackDetailsCache.cs" Link="Web/ChannexReadbackDetailsCache.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/MailConfigurationService.cs" Link="Web/MailConfigurationService.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/TenantPersonnelService.cs" Link="Web/TenantPersonnelService.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/TenantPasswordRecovery.cs" Link="Web/TenantPasswordRecovery.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/TenantAccountRecoveryController.cs" Link="Web/TenantAccountRecoveryController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Security/PasswordPolicy.cs" Link="Web/PasswordPolicy.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Tenancy/*.cs" Link="Web/Tenancy/%(Filename)%(Extension)" />
+    <Compile Include="../IVA.HotelManagement.Web/Middleware/TenantMiddleware.cs" Link="Web/TenantMiddleware.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/AccountController.cs" Link="Web/AccountController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/PaymentController.cs" Link="Web/PaymentController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Models/PaymentCheckoutSummaryViewModel.cs" Link="Web/PaymentCheckoutSummaryViewModel.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/ReservationController.cs" Link="Web/ReservationController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Models/PublicReservationRequest.cs" Link="Web/PublicReservationRequest.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/GuestLegalDocuments.cs" Link="Web/GuestLegalDocuments.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/SignedPaymentLink.cs" Link="Web/SignedPaymentLink.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/TaxLines.cs" Link="Web/TaxLines.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/UploadLimits.cs" Link="Web/UploadLimits.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Helpers/RoomGrouping.cs" Link="Web/RoomGrouping.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Helpers/MediaUrl.cs" Link="Web/MediaUrl.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Helpers/HotelClock.cs" Link="Web/HotelClock.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Helpers/SiteMenu.cs" Link="Web/SiteMenu.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/StaffAccess.cs" Link="Web/StaffAccess.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/AdminPwaLink.cs" Link="Web/AdminPwaLink.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Admin/PwaLinkController.cs" Link="Web/PwaLinkController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/AdminMenu.cs" Link="Web/AdminMenu.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/KbsAutoNotify.cs" Link="Web/KbsAutoNotify.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/ReservationStatusNotify.cs" Link="Web/ReservationStatusNotify.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/RequirePermissionAttribute.cs" Link="Web/RequirePermissionAttribute.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/SmtpAdministratorAttribute.cs" Link="Web/SmtpAdministratorAttribute.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Admin/DashboardController.cs" Link="Web/DashboardController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Admin/CalendarController.cs" Link="Web/CalendarController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Admin/ReservationManagementController.cs" Link="Web/ReservationManagementController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Models/ReservationCreateRoomInput.cs" Link="Web/ReservationCreateRoomInput.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Admin/ReservationManagementController.Kbs.cs" Link="Web/ReservationManagementController.Kbs.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Admin/ReservationManagementController.Reprice.cs" Link="Web/ReservationManagementController.Reprice.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/KbsDailyBoard.cs" Link="Web/KbsDailyBoard.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Admin/LookupController.cs" Link="Web/LookupController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/ReservationListQuery.cs" Link="Web/ReservationListQuery.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/AjaxRequest.cs" Link="Web/AjaxRequest.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/PaymentMethodsState.cs" Link="Web/PaymentMethodsState.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Admin/SiteSettingsController.cs" Link="Web/SiteSettingsController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Admin/PersonnelController.cs" Link="Web/PersonnelController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/GuestReservationAccess.cs" Link="Web/GuestReservationAccess.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Platform/*.cs" Link="Web/Platform/%(Filename)%(Extension)" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/RequireModuleAttribute.cs" Link="Web/RequireModuleAttribute.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/PlatformLoginFlow.cs" Link="Web/PlatformLoginFlow.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/PanelAuthPaths.cs" Link="Web/PanelAuthPaths.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Models/PlatformViewModels.cs" Link="Web/PlatformViewModels.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Models/PlatformChannexSetupViewModel.cs" Link="Web/PlatformChannexSetupViewModel.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/ChannelSourceService.cs" Link="Web/ChannelSourceService.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Admin/ChannelSourceController.cs" Link="Web/ChannelSourceController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/ChannelProblemNotice.cs" Link="Web/ChannelProblemNotice.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/PlatformOwnerAttribute.cs" Link="Web/PlatformOwnerAttribute.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/PlatformController.cs" Link="Web/PlatformController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Infrastructure/FormDraft.cs" Link="Web/FormDraft.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Services/TenantDeletionService.cs" Link="Web/TenantDeletionService.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/PlatformSubscriptionController.cs" Link="Web/PlatformSubscriptionController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/PlatformLeadsController.cs" Link="Web/PlatformLeadsController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/PlatformReleasesController.cs" Link="Web/PlatformReleasesController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/Api/PlatformLeadIntakeController.cs" Link="Web/PlatformLeadIntakeController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Models/PlatformSubscriptionViewModel.cs" Link="Web/PlatformSubscriptionViewModel.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Controllers/PlatformBillingController.cs" Link="Web/PlatformBillingController.cs" />
+    <Compile Include="../IVA.HotelManagement.Web/Models/PlatformBillingViewModel.cs" Link="Web/PlatformBillingViewModel.cs" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+  </ItemGroup>
+</Project>

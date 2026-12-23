@@ -1,0 +1,377 @@
+/* ===== REZERVASYON BİLGİ PENCERESİ (.dash-sheet, .rp-*) — ortak (26.11.2026) =====
+   Bugün sayfasının rezervasyon önizlemesi (28.09.2026) ve Doluluk Takvimi'nin gün bilgi penceresi aynı kuralları kullanır.
+   Kurallar admin-dashboard.css'ten olduğu gibi taşındı (Bugün görünümü değişmedi); takvime özel ekler en altta ve
+   yalnız --admin-* değişkenleriyle renklenir.
+   Masaüstü: ortada küçük pencere. Mobil (<576px): alttan açılan tam genişlik panel, tutamaç,
+   aşağı sürükleyince kapanır, "Onayla" alta yapışık ve başparmak erişiminde. */
+
+.dash-sheet .modal-dialog { max-width: 440px; }
+
+.dash-sheet .modal-content {
+    position: relative;
+    border: 0;
+    border-radius: 18px;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+    overflow: hidden;
+}
+
+.dash-sheet-grip { display: none; }
+
+.dash-sheet-close {
+    position: absolute;
+    top: 0.55rem;
+    inset-inline-end: 0.55rem;
+    z-index: 2;
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--admin-bg);
+    color: var(--admin-text-light);
+    font-size: 0.95rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+    .dash-sheet-close:hover { background: #e9edf5; color: var(--admin-text); }
+    .dash-sheet-close:focus-visible { outline: 3px solid rgba(27, 42, 74, 0.35); outline-offset: 2px; }
+
+.dash-sheet-body { padding: 1.35rem 1.35rem 0; }
+
+.rp { display: flex; flex-direction: column; gap: 1rem; }
+
+.rp-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.8rem;
+    padding-inline-end: 2.6rem;          /* kapat düğmesine yer */
+}
+
+.rp-room {
+    flex: 0 0 auto;
+    min-width: 3rem;
+    padding: 0.55rem 0.5rem;
+    border-radius: 10px;
+    background: var(--dash-occupied-bg, #e9edf5);
+    color: var(--admin-primary);
+    font-weight: 700;
+    font-size: 0.85rem;
+    text-align: center;
+}
+
+.rp-head-main { min-width: 0; }
+
+.rp-guest {
+    margin: 0 0 0.3rem;
+    font-size: 1.15rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--admin-text);
+    overflow-wrap: anywhere;
+}
+
+.rp-badges { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
+
+.rp-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: 50px;
+    background: #eef6f0;
+    color: #2e7d32;
+    font-size: 0.72rem;
+    font-weight: 500;
+}
+
+.rp-warning {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    margin: 0;
+    padding: 0.65rem 0.8rem;
+    border-radius: 10px;
+    background: #fff4e0;
+    color: #8a5300;
+    font-size: 0.82rem;
+}
+
+/* Tarih kartı: giriş — gece — çıkış */
+.rp-stay {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.85rem 1rem;
+    border-radius: 14px;
+    background: var(--admin-bg);
+}
+
+.rp-date { display: flex; flex-direction: column; min-width: 0; }
+.rp-date.is-end { text-align: end; }
+.rp-date-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--admin-text-muted); }
+.rp-date strong { font-size: 1.05rem; color: var(--admin-text); }
+.rp-date small { font-size: 0.75rem; color: var(--admin-text-light); }
+
+.rp-nights {
+    padding: 0.35rem 0.7rem;
+    border-radius: 50px;
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    font-size: 0.78rem;
+    color: var(--admin-text-light);
+    white-space: nowrap;
+}
+
+    .rp-nights span { font-weight: 700; color: var(--admin-text); }
+
+.rp-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+    margin: 0;
+}
+
+    .rp-facts div { min-width: 0; }
+    .rp-facts dt { font-size: 0.72rem; font-weight: 500; color: var(--admin-text-muted); margin-bottom: 0.1rem; }
+    .rp-facts dd { margin: 0; font-size: 0.9rem; color: var(--admin-text); overflow-wrap: anywhere; }
+    .rp-facts .rp-amount { font-weight: 600; }
+    .rp-facts .rp-due { color: #b26a00; font-weight: 600; }
+    .rp-facts .rp-paid { color: #2e7d32; font-weight: 600; }
+
+.rp-note {
+    padding: 0.7rem 0.85rem;
+    border-radius: 10px;
+    border: 1px dashed var(--admin-border);
+}
+
+    .rp-note-label { display: block; font-size: 0.72rem; font-weight: 600; color: var(--admin-text-muted); margin-bottom: 0.2rem; }
+    .rp-note p { margin: 0; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.rp-contact { display: flex; gap: 0.5rem; }
+
+.rp-contact-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border-radius: 12px;
+    border: 1px solid var(--admin-border);
+    background: var(--admin-white);
+    color: var(--admin-text);
+    font-size: 0.85rem;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+    .rp-contact-btn:hover { border-color: var(--admin-primary); color: var(--admin-primary); }
+    .rp-contact-btn.is-wa i { color: #25d366; }
+
+.rp-contact-line,
+.rp-meta {
+    margin: -0.4rem 0 0;
+    font-size: 0.75rem;
+    color: var(--admin-text-muted);
+    overflow-wrap: anywhere;
+}
+
+.rp-meta { margin: 0; }
+
+.rp-actions {
+    display: flex;
+    gap: 0.6rem;
+    margin: 0 -1.35rem;
+    padding: 0.9rem 1.35rem 1.2rem;
+    border-top: 1px solid var(--admin-border);
+    background: var(--admin-white);
+}
+
+.rp-btn {
+    min-height: 46px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    border-radius: 12px;
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+
+.rp-btn-secondary {
+    flex: 1 1 0;
+    border: 1px solid var(--admin-border);
+    background: var(--admin-white);
+    color: var(--admin-text);
+}
+
+    .rp-btn-secondary:hover { border-color: var(--admin-primary); color: var(--admin-primary); }
+
+.rp-btn-approve {
+    flex: 2 1 0;
+    border: 0;
+    background: #2e7d32;
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(46, 125, 50, 0.28);
+}
+
+    .rp-btn-approve:hover,
+    .rp-btn-approve:focus-visible { background: #256b29; color: #fff; }
+    .rp-btn-approve:disabled { opacity: 1; background: #5b9a5e; }
+    .rp-btn-approve .rp-btn-busy { display: none; }
+    .rp-btn-approve.is-busy .rp-btn-idle { display: none; }
+    .rp-btn-approve.is-busy .rp-btn-busy { display: inline-flex; align-items: center; gap: 0.45rem; }
+
+.rp-failed { padding-bottom: 1.3rem; }
+
+
+/* Yükleniyor iskeleti */
+.rp-loading { padding-bottom: 1.3rem; }
+.rp-skel {
+    border-radius: 10px;
+    background: linear-gradient(90deg, #eef1f5 25%, #f6f8fa 50%, #eef1f5 75%);
+    background-size: 200% 100%;
+    animation: rp-shimmer 1.2s linear infinite;
+}
+.rp-skel-head { height: 44px; width: 70%; }
+.rp-skel-stay { height: 68px; }
+.rp-skel-line { height: 14px; }
+.rp-skel-line.short { width: 55%; }
+.rp-skel-btn { height: 46px; margin-top: 0.4rem; }
+
+@keyframes rp-shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
+
+/* ----- Mobil: alttan açılan panel ----- */
+@media (max-width: 575.98px) {
+    .dash-sheet .modal-dialog,
+    .dash-sheet .modal-dialog.modal-dialog-centered {
+        position: fixed;
+        inset-inline: 0;
+        bottom: 0;
+        width: 100%;
+        max-width: none;
+        min-height: 0;
+        max-height: calc(100vh - 32px);
+        max-height: calc(100dvh - 32px);
+        margin: 0;
+        display: block;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .dash-sheet.fade .modal-dialog { transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .dash-sheet.show .modal-dialog { transform: none; }
+
+    .dash-sheet .modal-content {
+        border-radius: 20px 20px 0 0;
+        box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.2);
+        min-height: 0;
+    }
+
+    .dash-sheet-grip {
+        display: flex;
+        justify-content: center;
+        padding: 0.55rem 0 0.15rem;
+        touch-action: none;
+    }
+
+        .dash-sheet-grip span { width: 40px; height: 5px; border-radius: 3px; background: #d5dae2; }
+
+    .dash-sheet-close { top: 0.9rem; }
+    .dash-sheet-body { padding: 0.6rem 1rem 0; }
+
+    .rp { gap: 0.9rem; }
+    .rp-guest { font-size: 1.1rem; }
+
+    .rp-actions {
+        position: sticky;
+        bottom: 0;
+        margin: 0 -1rem;
+        padding: 0.75rem 1rem calc(0.9rem + env(safe-area-inset-bottom));
+        box-shadow: 0 -8px 20px rgba(15, 23, 42, 0.06);
+    }
+
+    .rp-btn { min-height: 52px; font-size: 1rem; }
+    .dash-sheet-done { padding-bottom: calc(2.6rem + env(safe-area-inset-bottom)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dash-sheet.fade .modal-dialog { transition: none; }
+    .rp-skel, .dash-sheet-done i { animation: none; }
+}
+
+/* ----- Doluluk Takvimi gün bilgi penceresi (26.11.2026) -----
+   Takvimdeki düğmeler (Rezervasyonu Gör, Hızlı Düzenle, Hızlı Rezervasyon, Bu Günü Kapat, Kapatmayı Kaldır, …) aynı alt
+   şeritte durur; ikiden fazlası alta geçer. Buradaki renkler yalnız --admin-* değişkenlerinden gelir. */
+.rp-actions.is-wrap { flex-wrap: wrap; }
+
+    .rp-actions.is-wrap .rp-btn {
+        flex: 1 1 calc(50% - 0.3rem);
+        min-width: max-content;   /* yazı iki satıra bölünmez; sığmayan düğme tam genişlikte alta geçer */
+        padding-inline: 0.75rem;
+        text-align: center;
+        white-space: nowrap;
+    }
+
+/* Grup penceresinde oda başlığı (takvimde; Bugün önizlemesi değişmedi). */
+#dayDetailModal .rp-note h3 { margin: 0 0 0.3rem; font-size: 0.95rem; font-weight: 700; }
+
+    #dayDetailModal .rp-note h3 a { color: var(--admin-text); text-decoration: none; }
+
+    #dayDetailModal .rp-note h3 a:hover,
+    #dayDetailModal .rp-note h3 a:focus-visible { color: var(--admin-primary); text-decoration: underline; }
+
+/* Telefonda takvim penceresinin içeriği uzun olabilir; alt şerit (position: sticky) kaydırırken görünür kalsın.
+   overflow: hidden içeriği kendi kaydırma kutusu yapıp yapışkan şeridi bozuyordu; clip köşe kırpmasını korur. */
+@media (max-width: 575.98px) {
+    #dayDetailModal .modal-content { overflow: clip; }
+}
+
+.rp-btn-primary { border: 1px solid var(--admin-primary); background: var(--admin-primary); color: var(--admin-white); }
+
+    .rp-btn-primary:hover,
+    .rp-btn-primary:focus-visible { border-color: var(--admin-primary-hover); background: var(--admin-primary-hover); color: var(--admin-white); }
+
+.rp-btn-danger { border: 1px solid var(--admin-border); background: var(--admin-white); color: var(--admin-danger); }
+
+    .rp-btn-danger:hover,
+    .rp-btn-danger:focus-visible { border-color: var(--admin-danger); background: var(--admin-danger-bg); color: var(--admin-danger); }
+
+.rp-btn-success { border: 1px solid var(--admin-border); background: var(--admin-white); color: var(--admin-success); }
+
+    .rp-btn-success:hover,
+    .rp-btn-success:focus-visible { border-color: var(--admin-success); background: var(--admin-success-bg); color: var(--admin-success); }
+
+.rp-actions.is-wrap .rp-btn:disabled { opacity: 0.65; }
+
+/* Düğmesiz pencere (ön büro, geçmiş gün): alt boşluk şeridin yerine. */
+.rp-plain { padding-bottom: 1.3rem; }
+
+/* Tam satır bilgi (Paket, Ek hizmetler, Durum açıklaması) */
+.rp-facts .rp-wide { grid-column: 1 / -1; }
+.rp-facts .rp-sub { display: block; font-size: 0.75rem; color: var(--admin-text-light); }
+
+.rp-info {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    margin: 0;
+    padding: 0.65rem 0.8rem;
+    border-radius: 10px;
+    background: var(--admin-neutral-bg);
+    color: var(--admin-text-light);
+    font-size: 0.82rem;
+}
+
+/* Gün durumu rozetleri (rezervasyonsuz gün) */
+.status-badge.is-free { background: var(--admin-success-bg); color: var(--admin-success); }
+.status-badge.is-busy { background: var(--admin-danger-bg); color: var(--admin-danger); }
+.status-badge.is-turnover { background: var(--admin-warning-bg); color: var(--admin-warning); }
+.status-badge.is-closed { background: var(--admin-purple-bg); color: var(--admin-purple); }

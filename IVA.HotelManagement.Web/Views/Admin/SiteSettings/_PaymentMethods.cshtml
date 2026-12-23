@@ -1,0 +1,376 @@
+@using IVA.HotelManagement.Core.Constants
+@using IVA.HotelManagement.Web.Infrastructure
+@model Dictionary<string, string?>
+@{
+    // Ödeme Yöntemleri (16.11.2026, Sanal POS tasarımı §2): "misafirim hangi yollarla ödeyebilir" tek bakışta görünür.
+    // Üstte özet şeridi, altında yöntem kartları (kart, havale, otelde ödeme, katlı "Diğer": Western Union) ve yalnız açık
+    // yöntemlerin satırlarını gösteren süre aşımı kartı. Her kart kendi kaydını yapar; sayfa yenilenmez, yerinden kaymaz,
+    // sonuç kısa bildirimdir (js/pages/admin-sitesettings-payment.js; sunucu X-Requested-With isteğine durum JSON'u döner).
+    // POS anahtarları burada yoktur: yalnız platform girer (Platform/Detail "Online ödeme"); otel sahibi durumu görür ve
+    // kartla ödemeyi şifresiyle duraklatır / yeniden açar.
+    var section = ViewBag.SettingsSection as AdminMenu.SettingsSection ?? AdminMenu.ResolveSettingsSection("odeme");
+    string Post(string action) => section.Url + "/" + action;
+    var state = ViewBag.PaymentState as PaymentMethodsState ?? PaymentMethodsState.From(Model, false, false);
+    var pos = ViewBag.PaymentProviderStatus as IVA.HotelManagement.Web.Services.TenantPaymentStatus;
+    var isOwner = ViewBag.IsTenantOwner is true;
+    var supportEmail = ViewBag.SupportEmail as string;
+    var stateJson = state.ToJson();
+
+    var bankName = Model.GetValueOrDefault("payment_bank_name") ?? "";
+    var bankIban = Model.GetValueOrDefault("payment_bank_iban") ?? "";
+    var bankAccountHolder = Model.GetValueOrDefault("payment_bank_account_holder") ?? "";
+    var wuReceiverName = Model.GetValueOrDefault("payment_wu_receiver_name") ?? "";
+    var wuReceiverCountry = Model.GetValueOrDefault("payment_wu_receiver_country") ?? "";
+    var wuNoteTr = Model.GetValueOrDefault("payment_wu_note_tr") ?? "";
+    var wuNoteEn = Model.GetValueOrDefault("payment_wu_note_en") ?? "";
+    var wuNoteAr = Model.GetValueOrDefault("payment_wu_note_ar") ?? "";
+    var timeoutCC = Model.GetValueOrDefault("reservation_timeout_creditcard_minutes") ?? "30";
+    var timeoutBT = Model.GetValueOrDefault("reservation_timeout_banktransfer_hours") ?? "2";
+    var agencyHours = AgencyApprovalTimeout.Hours(Model);
+    var timeoutWU = Model.GetValueOrDefault("reservation_timeout_westernunion_hours") ?? "6";
+
+    // Kart durumu: aynı metinler JS'te (CARD_STATUS) yeniden çizilir.
+    var cardState = state.OnlineEnabled ? "on" : !state.Granted ? "off" : state.CardPaused ? "paused" : "waiting";
+    var cardStatusText = cardState switch
+    {
+        "on" => "Açık · misafirler rezervasyonda ve ödeme bağlantısıyla kartla ödeyebilir",
+        "paused" => "Duraklatıldı · yeni kart ödemesi alınmıyor; alınmış ödemelerin iadesi çalışır",
+        "waiting" => "Hazır değil · POS bilgileriniz girilene kadar misafire kart seçeneği gösterilmiyor",
+        _ => "Kapalı · misafire kart seçeneği gösterilmiyor"
+    };
+    var cardStatusClass = cardState switch { "on" => "success", "waiting" => "warning", _ => "neutral" };
+    var cardStatusIcon = cardState switch { "on" => "bi-check-circle-fill", "waiting" => "bi-exclamation-triangle-fill", _ => "bi-pause-circle" };
+    string Chip(bool on, string? waiting = null) => on ? "Açık" : waiting ?? "Kapalı";
+    string ChipClass(bool on, bool waiting = false) => on ? "pay-chip-success" : waiting ? "pay-chip-warning" : "pay-chip-neutral";
+    var lastChange = pos?.LastChange;
+    var lastChangeText = lastChange == null ? null
+        : lastChange.OccurredAt.ToString("dd.MM.yyyy") + ", " + (lastChange.Source == IVA.HotelManagement.Core.Entities.PaymentCredentialAudit.SourceOwner ? "otel sahibi" : "platform");
+}
+
+<div class="tab-pane" id="tab-odeme">
+    <div id="paymentSettings" class="pay-settings">
+        <script type="application/json" id="paymentStateJson">@Html.Raw(stateJson)</script>
+
+        @* ── Özet şeridi: yayın kontrolüyle aynı kural (PublishReadiness "Misafir ödeme yolu") ── *@
+        <section class="pay-summary" aria-labelledby="paySummaryTitle" aria-live="polite">
+            <p class="pay-summary-title" id="paySummaryTitle">Misafirleriniz şu yollarla ödeyebilir:</p>
+            <ul class="pay-summary-chips">
+                <li class="pay-chip pay-chip-success" data-pay-summary="card" hidden="@(!state.OnlineEnabled)"><i class="bi bi-credit-card-2-front" aria-hidden="true"></i>Kart</li>
+                <li class="pay-chip pay-chip-success" data-pay-summary="bank" hidden="@(!state.BankOffered)"><i class="bi bi-bank" aria-hidden="true"></i>Havale</li>
+                <li class="pay-chip pay-chip-success" data-pay-summary="hotel" hidden="@(!state.PayAtHotel)"><i class="bi bi-building" aria-hidden="true"></i>Otelde ödeme</li>
+                <li class="pay-chip pay-chip-success" data-pay-summary="wu" hidden="@(!state.WesternUnion)"><i class="bi bi-globe" aria-hidden="true"></i>Western Union</li>
+            </ul>
+            <div class="pay-alert pay-alert-warning" role="status" data-pay-none hidden="@state.AnyOffered">
+                <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                <span>Misafir ödeme yöntemi seçemiyor, site yayına alınamaz. Aşağıdan en az bir yöntemi açın.</span>
+            </div>
+        </section>
+
+        <div class="pay-methods">
+            @* ── Kartla online ödeme: POS durumu (anahtarsız) ve otel sahibi için duraklat / yeniden aç ── *@
+            <section class="pay-method" id="payCard" aria-labelledby="payCardTitle">
+                <div class="pay-method-head">
+                    <div class="pay-card-icon"><i class="bi bi-credit-card-2-front" aria-hidden="true"></i></div>
+                    <div class="pay-card-titles">
+                        <h2 class="pay-card-title" id="payCardTitle">Kartla online ödeme</h2>
+                        <p class="pay-card-sub">Misafir rezervasyonda kartla öder, para doğrudan sizin hesabınıza geçer.</p>
+                    </div>
+                    <span class="pay-chip @ChipClass(state.OnlineEnabled, cardState == "waiting")" data-pay-chip="card">@Chip(state.OnlineEnabled, cardState == "waiting" ? "Hazır değil" : null)</span>
+                </div>
+                <div class="pay-status pay-status-@cardStatusClass" data-pay-status>
+                    <i class="bi @cardStatusIcon" aria-hidden="true"></i>
+                    <span>@cardStatusText</span>
+                </div>
+                <details class="pay-details" id="payment-online-details">
+                    <summary>Ayrıntılar</summary>
+                    <div class="pay-details-body">
+                        @if (!state.Granted)
+                        {
+                            <p class="pay-note mb-0">Kartla ödeme paketinizde yok. Paketinize eklemek için IVA destek ile iletişime geçin.</p>
+                        }
+                        else
+                        {
+                            <dl class="pay-facts">
+                                <div><dt>Sağlayıcı</dt><dd>@PaymentProviders.DisplayName(pos?.Provider ?? PaymentProviders.Iyzico)@(pos?.BankName != null ? " · " + pos.BankName : "")</dd></div>
+                                @if (pos?.HasKeys == true)
+                                {
+                                    <div><dt>Ortam</dt><dd><span class="pay-chip @(pos.Environment == "live" ? "pay-chip-success" : "pay-chip-info")">@(pos.Environment == "live" ? "Canlı" : "Test")</span></dd></div>
+                                }
+                                @if (lastChangeText != null)
+                                {
+                                    <div><dt>Son değişiklik</dt><dd>@lastChangeText</dd></div>
+                                }
+                            </dl>
+                            @if (pos?.Unreadable == true)
+                            {
+                                <div class="pay-alert pay-alert-danger" role="alert"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span>Kayıtlı POS bilgileri okunamadı, kartla ödeme kapalı. IVA destek ile iletişime geçin.</span></div>
+                            }
+                            else if (pos?.HasKeys != true)
+                            {
+                                <div class="pay-alert pay-alert-info"><i class="bi bi-info-circle" aria-hidden="true"></i><span>POS bilgileriniz henüz girilmedi. Kurulumu IVA Platform yapar; size ayrıca bir şey girmeniz gerekmez.</span></div>
+                            }
+                            else if (isOwner)
+                            {
+                                <form action="@Post("UpdateCardPayment")" method="post" autocomplete="off" class="pay-pause" data-pay-form data-pay-pause>
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="returnTab" value="odeme" />
+                                    <input type="hidden" name="enabled" value="@(state.CardPaused ? "true" : "false")" data-pay-pause-value />
+                                    <p class="pay-note">Duraklatmak yalnız yeni kart ödemesini durdurur; alınmış ödemelerin iadesi çalışır. Onay için şifrenizi girin.</p>
+                                    <div class="pay-fields">
+                                        <div>
+                                            <label class="form-label" for="payCurrentPassword">Şifreniz</label>
+                                            <input type="password" id="payCurrentPassword" name="currentPassword" class="form-control" autocomplete="current-password" required />
+                                        </div>
+                                        <div>
+                                            <label class="form-label" for="payAuthenticatorCode">Doğrulama kodu (açıksa)</label>
+                                            <input type="text" id="payAuthenticatorCode" name="authenticatorCode" class="form-control" inputmode="numeric" autocomplete="one-time-code" maxlength="8" />
+                                        </div>
+                                    </div>
+                                    <div class="pay-form-foot">
+                                        <button type="submit" class="btn btn-admin-primary" data-pay-pause-label>@(state.CardPaused ? "Kartla ödemeyi yeniden aç" : "Kartla ödemeyi duraklat")</button>
+                                    </div>
+                                </form>
+                            }
+                            else
+                            {
+                                <p class="pay-note mb-0">Kartla ödemeyi yalnız otel sahibi duraklatıp yeniden açabilir.</p>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(supportEmail))
+                            {
+                                <p class="pay-note mb-0">
+                                    <i class="bi bi-chat-dots me-1" aria-hidden="true"></i>
+                                    <a href="mailto:@supportEmail?subject=@Uri.EscapeDataString("POS bilgileri değişikliği")">POS bilgilerinizi değiştirmek için bize yazın</a>
+                                </p>
+                            }
+                        }
+                    </div>
+                </details>
+            </section>
+
+            @* ── Havale / EFT: ayrı anahtar (payment_bank_transfer_enabled), IBAN olmadan açılmaz ── *@
+            <section class="pay-method" id="payBank" aria-labelledby="payBankTitle">
+                <form action="@Post("UpdateBankTransfer")" method="post" autocomplete="off" data-pay-form>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="odeme" />
+                    <div class="pay-method-head">
+                        <div class="pay-card-icon"><i class="bi bi-bank" aria-hidden="true"></i></div>
+                        <div class="pay-card-titles">
+                            <h2 class="pay-card-title" id="payBankTitle">Havale / EFT</h2>
+                            <p class="pay-card-sub">Misafir rezervasyondan sonra IBAN'ınıza öder; ödeme gelene kadar rezervasyon beklemede kalır.</p>
+                        </div>
+                        <span class="pay-chip @ChipClass(state.BankOffered)" data-pay-chip="bank">@Chip(state.BankOffered)</span>
+                        <div class="form-check form-switch pay-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" name="enabled" value="true" checked="@state.BankOffered"
+                                   data-pay-switch="bank" data-pay-autosubmit aria-label="Havale / EFT misafire açık" />
+                        </div>
+                    </div>
+                    <details class="pay-details" id="payment-bank-details" open="@(!state.HasIban)">
+                        <summary>Ayrıntılar</summary>
+                        <div class="pay-details-body">
+                            <div class="pay-fields">
+                                <div>
+                                    <label class="form-label" for="payBankName">Banka adı</label>
+                                    <input type="text" id="payBankName" name="bankName" value="@bankName" maxlength="100" class="form-control" placeholder="Ziraat Bankası" data-pay-preview-source="bankName" />
+                                </div>
+                                <div>
+                                    <label class="form-label" for="payBankHolder">Hesap sahibi</label>
+                                    <input type="text" id="payBankHolder" name="bankAccountHolder" value="@bankAccountHolder" maxlength="150" class="form-control" data-pay-preview-source="holder" />
+                                </div>
+                                <div class="pay-field-wide">
+                                    <label class="form-label" for="payBankIban">IBAN</label>
+                                    <input type="text" id="payBankIban" name="bankIban" value="@bankIban" class="form-control pay-iban" maxlength="32" dir="ltr"
+                                           autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="TR00 0000 0000 0000 0000 0000 00"
+                                           aria-describedby="payBankIbanHelp" data-iban-input data-pay-preview-source="iban" />
+                                    <p class="form-text" id="payBankIbanHelp">TR ile başlayan 26 karakter. Yazarken dörderli gruplanır. IBAN girmeden havale açılmaz; kapatınca IBAN silinmez, yalnız misafirden gizlenir.</p>
+                                </div>
+                            </div>
+                            <div class="pay-preview" aria-label="Misafirin göreceği">
+                                <p class="pay-preview-title"><i class="bi bi-eye me-1" aria-hidden="true"></i>Misafirin göreceği (onay sayfası ve e-posta)</p>
+                                <dl class="pay-preview-list">
+                                    <div><dt>Banka</dt><dd data-pay-preview="bankName">@(string.IsNullOrWhiteSpace(bankName) ? "—" : bankName)</dd></div>
+                                    <div><dt>Hesap sahibi</dt><dd data-pay-preview="holder">@(string.IsNullOrWhiteSpace(bankAccountHolder) ? "—" : bankAccountHolder)</dd></div>
+                                    <div><dt>IBAN</dt><dd dir="ltr" data-pay-preview="iban">@(string.IsNullOrWhiteSpace(bankIban) ? "—" : bankIban)</dd></div>
+                                </dl>
+                            </div>
+                            <div class="pay-form-foot">
+                                <button type="submit" class="btn btn-admin-primary">Havale bilgilerini kaydet</button>
+                            </div>
+                        </div>
+                    </details>
+                </form>
+            </section>
+
+            @* ── Otelde ödeme ── *@
+            <section class="pay-method" id="payHotel" aria-labelledby="payHotelTitle">
+                <form action="@Post("UpdatePayAtHotel")" method="post" data-pay-form>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="odeme" />
+                    <div class="pay-method-head">
+                        <div class="pay-card-icon"><i class="bi bi-building" aria-hidden="true"></i></div>
+                        <div class="pay-card-titles">
+                            <h2 class="pay-card-title" id="payHotelTitle">Otelde ödeme (nakit veya kart)</h2>
+                            <p class="pay-card-sub">Misafir girişte öder.</p>
+                        </div>
+                        <span class="pay-chip @ChipClass(state.PayAtHotel)" data-pay-chip="hotel">@Chip(state.PayAtHotel)</span>
+                        <div class="form-check form-switch pay-switch">
+                            <input class="form-check-input" type="checkbox" role="switch" name="enabled" value="true" checked="@state.PayAtHotel"
+                                   data-pay-switch="hotel" data-pay-autosubmit aria-label="Otelde ödeme misafire açık" />
+                        </div>
+                    </div>
+                    <details class="pay-details" id="payment-offline-details">
+                        <summary>Ayrıntılar</summary>
+                        <div class="pay-details-body">
+                            <div class="pay-alert pay-alert-warning mb-0"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Ön ödeme alınmaz. Gelmeme riski sizindir. İade edilmez fiyat planlarıyla seçilemez.</span></div>
+                            <noscript>
+                                <div class="pay-form-foot"><button type="submit" class="btn btn-admin-primary">Otelde ödeme koşullarını kaydet</button></div>
+                            </noscript>
+                        </div>
+                    </details>
+                </form>
+            </section>
+
+            @* ── Diğer yöntemler (katlı): Western Union. Alıcı adı girilince misafire sunulur. ── *@
+            <details class="pay-more" id="payment-western-union" open="@state.WesternUnion">
+                <summary>
+                    <span>Diğer yöntemler</span>
+                    <span class="pay-more-hint">Western Union</span>
+                </summary>
+                <section class="pay-method" id="payWu" aria-labelledby="payWuTitle">
+                    <form action="@Post("UpdateWesternUnion")" method="post" autocomplete="off" data-pay-form>
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnTab" value="odeme" />
+                        <div class="pay-method-head">
+                            <div class="pay-card-icon"><i class="bi bi-globe" aria-hidden="true"></i></div>
+                            <div class="pay-card-titles">
+                                <h2 class="pay-card-title" id="payWuTitle">Western Union</h2>
+                                <p class="pay-card-sub">Yurt dışından misafir için. Alıcı adı girilince misafire sunulur, boşaltılınca kapanır.</p>
+                            </div>
+                            <span class="pay-chip @ChipClass(state.WesternUnion)" data-pay-chip="wu">@Chip(state.WesternUnion)</span>
+                        </div>
+                        <div class="pay-fields">
+                            <div>
+                                <label class="form-label" for="payWuName">Alıcı adı soyadı</label>
+                                <input type="text" id="payWuName" name="wuReceiverName" value="@wuReceiverName" maxlength="150" class="form-control" />
+                            </div>
+                            <div>
+                                <label class="form-label" for="payWuCountry">Alıcı ülke</label>
+                                <input type="text" id="payWuCountry" name="wuReceiverCountry" value="@wuReceiverCountry" maxlength="100" class="form-control" placeholder="Turkey" />
+                            </div>
+                            <div class="pay-field-wide">
+                                <label class="form-label" for="payWuNoteTr">Not (Türkçe)</label>
+                                <textarea id="payWuNoteTr" name="wuNoteTr" class="form-control" rows="2">@wuNoteTr</textarea>
+                            </div>
+                            <div class="pay-field-wide">
+                                <label class="form-label" for="payWuNoteEn">Note (English)</label>
+                                <textarea id="payWuNoteEn" name="wuNoteEn" class="form-control" rows="2">@wuNoteEn</textarea>
+                            </div>
+                            <div class="pay-field-wide">
+                                <label class="form-label" for="payWuNoteAr">ملاحظة (Arabic)</label>
+                                <textarea id="payWuNoteAr" name="wuNoteAr" class="form-control" rows="2" dir="rtl">@wuNoteAr</textarea>
+                            </div>
+                        </div>
+                        <div class="pay-form-foot">
+                            <button type="submit" class="btn btn-admin-primary">Western Union bilgilerini kaydet</button>
+                        </div>
+                    </form>
+                </section>
+            </details>
+        </div>
+
+        @* ── Süre aşımı: yalnız açık yöntemlerin satırları görünür. Gizli satırın değeri formdan düşmez (hidden). ── *@
+        <section class="pay-card" id="payTimeouts" aria-labelledby="payTimeoutsTitle">
+            <div class="pay-card-head">
+                <div class="pay-card-icon"><i class="bi bi-clock-history" aria-hidden="true"></i></div>
+                <div class="pay-card-titles">
+                    <h2 class="pay-card-title" id="payTimeoutsTitle">Bekleyen rezervasyon ne zaman düşsün?</h2>
+                    <p class="pay-card-sub">Ödeme veya acente onayı için süreleri belirleyin. Süre dolunca bekleyen rezervasyon otomatik iptal edilir.</p>
+                </div>
+            </div>
+            <form action="@Post("UpdatePaymentTimeouts")" method="post" data-pay-form>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnTab" value="odeme" />
+                <div class="pay-fields">
+                    <div data-pay-timeout="card" hidden="@(!state.OnlineEnabled)">
+                        <label class="form-label" for="payTimeoutCc">Kartla ödeme</label>
+                        <div class="input-group">
+                            <input type="number" id="payTimeoutCc" name="creditCardMinutes" value="@timeoutCC" min="1" max="180" class="form-control" />
+                            <span class="input-group-text">dakika</span>
+                        </div>
+                    </div>
+                    <div data-pay-timeout="bank" hidden="@(!state.BankOffered)">
+                        <label class="form-label" for="payTimeoutBt">Havale / EFT</label>
+                        <div class="input-group">
+                            <input type="number" id="payTimeoutBt" name="bankTransferHours" value="@timeoutBT" min="1" max="72" class="form-control" />
+                            <span class="input-group-text">saat</span>
+                        </div>
+                    </div>
+                    <div data-pay-timeout="wu" hidden="@(!state.WesternUnion)">
+                        <label class="form-label" for="payTimeoutWu">Western Union</label>
+                        <div class="input-group">
+                            <input type="number" id="payTimeoutWu" name="westernUnionHours" value="@timeoutWU" min="1" max="72" class="form-control" />
+                            <span class="input-group-text">saat</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="payTimeoutAgency">Acente onayı</label>
+                        <div class="input-group">
+                            <input type="number" id="payTimeoutAgency" name="agencyHours" value="@agencyHours" min="1" max="@AgencyApprovalTimeout.MaxHours" class="form-control" required />
+                            <span class="input-group-text">saat</span>
+                        </div>
+                        <p class="pay-note">Otel bu süre içinde onaylamazsa acente talebi iptal edilir.</p>
+                    </div>
+                </div>
+                <p class="pay-note mb-0" data-pay-timeout-none hidden="@(state.OnlineEnabled || state.BankOffered || state.WesternUnion)">Açık ödeme yöntemlerinizde süre aşımı yok. Otelde ödemede rezervasyon süre dolunca düşmez.</p>
+                <div class="pay-form-foot" data-pay-timeout-save>
+                    <button type="submit" class="btn btn-admin-primary">Ödeme süresini kaydet</button>
+                </div>
+            </form>
+        </section>
+
+        @* ── Döviz gösterimi (16.11.2026): eski Döviz Kurları ekranının otelde kalan tek seçimi. Kurları ve API anahtarını
+              platform yönetir (docs/EXCHANGE_RATES_PLATFORM.md); otel anahtar görmez ve kur girmez. ── *@
+        @{
+            var fxDisplayOn = Model.GetValueOrDefault(IVA.HotelManagement.Web.Services.GuestExchangeRateCache.EnabledKey) == "true";
+            var fxStored = IVA.HotelManagement.Web.Services.GuestExchangeRateCache.StoredRates(Model);
+            var fxManaged = (ViewBag.ExchangeRatesManaged as bool?) == true;
+            var fxUpdated = DateTimeOffset.TryParse(fxStored.UpdatedAt, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var fxAt)
+                ? TimeZoneInfo.ConvertTime(fxAt, IVA.HotelManagement.Infrastructure.Services.Tenancy.TenantTimeZone.Resolve(null)).ToString("dd.MM.yyyy HH:mm")
+                : null;
+        }
+        <section class="pay-card" id="exchangeDisplay">
+            <div class="pay-card-head">
+                <div class="pay-card-icon"><i class="bi bi-currency-exchange" aria-hidden="true"></i></div>
+                <div class="pay-card-titles">
+                    <h2 class="pay-card-title">Döviz gösterimi</h2>
+                    <p class="pay-card-sub">Misafir sitesinde TL fiyatların yanında yaklaşık dolar/euro karşılığı gösterilir. Rezervasyon ve ödeme TL olarak kalır.</p>
+                </div>
+                <span class="pay-chip @(fxManaged ? "pay-chip-success" : "pay-chip-neutral")">@(fxManaged ? "Kurlar otomatik" : "Kurlar güncellenmiyor")</span>
+            </div>
+            <div class="pay-card-body">
+                <p class="pay-note mb-0">
+                    @if (fxStored.Usd > 0)
+                    {
+                        <span>Güncel kur: 1 ₺ = @fxStored.Usd.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture) USD@(fxStored.Eur > 0 ? " · " + fxStored.Eur.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture) + " EUR" : "")@(fxUpdated != null ? " (" + fxUpdated + ")" : "").</span>
+                    }
+                    else
+                    {
+                        <span>Henüz kur yok.</span>
+                    }
+                    Kurları IVA Platform saatte bir günceller; sizin bir şey girmeniz gerekmez.
+                </p>
+                <form action="@Post("UpdateExchangeDisplay")" method="post" data-pay-form>
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="returnTab" value="odeme" />
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="fxDisplayEnabled" name="enabled" value="true" checked="@fxDisplayOn" />
+                        <label class="form-check-label" for="fxDisplayEnabled">Misafir sitesinde yaklaşık döviz karşılığını göster</label>
+                    </div>
+                    <div class="pay-form-foot">
+                        <button type="submit" class="btn btn-admin-primary">Döviz görünümünü kaydet</button>
+                    </div>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>

@@ -1,0 +1,12 @@
+@using IVA.HotelManagement.Core.Helpers
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SiteSettingService
+@* Sihirbaz "Paneli aç, siteyi sonra yayınla" ile bittiyse misafir sitesi kapalıdır; panelin her sayfasında hatırlatılır.
+   Yayın anahtarı hiç yazılmamış (eski kurulumlu) otellerde gösterilmez. *@
+@if (!Context.Request.Path.StartsWithSegments("/Admin/SitePublish")
+     && SitePublication.IsExplicitlyUnpublished(await SiteSettingService.GetValueAsync(SitePublication.PublishedKey)))
+{
+    <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="status" id="site-publication-notice">
+        <span><i class="bi bi-eye-slash me-1" aria-hidden="true"></i><strong>Siteniz henüz yayında değil.</strong> Misafirler "Yakında" sayfasını görüyor.</span>
+        <a class="btn btn-sm btn-outline-dark" href="/Admin/SitePublish">Kontrol listesi</a>
+    </div>
+}

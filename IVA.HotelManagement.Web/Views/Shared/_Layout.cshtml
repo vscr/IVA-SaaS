@@ -1,0 +1,534 @@
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SettingService
+@inject IVA.HotelManagement.Core.Interfaces.IPageService PageService
+@inject IVA.HotelManagement.Web.Tenancy.TenantRequest TenantRequest
+@inject Microsoft.Extensions.Options.IOptions<IVA.HotelManagement.Core.Models.PaymentSettings> PaymentOptions
+@inject IVA.HotelManagement.Core.Interfaces.IOnlinePaymentAvailability OnlinePayment
+@inject IVA.HotelManagement.Web.Services.ThemeResolver ThemeResolver
+@inject IVA.HotelManagement.Core.Interfaces.ITenantSiteAddress SiteAddress
+
+@{
+    var isRtl = T.IsRtl;
+    var langCode = T.Lang;
+    var activeLanguages = ViewContext.HttpContext.Items["ActiveLanguages"]
+        as List<IVA.HotelManagement.Core.DTOs.LanguageDto> ?? new();
+
+    var allSettings = await SettingService.GetAllAsync();
+
+    // Heritage CMS: yayındaki sayfalar üst menü/altbilgi bağlantısı olur (tenant filtresiyle yalnız bu otelin).
+    var navPages = await PageService.GetNavigationPagesAsync(langCode);
+    var menuPages = navPages.Where(p => p.ShowInMenu).ToList();
+    var footerPages = navPages.Where(p => p.ShowInFooter && p.LegalDocument == null).ToList();
+    var legalPages = navPages.Where(p => p.ShowInFooter && p.LegalDocument != null).ToList();
+
+    // Heritage gibi: girilmeyen iletişim bilgisi hiç basılmaz (eskiden örnek adres/telefon/e-posta görünüyordu).
+    var contactAddress = allSettings.GetValueOrDefault("contact_address")?.Trim() ?? "";
+    var contactPhone = allSettings.GetValueOrDefault("contact_phone")?.Trim() ?? "";
+    var contactEmail = allSettings.GetValueOrDefault("contact_email")?.Trim() ?? "";
+    var privacyPage = legalPages.FirstOrDefault(p => p.LegalDocument == IVA.HotelManagement.Core.Helpers.LegalDrafts.Privacy);
+    // Ayarlardaki alt bilgi metni tek dilde (Türkçe) girilir; diğer dillerde çeviri metni kalır.
+    var footerText = langCode == "tr" ? allSettings.GetValueOrDefault("footer_text")?.Trim() : null;
+
+    string TV(string key, string fallback) =>
+        allSettings.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v! : fallback;
+
+    // Tema: tek kaynak ThemeResolver (docs/THEME_REDESIGN.md §1.3); değerler beyaz listeden geçmiş halde basılır.
+    var theme = ThemeResolver.Resolve(allSettings);
+    // Heritage SiteBranding: otel adı ayardan; girilmemişse tenant adı, o da yoksa markasız.
+    var siteName = IVA.HotelManagement.Core.Helpers.SiteBranding.Name(allSettings, TenantRequest.Tenant?.Name);
+    var (brandFirst, brandRest) = IVA.HotelManagement.Core.Helpers.SiteBranding.SplitForDisplay(siteName);
+
+    // Altbilgi ödeme rozetleri: online ödeme açıksa kart ağları, aktif sağlayıcı iyzico ise iyzico rozeti.
+    var onlinePaymentEnabled = await OnlinePayment.IsAvailableAsync();
+    var showIyzicoBranding = onlinePaymentEnabled && string.Equals(PaymentOptions.Value.ActiveProvider,
+        IVA.HotelManagement.Core.Helpers.LegalDrafts.ProviderIyzico, StringComparison.OrdinalIgnoreCase);
+    var logoUrl = TV("logo_url", "");
+    var faviconUrl = TV("favicon_url", "/favicon.ico");
+    // Ölçüm kodu yalnız çerez onayıyla yüklenir (_CookieConsent, altbilgideki "Çerez Tercihleri").
+    var googleAnalyticsId = TV("google_analytics_id", "");
+
+
+    // Tanıtım şeridi (docs/GUEST_ROOM_CARDS.md §5): menü şeridin altından başlar (site.css .has-demo-notice).
+    var demoNoticeOn = IVA.HotelManagement.Core.Helpers.SiteDemoNotice.IsOn(allSettings);
+    var bodyClass = ((isRtl ? "rtl" : "") + (demoNoticeOn ? " has-demo-notice" : "")).Trim();
+
+    var whatsappNumber = allSettings.GetValueOrDefault("whatsapp_number") ?? "";
+    var instagramUrl = allSettings.GetValueOrDefault("instagram_url")?.Trim() ?? "";
+    if (!Uri.TryCreate(instagramUrl, UriKind.Absolute, out var instagramUri) || (instagramUri.Scheme != Uri.UriSchemeHttps && instagramUri.Scheme != Uri.UriSchemeHttp))
+        instagramUrl = "";
+    var phoneRaw = contactPhone.Replace(" ", "").Replace("-", "").Replace("(", "").Replace(")", "");
+
+    // SEO
+    // Canonical/hreflang/og kökü platformdaki otel adresi (docs/TENANT_PLATFORM_ONBOARDING.md "Site adresi"); otel yöneticisi değiştiremez.
+    var siteUrl = await IVA.HotelManagement.Web.Tenancy.TenantSiteAddressRequestExtensions.BaseUrlOrRequestAsync(SiteAddress, ViewContext.HttpContext.Request);
+
+    var pageTitle = ViewData["Title"]?.ToString() ?? siteName;
+    // Ana sayfa arama formu: yüzen düğmeler ilk karede gizli başlar; site.js form ekrandan çıkınca gösterir.
+    var heroSearch = ViewData["HeroSearch"] is true;
+    var seoTitleTemplate = TV("seo_title_template", "{PageTitle} - {SiteName}");
+    var seoTitle = seoTitleTemplate
+        .Replace("{PageTitle}", pageTitle)
+        .Replace("{SiteName}", siteName)
+        .Replace("{BusinessName}", TV("business_name", siteName));
+
+    var metaDescription = ViewData["MetaDescription"]?.ToString()
+        ?? allSettings.GetValueOrDefault($"meta_description_{langCode}")
+        ?? allSettings.GetValueOrDefault("meta_description_tr")
+        ?? $"{siteName} — konforlu odalar, kolay rezervasyon ve güvenilir konaklama deneyimi.";
+
+    string AbsoluteUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "";
+        if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return url;
+        return siteUrl + (url.StartsWith('/') ? url : "/" + url);
+    }
+
+    var ogImage = AbsoluteUrl(new[]
+    {
+        ViewData["OgImage"]?.ToString(),
+        allSettings.GetValueOrDefault("og_image_url"),
+        IVA.HotelManagement.Core.Helpers.HeroSlides.FromSettings(allSettings).FirstOrDefault(),
+        logoUrl
+    }.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)));
+
+    var currentPathRaw = ViewContext.HttpContext.Request.Path.Value ?? "/";
+    if (string.IsNullOrWhiteSpace(currentPathRaw)) currentPathRaw = "/";
+    if (!currentPathRaw.StartsWith('/')) currentPathRaw = "/" + currentPathRaw;
+
+    string LocalizedUrl(string languageCode, string path)
+    {
+        path = string.IsNullOrWhiteSpace(path) ? "/" : path;
+        if (!path.StartsWith('/')) path = "/" + path;
+
+        if (languageCode.Equals("tr", StringComparison.OrdinalIgnoreCase))
+            return siteUrl + path;
+
+        return siteUrl + "/" + languageCode.ToLowerInvariant() + (path == "/" ? string.Empty : path);
+    }
+
+    var canonicalUrl = ViewData["CanonicalUrl"]?.ToString() ?? LocalizedUrl(langCode, currentPathRaw);
+    var defaultTrUrl = LocalizedUrl("tr", currentPathRaw);
+
+    var languagesForSeo = activeLanguages.Any()
+        ? activeLanguages
+        : new List<IVA.HotelManagement.Core.DTOs.LanguageDto>
+        {
+            new() { Code = "tr", Name = "Türkçe", NativeName = "Türkçe", IsActive = true, IsDefault = true }
+        };
+
+    if (!languagesForSeo.Any(l => l.Code.Equals("tr", StringComparison.OrdinalIgnoreCase)))
+    {
+        languagesForSeo.Insert(0, new IVA.HotelManagement.Core.DTOs.LanguageDto { Code = "tr", Name = "Türkçe", NativeName = "Türkçe", IsActive = true, IsDefault = true });
+    }
+
+    string? mapsEmbed = allSettings.GetValueOrDefault(IVA.HotelManagement.Core.Helpers.MapEmbed.SettingKey);
+
+    string? latitude = null;
+    string? longitude = null;
+
+    if (!string.IsNullOrWhiteSpace(mapsEmbed))
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(mapsEmbed, @"!3d(?<lat>-?\d+(?:\.\d+)?)!2d(?<lng>-?\d+(?:\.\d+)?)|!2d(?<lng2>-?\d+(?:\.\d+)?)!3d(?<lat2>-?\d+(?:\.\d+)?)");
+        if (match.Success)
+        {
+            latitude = match.Groups["lat"].Success ? match.Groups["lat"].Value : match.Groups["lat2"].Value;
+            longitude = match.Groups["lng"].Success ? match.Groups["lng"].Value : match.Groups["lng2"].Value;
+        }
+    }
+
+    var jsonLdData = new Dictionary<string, object?>
+    {
+        ["@context"] = "https://schema.org",
+        ["@type"] = IVA.HotelManagement.Core.Constants.BusinessTypes.SchemaTypeFor(
+            allSettings.GetValueOrDefault(IVA.HotelManagement.Core.Constants.BusinessTypes.SettingKey),
+            allSettings.GetValueOrDefault(IVA.HotelManagement.Core.Constants.BusinessTypes.SchemaSettingKey)),
+        ["name"] = TV("business_name", siteName),
+        ["url"] = siteUrl
+    };
+
+    // Yalnız ayarlardan bilinen alanlar; boş alan yayınlanmaz.
+    if (!string.IsNullOrWhiteSpace(contactPhone)) jsonLdData["telephone"] = contactPhone;
+    if (!string.IsNullOrWhiteSpace(contactEmail)) jsonLdData["email"] = contactEmail;
+    if (!string.IsNullOrWhiteSpace(contactAddress))
+    {
+        jsonLdData["address"] = new Dictionary<string, object?>
+        {
+            ["@type"] = "PostalAddress",
+            ["streetAddress"] = contactAddress
+        };
+    }
+    if (activeLanguages.Count > 0)
+    {
+        jsonLdData["availableLanguage"] = activeLanguages
+            .Select(l => string.IsNullOrWhiteSpace(l.Name) ? l.Code : l.Name)
+            .ToArray();
+    }
+    if (!string.IsNullOrWhiteSpace(instagramUrl)) jsonLdData["sameAs"] = new[] { instagramUrl };
+    var hasMap = IVA.HotelManagement.Core.Helpers.MapEmbed.OpenUrlFor(mapsEmbed, contactAddress);
+    if (hasMap != null) jsonLdData["hasMap"] = hasMap;
+
+    var absoluteLogo = AbsoluteUrl(logoUrl);
+    if (!string.IsNullOrWhiteSpace(absoluteLogo)) jsonLdData["logo"] = absoluteLogo;
+    if (!string.IsNullOrWhiteSpace(ogImage)) jsonLdData["image"] = ogImage;
+    if (!string.IsNullOrWhiteSpace(latitude) && !string.IsNullOrWhiteSpace(longitude))
+    {
+        jsonLdData["geo"] = new Dictionary<string, object?>
+        {
+            ["@type"] = "GeoCoordinates",
+            ["latitude"] = latitude,
+            ["longitude"] = longitude
+        };
+    }
+
+    // Yeni çeviri anahtarı otelin çevirilerine henüz eklenmemişse dilin yedek metni (seed: LanguageSeedData).
+    string BackToTopLabel()
+    {
+        var value = T["nav.back_to_top"];
+        return value == "[nav.back_to_top]" ? langCode switch { "en" => "Back to top", "ar" => "العودة إلى الأعلى", _ => "Başa dön" } : value;
+    }
+
+    // Üst menü (_SiteHeader): hero üstünde şeffaf başlar; hero yalnız ana sayfada (HeroSearch).
+    var siteHeader = new IVA.HotelManagement.Web.Models.SiteHeaderModel(
+        theme.Layout.Header, siteName, brandFirst, brandRest, logoUrl, heroSearch,
+        contactPhone, phoneRaw, contactEmail, menuPages, activeLanguages, currentPathRaw,
+        ShowPanelLink: User.Identity?.IsAuthenticated == true && User.IsInRole("Admin"),
+        ShowLoginLink: System.Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") == "Development");
+
+    var jsonLd = System.Text.Json.JsonSerializer.Serialize(jsonLdData, new System.Text.Json.JsonSerializerOptions
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
+    });
+
+}
+
+<!DOCTYPE html>
+<html lang="@langCode" dir="@(isRtl ? "rtl" : "ltr")" @IVA.HotelManagement.Web.Services.ThemeMarkup.HtmlAttributes(theme)>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" />
+
+    <title>@seoTitle</title>
+
+    <!-- SEO: Canonical + hreflang -->
+    <link rel="canonical" href="@canonicalUrl" />
+    @foreach (var language in languagesForSeo.Where(l => l.IsActive))
+    {
+        <link rel="alternate" hreflang="@language.Code" href="@LocalizedUrl(language.Code, currentPathRaw)" />
+    }
+    <link rel="alternate" hreflang="x-default" href="@defaultTrUrl" />
+
+    <!-- SEO: Meta Description -->
+    <meta name="description" content="@metaDescription" />
+    @{
+        // Heritage: Search Console HTML meta doğrulaması (SEO Kontrol → SEO / Google Ayarları).
+        var siteVerification = TV("google_site_verification", "");
+    }
+    @if (!string.IsNullOrWhiteSpace(siteVerification))
+    {
+        <meta name="google-site-verification" content="@siteVerification" />
+    }
+    <meta name="robots" content="index, follow" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="@siteName" />
+    <meta property="og:title" content="@seoTitle" />
+    <meta property="og:description" content="@metaDescription" />
+    @if (!string.IsNullOrWhiteSpace(ogImage))
+    {
+        <meta property="og:image" content="@ogImage" />
+    }
+    <meta property="og:url" content="@canonicalUrl" />
+    <meta property="og:locale" content="@(langCode == "tr" ? "tr_TR" : langCode == "ar" ? "ar_SA" : "en_US")" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="@(string.IsNullOrWhiteSpace(ogImage) ? "summary" : "summary_large_image")" />
+    <meta name="twitter:title" content="@seoTitle" />
+    <meta name="twitter:description" content="@metaDescription" />
+    @if (!string.IsNullOrWhiteSpace(ogImage))
+    {
+        <meta name="twitter:image" content="@ogImage" />
+    }
+
+    <!-- JSON-LD structured data -->
+    <script type="application/ld+json">
+        @Html.Raw(jsonLd)
+    </script>
+
+    <link rel="icon" type="image/x-icon" href="@faviconUrl" />
+    <link rel="apple-touch-icon" href="/images/favicon-192.png" />
+
+    @* Google Analytics yalnız ziyaretçi çerez bandında "Kabul et" derse yüklenir (js/cookie-consent.js, KVKK). *@
+
+    <!-- Fonts + tema değişkenleri -->
+    <partial name="_ThemeHead" model="theme" />
+
+    <!-- Bootstrap -->
+    @if (isRtl)
+    {
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
+    }
+    else
+    {
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    }
+
+    <!-- Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+    <!-- Vendor CSS -->
+    <link rel="stylesheet" href="~/lib/flatpickr/flatpickr.min.css" asp-append-version="true" />
+
+    <!-- Site CSS -->
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    @* Üst menü ve misafir sitesi efektleri (docs/GUEST_HEADER_EFFECTS.md); kendi kodumuz, kütüphane yok. *@
+    <link rel="stylesheet" href="~/css/site-header.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site-effects.css" asp-append-version="true" />
+    @* Hedefe özgü: fiyatın yanındaki yaklaşık döviz karşılığı (site.js, Döviz Kurları). *@
+    <style>.price-fx { font-size: 0.78em; opacity: 0.7; font-weight: 400; white-space: nowrap; }</style>
+
+    @if (theme.IsDark)
+    {
+        <link rel="stylesheet" href="~/css/theme-dark.css" asp-append-version="true" />
+    }
+
+    @if (isRtl)
+    {
+        <link rel="stylesheet" href="~/css/rtl.css" asp-append-version="true" />
+    }
+
+    <!-- Flatpickr RTL Fix -->
+    <style>
+        html[dir="rtl"] .flatpickr-calendar {
+            direction: rtl;
+            text-align: right;
+        }
+
+        html[dir="rtl"] .flatpickr-months .flatpickr-prev-month {
+            right: auto;
+            left: 0;
+        }
+
+        html[dir="rtl"] .flatpickr-months .flatpickr-next-month {
+            left: auto;
+            right: 0;
+        }
+
+        html[dir="rtl"] .flatpickr-current-month {
+            direction: rtl;
+        }
+
+        html[dir="rtl"] .flatpickr-weekdays,
+        html[dir="rtl"] .flatpickr-days {
+            direction: rtl;
+        }
+    </style>
+
+    <!-- Page-specific CSS -->
+    @await RenderSectionAsync("Styles", required: false)
+    @if (heroSearch)
+    {
+        @* JavaScript kapalıysa yüzen düğmeler hep görünür kalır. *@
+        <noscript><style>.sticky-contact-buttons.is-over-hero { opacity: 1; visibility: visible; pointer-events: auto; }</style></noscript>
+    }
+</head>
+
+<body class="@bodyClass">
+    <script>window.APP_LANG = window.IVA_LANG = '@langCode';</script>
+
+    <partial name="_DemoNotice" model="allSettings" />
+    @* Üst menü + telefon katmanı (docs/GUEST_HEADER_EFFECTS.md §2); iletişim şeridi menünün içinde (classic). *@
+    <partial name="_SiteHeader" model="siteHeader" />
+
+    <!-- MAIN CONTENT -->
+    <main>
+        @RenderBody()
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="site-footer">
+        <div class="container">
+            <div class="row g-4 g-lg-5">
+                <div class="col-lg-4">
+                    @if (!string.IsNullOrWhiteSpace(logoUrl))
+                    {
+                        <img src="@logoUrl" alt="@siteName" class="footer-logo" />
+                    }
+                    @if (!string.IsNullOrWhiteSpace(brandFirst))
+                    {
+                        <div class="footer-brand">
+                            <span class="brand-iva">@brandFirst</span>
+                            @if (!string.IsNullOrWhiteSpace(brandRest))
+                            {
+                                <span class="brand-hotel">@brandRest</span>
+                            }
+                        </div>
+                    }
+                    <p class="footer-desc">@(string.IsNullOrEmpty(footerText) ? T["home.about.text"] : footerText)</p>
+                    @if (!string.IsNullOrWhiteSpace(instagramUrl) || !string.IsNullOrEmpty(whatsappNumber))
+                    {
+                        <div class="footer-social" aria-label="@T["footer.follow"]">
+                            @if (!string.IsNullOrWhiteSpace(instagramUrl))
+                            {
+                                <a href="@instagramUrl" target="_blank" rel="noopener noreferrer" title="Instagram"><i class="bi bi-instagram"></i></a>
+                            }
+                            @if (!string.IsNullOrEmpty(whatsappNumber))
+                            {
+                                <a href="https://wa.me/@whatsappNumber" target="_blank" rel="noopener noreferrer" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="col-sm-6 col-lg-2">
+                    <h6 class="footer-title">@T["footer.quick_links"]</h6>
+                    <ul class="footer-links">
+                        <li><a href="@T.Url("/Room")">@((await LodgingText.ForRequestAsync(Context, SettingService)).Label("nav.rooms", T["nav.rooms"]))</a></li>
+                        <li><a href="@T.Url("/Reservation/Create")">@T["nav.book_now"]</a></li>
+                        @foreach (var cmsPage in footerPages)
+                        {
+                            <li><a href="@T.Url($"/{cmsPage.Slug}")">@cmsPage.MenuTitle</a></li>
+                        }
+                    </ul>
+                </div>
+
+                @* Heritage yasal sayfaları: panelde Sayfalar → yasal taslak; yayındaki ve altbilgiye açık olanlar. *@
+                @if (legalPages.Count > 0 || !string.IsNullOrWhiteSpace(googleAnalyticsId))
+                {
+                    <div class="col-sm-6 col-lg-3">
+                        <h6 class="footer-title">@T["footer.legal"]</h6>
+                        <ul class="footer-links">
+                            @foreach (var legalPage in legalPages)
+                            {
+                                <li><a href="@T.Url($"/{legalPage.Slug}")">@legalPage.MenuTitle</a></li>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(googleAnalyticsId))
+                            {
+                                <li><button type="button" class="footer-link-button" data-cookie-settings>@T["cookie.settings"]</button></li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(contactAddress) || !string.IsNullOrWhiteSpace(contactPhone) || !string.IsNullOrWhiteSpace(contactEmail))
+                {
+                    <div class="col-lg-3">
+                        <h6 class="footer-title">@T["footer.contact_info"]</h6>
+                        <ul class="footer-links footer-contact">
+                            @if (!string.IsNullOrWhiteSpace(contactAddress))
+                            {
+                                <li><i class="bi bi-geo-alt"></i><span>@contactAddress</span></li>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(contactPhone))
+                            {
+                                <li><i class="bi bi-telephone"></i><a href="tel:@phoneRaw" dir="ltr">@contactPhone</a></li>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(contactEmail))
+                            {
+                                <li><i class="bi bi-envelope"></i><a href="mailto:@contactEmail" dir="ltr">@contactEmail</a></li>
+                            }
+                        </ul>
+                    </div>
+                }
+            </div>
+
+            <hr class="footer-divider">
+
+            @* Heritage: şirket yasal bilgileri (Site Ayarları → Yasal), girilenler tek satırda. *@
+            @{
+                var legalParts = new[]
+                {
+                    allSettings.GetValueOrDefault("legal_company_title")?.Trim(),
+                    allSettings.GetValueOrDefault("legal_mersis") is { Length: > 0 } mersis ? $"MERSİS: {mersis.Trim()}" : null,
+                    allSettings.GetValueOrDefault("legal_kep") is { Length: > 0 } kep ? $"KEP: {kep.Trim()}" : null,
+                    allSettings.GetValueOrDefault("legal_trade_registry")?.Trim()
+                }.Where(part => !string.IsNullOrWhiteSpace(part)).ToList();
+            }
+            @if (legalParts.Count > 0)
+            {
+                <div class="text-center" style="font-size:0.75rem; opacity:0.75; margin-bottom:0.5rem;">
+                    @string.Join(" · ", legalParts)
+                </div>
+            }
+
+            @* Heritage: kart ağları sağlayıcıdan bağımsızdır; son rozet aktif ödeme sağlayıcısını gösterir.
+               Yalnız otelde online ödeme açıkken (PaymentSettings.ActiveProvider otelin ödeme yapılandırması). *@
+            @if (onlinePaymentEnabled)
+            {
+                <div class="text-center" style="margin-bottom:0.75rem;" aria-label="Ödeme yöntemleri">
+                    <svg height="22" viewBox="0 0 62 22" xmlns="http://www.w3.org/2000/svg" style="vertical-align:middle; margin:0 6px;" role="img" aria-label="Visa">
+                        <rect width="62" height="22" rx="4" fill="#ffffff" opacity="0.92"/>
+                        <text x="31" y="15.5" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="bold" font-style="italic" fill="#1A1F71">VISA</text>
+                    </svg>
+                    <svg height="22" viewBox="0 0 62 22" xmlns="http://www.w3.org/2000/svg" style="vertical-align:middle; margin:0 6px;" role="img" aria-label="Mastercard">
+                        <rect width="62" height="22" rx="4" fill="#ffffff" opacity="0.92"/>
+                        <circle cx="26" cy="11" r="7" fill="#EB001B"/>
+                        <circle cx="36" cy="11" r="7" fill="#F79E1B" fill-opacity="0.9"/>
+                    </svg>
+                    @if (showIyzicoBranding)
+                    {
+                        <svg height="22" viewBox="0 0 72 22" xmlns="http://www.w3.org/2000/svg" style="vertical-align:middle; margin:0 6px;" role="img" aria-label="iyzico ile öde">
+                            <rect width="72" height="22" rx="4" fill="#ffffff" opacity="0.92"/>
+                            <text x="36" y="15" text-anchor="middle" font-family="Arial, sans-serif" font-size="10.5" font-weight="bold" fill="#1E64FF">iyzico</text>
+                        </svg>
+                    }
+                </div>
+            }
+
+            <div class="text-center">
+                <p class="footer-copyright">
+                    &copy; @DateTime.Now.Year @(string.IsNullOrWhiteSpace(siteName) ? "" : siteName + ".") @T["footer.rights"]
+                </p>
+                <p class="footer-developer-credit">Developed by <strong>IvaSoft</strong></p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- STICKY CONTACT BUTTONS -->
+    <div class="sticky-contact-buttons@(heroSearch ? " is-over-hero" : "")">
+        @* Yukarı çık: 600 px'ten sonra belirir, halka sayfa ilerlemesini gösterir (site-effects.js). *@
+        <button type="button" class="sticky-btn sticky-top-btn d-none" id="backToTop" aria-label="@BackToTopLabel()">
+            <svg class="sticky-top-ring" viewBox="0 0 52 52" aria-hidden="true" focusable="false">
+                <circle class="sticky-top-ring-track" cx="26" cy="26" r="24" />
+                <circle class="sticky-top-ring-bar" cx="26" cy="26" r="24" pathLength="100" />
+            </svg>
+            <i class="bi bi-chevron-up" aria-hidden="true"></i>
+        </button>
+
+        @if (!string.IsNullOrEmpty(whatsappNumber))
+        {
+            <a href="https://wa.me/@whatsappNumber" target="_blank" class="sticky-btn sticky-whatsapp" title="WhatsApp">
+                <i class="bi bi-whatsapp"></i>
+            </a>
+        }
+
+        @if (!string.IsNullOrEmpty(contactPhone))
+        {
+            <a href="tel:@phoneRaw" class="sticky-btn sticky-call" title="@T["common.call"]">
+                <i class="bi bi-telephone-fill"></i>
+            </a>
+        }
+    </div>
+
+    <!-- Vendor JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script src="~/lib/flatpickr/flatpickr.min.js" asp-append-version="true"></script>
+    <script src="~/lib/flatpickr/l10n/tr.js" asp-append-version="true"></script>
+    <script src="~/lib/flatpickr/l10n/ar.js" asp-append-version="true"></script>
+
+    <!-- Site JS -->
+    <script src="~/js/money-format.js" asp-append-version="true"></script>
+    <script src="~/js/site.js" asp-append-version="true" data-exchange-rates-enabled="@(string.Equals(allSettings.GetValueOrDefault(IVA.HotelManagement.Web.Services.GuestExchangeRateCache.EnabledKey), "true", StringComparison.OrdinalIgnoreCase) ? "true" : "false")"></script>
+
+    <script src="~/js/site-effects.js" asp-append-version="true"></script>
+
+    <!-- Page Scripts -->
+    @await RenderSectionAsync("Scripts", required: false)
+
+    @{ ViewData["CookiePrivacyUrl"] = privacyPage is null ? null : T.Url($"/{privacyPage.Slug}"); }
+    <partial name="_CookieConsent" model="googleAnalyticsId" />
+
+</body>
+</html>

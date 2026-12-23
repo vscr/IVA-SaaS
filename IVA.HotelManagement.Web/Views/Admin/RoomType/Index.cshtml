@@ -1,0 +1,137 @@
+@inject IVA.HotelManagement.Core.Interfaces.IPermissionService ListPermissions
+@model List<IVA.HotelManagement.Core.DTOs.RoomTypeListItemDto>
+
+@{
+    ViewData["PanelLists"] = true;
+    var canEdit = User.IsInRole("Admin") || (User.IsInRole("Manager") && await ListPermissions.HasPermissionAsync("Manager", "rooms.edit"));
+    ViewData["Title"] = "Oda tipleri";
+    ViewData["ActiveMenu"] = "RoomTypes";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var linkedRooms = Model.Sum(t => t.RoomLabels.Count);
+    // Çok odalı tipte kart uzamasın: ilk odalar etiket, kalanı "+N oda" (adları title'da).
+    const int ChipLimit = 6;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-room-types.css" asp-append-version="true" />
+}
+
+@* Oda tipleri (20.11.2026): tablo yerine tip kartları. Kart başına ad, oda sayısı, kapasite, gecelik fiyat ve
+   tek ana işlem (Düzenle); silme kartın ⋮ menüsünde (panel-lists.js). Telefonda tek, geniş ekranda çok sütun. *@
+<div class="rty-page">
+    <header class="rty-head">
+        <div class="rty-head-text">
+            <p class="rty-eyebrow">Odalar</p>
+            <h1 class="admin-page-title">Oda tipleri</h1>
+            <p class="admin-page-subtitle">Aynı özellikteki odaları bir tipte toplayın: kapasite, oda bilgileri ve gecelik fiyat tipte bir kez girilir, tipin bütün odalarına yazılır. Misafir sitesinde odalar tipe göre gruplanır</p>
+        </div>
+        @if (canEdit) {
+        <a href="/Admin/RoomType/Create" class="btn btn-admin-primary rty-head-new">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i><span>Yeni Tip</span>
+        </a>
+        }
+    </header>
+
+@if (Model.Count == 0)
+{
+    <section class="rty-empty" aria-labelledby="rty-empty-title">
+        <span class="rty-empty-icon" aria-hidden="true"><i class="bi bi-houses"></i></span>
+        <h2 class="rty-empty-title" id="rty-empty-title">Henüz oda tipi yok</h2>
+        <p class="rty-empty-text">Tip tanımlamak zorunlu değildir; odalar tipsiz de çalışır.</p>
+        <p class="rty-empty-note">
+            Tip; kapasite, nitelik ve fiyat varsayılanlarını tutar ve bağlı odalara uygulanır. Odanın kodu,
+            takvim adresi, açıklaması, fotoğrafları ve rezervasyonları odada kalır.
+        </p>
+        @if (canEdit) {
+        <a href="/Admin/RoomType/Create" class="btn btn-admin-primary rty-empty-action">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i><span>İlk tipi oluştur</span>
+        </a>
+        }
+    </section>
+}
+else
+{
+    <p class="rty-summary">
+        <strong>@Model.Count</strong> tip · <strong>@linkedRooms</strong> oda bağlı
+    </p>
+
+    <div class="rty-grid">
+        @foreach (var type in Model)
+        {
+            var roomCount = type.RoomLabels.Count;
+            <article class="rty-card" data-room-type="@type.Id" id="rt-@type.Id" aria-labelledby="rty-name-@type.Id">
+                <div class="rty-card-top">
+                    <div class="rty-card-heading">
+                        <h2 class="rty-card-name" id="rty-name-@type.Id">@type.Name</h2>
+                        <span class="rty-card-order" title="Misafir sitesindeki sıra">Sıra @type.SortOrder</span>
+                    </div>
+                    @if (canEdit) {
+                    <div class="rty-card-menu" data-list-actions="rt-@type.Id">
+                        <form method="post" action="/Admin/RoomType/Delete/@type.Id" class="d-inline"
+                              data-confirm="Tip silinecek. Odalar ve değerleri olduğu gibi kalır, yalnız gruplama kalkar. Devam edilsin mi?">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Sil: @type.Name">
+                                <i class="bi bi-trash" aria-hidden="true"></i><span>Tipi sil</span>
+                            </button>
+                        </form>
+                    </div>
+                    }
+                </div>
+
+                <dl class="rty-stats">
+                    <div class="rty-stat">
+                        <dt>Oda</dt>
+                        <dd>@roomCount</dd>
+                    </div>
+                    <div class="rty-stat">
+                        <dt>Kapasite</dt>
+                        <dd>@type.Capacity kişi</dd>
+                    </div>
+                    <div class="rty-stat">
+                        <dt>Temel fiyat</dt>
+                        <dd>₺@MoneyFormat.N2(type.BasePrice)<small> / gece</small></dd>
+                    </div>
+                </dl>
+
+                <div class="rty-rooms">
+                    @if (roomCount == 0)
+                    {
+                        <span class="rty-rooms-none"><i class="bi bi-dash-circle" aria-hidden="true"></i> Oda bağlı değil</span>
+                    }
+                    else
+                    {
+                        <ul class="rty-room-chips" aria-label="@type.Name odaları">
+                            @foreach (var label in type.RoomLabels.Take(ChipLimit))
+                            {
+                                <li class="rty-chip">@label</li>
+                            }
+                            @if (roomCount > ChipLimit)
+                            {
+                                <li class="rty-chip rty-chip-more" title="@string.Join(", ", type.RoomLabels.Skip(ChipLimit))">+@(roomCount - ChipLimit) oda</li>
+                            }
+                        </ul>
+                    }
+                    @if (type.DifferingRooms > 0)
+                    {
+                        <p class="rty-differ">
+                            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>@type.DifferingRooms odada tipten farklı değer var
+                        </p>
+                    }
+                </div>
+
+                @if (canEdit) {
+                <a href="/Admin/RoomType/Edit/@type.Id" class="btn btn-admin-outline rty-card-edit">
+                    <i class="bi bi-pencil" aria-hidden="true"></i><span>Düzenle</span>
+                </a>
+                }
+            </article>
+        }
+    </div>
+
+    <p class="rty-footnote">
+        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        Tip; kapasite, nitelik ve fiyat varsayılanlarını bağlı odalara uygular. Odanın kodu, takvim adresi, açıklaması,
+        fotoğrafları ve rezervasyonları odada kalır.
+    </p>
+}
+</div>

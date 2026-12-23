@@ -1,0 +1,123 @@
+@model AgencyPageModel
+@*
+    Sayfanın değişen bölümleri: onay bölümü (#agencyApprovals), acente listesi (#agencyList) ve çekmece (#agencyDrawer).
+    Tam sayfada Index.cshtml çizer; kısmi kayıt yanıtında (IsPartialResult) denetleyici yalnız bunu döner ve sonuç
+    bildirimi bu yanıtın içindedir (partial-submit.js hedefleri değiştirip bildirimi gösterir). data-partial-page iki
+    belgeyi aynı sayfa sayar.
+*@
+@{
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+    string Money(decimal amount) => (amount < 0 ? "−₺" : "₺") + MoneyFormat.N2(Math.Abs(amount));
+    var query = (Model.Query ?? "").ToLower(tr);
+    bool Visible(IVA.HotelManagement.Core.DTOs.AgencySummaryDto a) =>
+        (Model.Status != "aktif" || a.IsActive) && (Model.Status != "pasif" || !a.IsActive)
+        && (query.Length == 0 || a.Name.ToLower(tr).Contains(query));
+    var shown = Model.Agencies.Count(Visible);
+    var statuses = new (string Key, string Label)[] { ("tumu", "Tümü"), ("aktif", "Aktif"), ("pasif", "Pasif") };
+}
+<div id="agencyWorkspace" class="agency-workspace" data-partial-page="admin-agency">
+    <partial name="~/Views/Admin/Agency/_AgencyApprovals.cshtml" model="Model" />
+
+    <section class="agency-section" aria-labelledby="agencyListTitle">
+        <div class="agency-section-head">
+            <h2 class="agency-section-title" id="agencyListTitle">Acente listesi</h2>
+            <form method="get" action="@AgencyPageModel.Path" class="agency-filter" role="search" data-agency-filter>
+                <label class="visually-hidden" for="agencySearch">Acente ara</label>
+                <input type="search" id="agencySearch" name="q" value="@Model.Query" class="form-control form-control-sm"
+                       placeholder="Acente ara" autocomplete="off" data-agency-search />
+                <div class="agency-segment" role="group" aria-label="Durum">
+                    @foreach (var s in statuses)
+                    {
+                        <button type="submit" name="durum" value="@s.Key" class="agency-segment-btn"
+                                aria-pressed="@(Model.Status == s.Key ? "true" : "false")" data-agency-status="@s.Key">@s.Label</button>
+                    }
+                </div>
+            </form>
+        </div>
+
+        <div id="agencyList" class="agency-list" data-count="@Model.Agencies.Count">
+            @if (Model.Agencies.Count == 0)
+            {
+                <p class="agency-empty">
+                    Henüz acente eklenmemiş.
+                    @if (Model.CanManage)
+                    {
+                        <a href="@AgencyPageModel.Url(isNew: true)" data-agency-open>İlk acenteyi ekleyin</a>
+                    }
+                </p>
+            }
+            else
+            {
+                <div class="agency-row agency-row-head" aria-hidden="true">
+                    <span>Acente</span><span>Kullanıcı</span><span>Son giriş</span><span>Son rezervasyon</span>
+                    <span>Bekleyen</span><span class="text-end">Açık bakiye</span>
+                </div>
+                <ul class="agency-rows">
+                    @foreach (var a in Model.Agencies)
+                    {
+                        var selected = Model.Drawer?.Agency?.Id == a.Id;
+                        <li class="agency-row @(selected ? "is-selected" : null)" id="agency-@a.Id" data-agency-item
+                            data-name="@a.Name" data-active="@(a.IsActive ? "true" : "false")" hidden="@(!Visible(a))">
+                            <div class="agency-row-name">
+                                <a href="@AgencyPageModel.Url(a.Id)" data-agency-open aria-current="@(selected ? "true" : null)">@a.Name</a>
+                                <span class="agency-chips">
+                                    <span class="agency-chip @(a.IsActive ? "is-on" : "is-off")">@(a.IsActive ? "Aktif" : "Pasif")</span>
+                                    @if (a.CanCreateConfirmedReservations)
+                                    {
+                                        <span class="agency-chip is-auto" title="Talepleri otel onayı beklemeden onaylanır">Otomatik onay</span>
+                                    }
+                                </span>
+                            </div>
+                            <div class="agency-cell"><span class="agency-label">Kullanıcı</span>@a.UserCount</div>
+                            <div class="agency-cell">
+                                <span class="agency-label">Son giriş</span>
+                                @if (a.LastLoginAt is { } last)
+                                {
+                                    var utc = DateTime.SpecifyKind(last, DateTimeKind.Utc);
+                                    <time datetime="@utc.ToString("O")" title="Otel saat dilimi: @Model.Zone.Id">@Model.Local(last).ToString("dd.MM.yyyy HH:mm")</time>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Henüz giriş yapmadı</span>
+                                }
+                            </div>
+                            <div class="agency-cell">
+                                <span class="agency-label">Son rezervasyon</span>
+                                @if (a.LastReservationAt is { } lastRes)
+                                {
+                                    @Model.Local(lastRes).ToString("dd.MM.yyyy")
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Yok</span>
+                                }
+                            </div>
+                            <div class="agency-cell">
+                                <span class="agency-label">Bekleyen</span>
+                                @if (a.PendingCount > 0)
+                                {
+                                    <span class="agency-pending">@a.PendingCount talep</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                            </div>
+                            <div class="agency-cell agency-balance @(a.OpenBalance > 0 ? "is-due" : null)">
+                                <span class="agency-label">Açık bakiye</span>@Money(a.OpenBalance)
+                            </div>
+                        </li>
+                    }
+                </ul>
+                <p class="agency-empty" data-agency-none hidden="@(shown > 0)">Aramaya uyan acente yok.</p>
+            }
+        </div>
+    </section>
+
+    <partial name="~/Views/Admin/Agency/_AgencyDrawer.cshtml" model="Model" />
+
+    @if (Model.IsPartialResult)
+    {
+        <partial name="~/Views/Shared/_Toasts.cshtml" />
+    }
+</div>

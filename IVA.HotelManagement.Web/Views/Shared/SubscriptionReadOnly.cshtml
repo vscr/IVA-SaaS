@@ -1,0 +1,9 @@
+@model IVA.HotelManagement.Core.Helpers.SubscriptionStatus
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Panel salt okunur";
+}
+<h1 class="h4">Bu işlem şu anda kaydedilemiyor</h1>
+<p>@Model.Message</p>
+<p>Raporları ve kayıtlarınızı görüntüleyebilir, dışa aktarabilirsiniz. Lisans için platform yöneticisiyle iletişime geçin.</p>
+<a href="/Admin/Dashboard" class="btn btn-admin-primary">Panele dön</a>

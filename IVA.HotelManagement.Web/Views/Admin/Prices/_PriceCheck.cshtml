@@ -1,0 +1,147 @@
+@model IVA.HotelManagement.Web.Models.PricesPageViewModel
+@using System.Globalization
+@using IVA.HotelManagement.Core.Helpers
+@using IVA.HotelManagement.Application.Services
+@*
+    4. Fiyatı dene: GET formu bu sayfaya döner (#dene). Sonuç misafir sitesinin teklifinden (PriceCheckService →
+    ReservationService.QuoteAsync) ve aynı hesabın kırılımından; hiçbir şey kaydedilmez. Geniş ekranda yan kolonda, telefonda en altta.
+*@
+@{
+    var targets = Model.Targets;
+    var hasTypes = targets.Any(t => t.IsType);
+    var check = Model.Check;
+    var req = Model.CheckRequest;
+    var plans = Model.ActivePlans;
+    var today = DateTime.Today;
+    static string Iso(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    string Tl(decimal value) => MoneyFormat.N2(value) + " ₺";
+    string Signed(decimal value) => (value < 0 ? "−" : "+") + Tl(Math.Abs(value));
+    string PercentText(decimal p) => p == 0 ? "fark yok"
+        : p < 0 ? "%" + (-p).ToString("0.##", MoneyFormat.Culture) + " ucuz"
+        : "%" + p.ToString("0.##", MoneyFormat.Culture) + " pahalı";
+}
+<section class="prices-section prices-check" id="dene" aria-labelledby="dene-title">
+    <div class="prices-section-head">
+        <span class="prices-step prices-step-icon" aria-hidden="true"><i class="bi bi-calculator"></i></span>
+        <div>
+            <h2 class="prices-section-title" id="dene-title">Fiyatı dene</h2>
+            <p class="prices-section-hint">Misafir bu tarihlerde ne öder? Hiçbir şey kaydedilmez.</p>
+        </div>
+    </div>
+    <form method="get" action="/Admin/Prices#dene" class="price-check-form">
+        <label class="prices-field price-check-wide">
+            <span>@(hasTypes ? "Oda tipi" : "Oda")</span>
+            <select name="target" class="form-select">
+                @foreach (var target in targets)
+                {
+                    <option value="@target.Key" selected="@(target.Key == (req?.Target ?? targets[0].Key))">@(target.IsType ? target.Name : $"{target.Name} (oda {target.Code})")</option>
+                }
+            </select>
+        </label>
+        <label class="prices-field price-check-wide">
+            <span>Giriş tarihi</span>
+            <input type="date" name="checkIn" value="@Iso(req?.CheckIn ?? today)" min="@Iso(today)" class="form-control" required />
+        </label>
+        <label class="prices-field">
+            <span>Gece</span>
+            <input type="number" name="nights" value="@(req?.Nights ?? 1)" min="1" max="@PriceCheckService.MaxNights" step="1" inputmode="numeric" class="form-control" />
+        </label>
+        <label class="prices-field">
+            <span>Yetişkin</span>
+            <input type="number" name="adults" value="@(req?.Adults ?? 2)" min="1" max="20" step="1" inputmode="numeric" class="form-control" />
+        </label>
+        <label class="prices-field price-check-wide">
+            <span>Seçenek</span>
+            <select name="ratePlanId" class="form-select">
+                <option value="">Standart</option>
+                @foreach (var plan in plans)
+                {
+                    <option value="@plan.Id" selected="@(req?.RatePlanId == plan.Id)">@plan.Name</option>
+                }
+            </select>
+        </label>
+        <div class="price-check-submit">
+            <button type="submit" class="btn btn-admin-primary"><i class="bi bi-calculator me-1" aria-hidden="true"></i> Hesapla</button>
+        </div>
+    </form>
+
+    @if (check != null)
+    {
+        <div class="price-check-result" role="status" data-price-check-result="@(check.Success ? "ok" : "fail")">
+            @if (!check.Success)
+            {
+                <p class="price-check-error"><i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>Misafir bu seçimle rezervasyon yapamaz: <strong>@check.Error</strong></p>
+            }
+            else
+            {
+                var b = check.Breakdown!;
+                <p class="price-check-what">
+                    <strong>@(check.Target!.IsType ? check.Target.Name : b.RoomName)</strong>
+                    · @check.CheckIn.ToString("dd.MM.yyyy") – @check.CheckOut.ToString("dd.MM.yyyy") (@check.Nights gece) · @check.Adults yetişkin
+                    @if (check.Target.IsType && check.Target.RoomIds.Count > 1)
+                    {
+                        <span class="prices-muted">· hesap @b.RoomName odasıyla (tipin ilk müsait odası)</span>
+                    }
+                </p>
+                <ol class="price-check-steps">
+                    <li>
+                        <span class="price-check-step">Gecelik fiyat</span>
+                        <span class="price-check-value">@Tl(b.BasePrice) / gece<span class="prices-muted"> · @b.BaseGuestCount kişiye kadar</span></span>
+                    </li>
+                    <li>
+                        <span class="price-check-step">Gecelerin fiyatı</span>
+                        <span class="price-check-value">
+                            @foreach (var line in check.NightLines)
+                            {
+                                <span class="price-check-night" data-price-check-night>
+                                    @line.Nights gece × @Tl(line.Price)
+                                    <span class="prices-muted">· @(line.IsSeason ? "sezon fiyatı" + (string.IsNullOrWhiteSpace(line.SeasonName) ? "" : ": " + line.SeasonName) : "gecelik fiyat")</span>
+                                    = @Tl(line.Subtotal)
+                                </span>
+                            }
+                        </span>
+                    </li>
+                    <li>
+                        <span class="price-check-step">Ek kişi</span>
+                        <span class="price-check-value">
+                            @if (b.ExtraGuests > 0 && b.ExtraGuestTotal > 0)
+                            {
+                                @($"{b.ExtraGuests} kişi × {Tl(b.ExtraGuestPrice)} × {check.Nights} gece = {Tl(b.ExtraGuestTotal)}")
+                            }
+                            else if (b.ExtraGuests > 0)
+                            {
+                                @($"{b.ExtraGuests} kişi · ek kişi ücreti yok")
+                            }
+                            else
+                            {
+                                @("Yok")
+                            }
+                        </span>
+                    </li>
+                    <li>
+                        <span class="price-check-step">Kahvaltı</span>
+                        <span class="price-check-value">@check.MealText<span class="prices-muted"> · misafir fiyatına ayrıca eklenmez</span></span>
+                    </li>
+                    <li>
+                        <span class="price-check-step">Seçenek</span>
+                        <span class="price-check-value">
+                            @if (check.PlanName == null)
+                            {
+                                @("Standart · fark yok")
+                            }
+                            else
+                            {
+                                @($"{check.PlanName} · {PercentText(check.PlanPercent)} = {Signed(check.PlanDifference)}")
+                            }
+                        </span>
+                    </li>
+                </ol>
+                <dl class="price-check-totals">
+                    <div><dt>Gecelik</dt><dd data-price-check-per-night>@Tl(check.PerNight)</dd></div>
+                    <div><dt>Toplam</dt><dd data-price-check-total><strong>@Tl(check.Total)</strong></dd></div>
+                </dl>
+            }
+        </div>
+    }
+    <p class="prices-muted mb-0 mt-2">Hesap misafir sitesindekiyle aynıdır (çocuk ve ek hizmetler hariç).</p>
+</section>

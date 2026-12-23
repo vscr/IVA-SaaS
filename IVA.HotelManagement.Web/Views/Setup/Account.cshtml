@@ -1,0 +1,36 @@
+@model IVA.HotelManagement.Web.Models.Setup.SetupAccountModel
+@{
+    Layout = "_SetupLayout";
+}
+<form method="post" action="/Setup/Account" class="card setup-card">
+    @Html.AntiForgeryToken()
+    <div class="card-body p-4">
+        <p class="hint">İşletmenizi yönetecek ilk hesabı oluşturun. Sonraki adımlarda işletme bilgilerinizi, odalarınızı ve fiyatlarınızı gireceksiniz.</p>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="AdminFullName" class="form-label required"></label>
+                <input asp-for="AdminFullName" class="form-control" autocomplete="name" />
+                <span asp-validation-for="AdminFullName" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="AdminEmail" class="form-label required"></label>
+                <input asp-for="AdminEmail" class="form-control" autocomplete="email" />
+                <span asp-validation-for="AdminEmail" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="AdminPassword" class="form-label required"></label>
+                <input asp-for="AdminPassword" class="form-control" autocomplete="new-password" minlength="@IVA.HotelManagement.Web.Security.PasswordPolicy.MinimumLength" />
+                <div class="hint">@IVA.HotelManagement.Web.Security.PasswordPolicy.Help</div>
+                <span asp-validation-for="AdminPassword" class="text-danger small"></span>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="AdminPasswordConfirm" class="form-label required"></label>
+                <input asp-for="AdminPasswordConfirm" class="form-control" autocomplete="new-password" />
+                <span asp-validation-for="AdminPasswordConfirm" class="text-danger small"></span>
+            </div>
+        </div>
+        <div class="text-end mt-4">
+            <button type="submit" class="btn btn-dark px-4">Hesabı oluştur ve devam et<i class="bi bi-arrow-right ms-1" aria-hidden="true"></i></button>
+        </div>
+    </div>
+</form>

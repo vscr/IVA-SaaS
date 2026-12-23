@@ -1,0 +1,160 @@
+/* Fiyatlar sayfasının "Satışa kapatma ve en az gece" formu ve "Fiyatı dene" (23.11.2026'ya kadar Sezon ve takvim sayfası).
+   Sayfanın kendi düzeni admin-prices.css'te. Değerler admin.css :root'tan. */
+
+/* --- Güncelleme formu (14.11.2026 kısa form): her değişiklik bir kart, telefon ve masaüstünde tek sütun akış --- */
+.pricing-errors { font-size: var(--admin-fs-sm); border-radius: var(--admin-radius-sm); }
+
+.pricing-cards { display: flex; flex-direction: column; gap: var(--admin-space-3); }
+
+.pricing-card {
+    position: relative;
+    min-width: 0;                       /* fieldset varsayılanı içeriğe göre genişler; dar ekranda taşmasın */
+    margin: 0;
+    padding: var(--admin-space-3) var(--admin-space-4) var(--admin-space-4);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-surface-muted);
+}
+.pricing-card-title {
+    float: left;                        /* legend kartın içinde, başlık gibi */
+    width: auto;
+    margin: 0 0 var(--admin-space-2);
+    padding: 0;
+    font-size: var(--admin-fs-sm);
+    font-weight: 700;
+}
+.pricing-card-title + * { clear: both; }
+.pricing-card-remove { position: absolute; top: var(--admin-space-2); right: var(--admin-space-2); }
+
+.pricing-step { clear: both; margin-top: var(--admin-space-3); }
+.pricing-step-label { font-size: var(--admin-fs-xs); font-weight: 700; color: var(--admin-text-light); text-transform: uppercase; letter-spacing: 0.02em; margin-bottom: var(--admin-space-2); }
+
+/* Oda seçimi: dokunmatik çipler; satıra sığmayan alta geçer. */
+.pricing-chips { display: flex; flex-wrap: wrap; gap: var(--admin-space-2); }
+.pricing-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--admin-space-2);
+    max-width: 100%;
+    min-height: 36px;
+    padding: var(--admin-space-1) var(--admin-space-3);
+    border: 1px solid var(--admin-border-strong);
+    border-radius: var(--admin-radius-pill);
+    background: var(--admin-white);
+    font-size: var(--admin-fs-sm);
+    cursor: pointer;
+    user-select: none;
+}
+    .pricing-chip .form-check-input { margin: 0; flex-shrink: 0; }
+    .pricing-chip span { overflow-wrap: anywhere; }
+.pricing-chip:has(input:checked) { border-color: var(--admin-primary); background: var(--admin-primary-soft); font-weight: 600; }
+.pricing-chip-all { font-weight: 600; }
+.pricing-chip-code { color: var(--admin-text-muted); font-weight: 400; }
+/* 2. aşama: oda tipi çipi tipin bütün odalarını kapsar; altında kısa açıklama. */
+.pricing-chips-hint { margin: var(--admin-space-2) 0 0; }
+
+.pricing-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--admin-space-3); max-width: 420px; }
+.pricing-field { display: flex; flex-direction: column; gap: var(--admin-space-1); margin: var(--admin-space-2) 0 0; font-size: var(--admin-fs-sm); max-width: 420px; }
+.pricing-dates .pricing-field { margin-top: 0; }
+.pricing-field > span:first-child { font-weight: 500; }
+.pricing-field-error { color: var(--admin-danger); font-size: var(--admin-fs-xs); min-height: 0; }
+.pricing-field-error:empty { display: none; }
+
+/* İşlem: dokunmatik, tek seçimli düğmeler. */
+.pricing-actions { display: flex; flex-wrap: wrap; gap: var(--admin-space-2); }
+.pricing-action {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--admin-space-2);
+    min-height: 36px;
+    padding: var(--admin-space-1) var(--admin-space-3);
+    border: 1px solid var(--admin-border-strong);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-white);
+    font-size: var(--admin-fs-sm);
+    cursor: pointer;
+}
+    .pricing-action .form-check-input { margin: 0; }
+.pricing-action:has(input:checked) { border-color: var(--admin-primary); background: var(--admin-primary-soft); font-weight: 600; }
+
+/* İşleme göre gizlenen alanlar: [hidden] yazar biçiminin display değerini ezer. */
+.pricing-card [data-for][hidden] { display: none !important; }
+
+.pricing-advanced { margin-top: var(--admin-space-3); }
+.pricing-advanced > summary { cursor: pointer; font-size: var(--admin-fs-sm); color: var(--admin-text-light); font-weight: 500; }
+.pricing-advanced[open] > summary { margin-bottom: var(--admin-space-2); }
+.pricing-advanced .pricing-actions { margin-top: var(--admin-space-2); }
+.pricing-flags { display: flex; flex-wrap: wrap; gap: var(--admin-space-3); margin-top: var(--admin-space-2); }
+
+.pricing-form-actions { display: flex; flex-wrap: wrap; gap: var(--admin-space-2); margin-top: var(--admin-space-3); }
+.pricing-help > summary { cursor: pointer; font-size: var(--admin-fs-sm); color: var(--admin-text-light); }
+.pricing-help ul { font-size: var(--admin-fs-xs); }
+
+/* Onay özeti */
+.pricing-muted { font-size: var(--admin-fs-xs); color: var(--admin-text-muted); }
+.pricing-confirm-head { font-size: var(--admin-fs-base); margin-bottom: var(--admin-space-3); }
+.pricing-confirm-lines { list-style: none; padding: 0; margin: 0 0 var(--admin-space-3); display: flex; flex-direction: column; gap: var(--admin-space-2); }
+.pricing-confirm-line { padding: var(--admin-space-2) var(--admin-space-3); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); }
+.pricing-confirm-title { font-weight: 600; font-size: var(--admin-fs-sm); }
+.pricing-confirm-summary { font-size: var(--admin-fs-base); }
+.pricing-confirm-note { font-size: var(--admin-fs-xs); color: var(--admin-text-light); }
+.pricing-confirm-error { color: var(--admin-danger); font-weight: 500; }
+.pricing-confirm-errors { font-size: var(--admin-fs-sm); }
+
+/* 06.10.2026 (Faz 6.8a): "Giriş/çıkış kapat" satırı — iki kutu + haftanın günleri */
+.pricing-days-flag { display: inline-flex; align-items: center; gap: var(--admin-space-1); font-size: var(--admin-fs-xs); white-space: nowrap; }
+.pricing-weekdays { display: flex; flex-wrap: wrap; gap: var(--admin-space-1); margin-top: var(--admin-space-2); }
+.pricing-weekday { position: relative; margin: 0; cursor: pointer; }
+.pricing-weekday input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.pricing-weekday span {
+    display: inline-block;
+    min-width: 34px;
+    padding: var(--admin-space-1) 0;
+    text-align: center;
+    font-size: var(--admin-fs-xs);
+    border: 1px solid var(--admin-border-strong);
+    border-radius: var(--admin-radius-sm);
+    color: var(--admin-text-muted);
+}
+.pricing-weekday input:checked + span { background: var(--admin-primary); border-color: var(--admin-primary); color: var(--admin-white); }
+.pricing-weekday input:focus-visible + span { outline: 2px solid var(--admin-primary); outline-offset: 1px; }
+.pricing-weekday input:disabled + span { opacity: 0.5; }
+
+@media (max-width: 575.98px) {
+    .pricing-card { padding: var(--admin-space-3); }
+    .pricing-form-actions .btn { flex: 1 1 auto; min-height: 40px; }
+    .pricing-chip, .pricing-action { min-height: 40px; }
+}
+
+/* --- Fiyatı dene (22.11.2026, 2. aşama): katlı kutu; telefonda tek sütun, geniş ekranda alanlar yan yana --- */
+.price-check-form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: var(--admin-space-3);
+    align-items: end;
+}
+.price-check-form .prices-field { margin: 0; }
+.price-check-submit .btn { width: 100%; min-height: 40px; }
+.price-check-result {
+    margin-top: var(--admin-space-3);
+    padding: var(--admin-space-3);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-surface-muted);
+    font-size: var(--admin-fs-sm);
+    overflow-wrap: anywhere;
+}
+.price-check-what { margin: 0 0 var(--admin-space-2); }
+.price-check-error { margin: 0; color: var(--admin-danger); }
+.price-check-steps { margin: 0; padding-left: 1.25rem; display: flex; flex-direction: column; gap: var(--admin-space-2); }
+.price-check-steps > li { display: flex; flex-wrap: wrap; gap: 0 var(--admin-space-2); }
+.price-check-step { font-weight: 600; min-width: 130px; }
+.price-check-value { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.price-check-totals { display: flex; flex-wrap: wrap; gap: var(--admin-space-4); margin: var(--admin-space-3) 0 0; padding-top: var(--admin-space-2); border-top: 1px solid var(--admin-border); }
+.price-check-totals > div { display: flex; gap: var(--admin-space-2); align-items: baseline; }
+.price-check-totals dt { font-weight: 500; color: var(--admin-text-light); }
+.price-check-totals dd { margin: 0; font-size: var(--admin-fs-md); }
+
+@media (max-width: 575.98px) {
+    .price-check-step { min-width: 0; width: 100%; }
+}

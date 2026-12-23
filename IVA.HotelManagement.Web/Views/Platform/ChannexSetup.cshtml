@@ -1,0 +1,114 @@
+@using IVA.HotelManagement.Infrastructure.Services.Channels
+@using IVA.HotelManagement.Web.Services
+@using IVA.HotelManagement.Web.Controllers
+@model IVA.HotelManagement.Web.Models.PlatformChannexSetupViewModel
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = $"Kanal desteği — {Model.Name}";
+    ViewData["PlatformNav"] = "hotels";
+    ViewData["PlatformCrumb"] = Model.Name;
+
+    var status = Model.Status;
+    var connection = Model.Connection;
+    var isProduction = connection.Environment == ChannexEnvironment.Production;
+    var hasExisting = connection.HasApiKey || Guid.TryParse(connection.PropertyId, out _);
+    var sourceText = status.State == ChannexActivationState.Active ? "Channex"
+        : connection.IcalSelected ? "iCal" : "Kapalı";
+    var connectionBlockers = status.Missing.Where(m => !m.Contains("bağlantı bilgileri", StringComparison.OrdinalIgnoreCase)
+        && !m.Contains("secret", StringComparison.OrdinalIgnoreCase)).ToList();
+    // Bağlantı kaydının ve bağlantı testinin sonucu yalnız kısa bildirimdir (toast, _PlatformLayout).
+}
+
+<section class="card section" id="channex-setup" aria-labelledby="channex-setup-title" data-partial-page="platform-channex:@Model.Id">
+    <div class="card-h">
+        <div>
+            <h2 id="channex-setup-title"><i class="bi bi-diagram-3" aria-hidden="true"></i>Kanal desteği</h2>
+            <div class="sub">@Model.Name için bağlantı bilgileri. Kayıt Channex'i açmaz; otel kanal kaynağı olarak seçince çalışır.</div>
+        </div>
+        <a class="btn" href="/Platform/@Model.Id#channex"><i class="bi bi-arrow-left" aria-hidden="true"></i> Otele dön</a>
+    </div>
+
+    @if (!status.ModuleGranted)
+    {
+        <div class="card-b">
+            <div class="alert warn"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                <div>Bu otelde Channex modülü kapalı. <a href="/Platform/@Model.Id#moduller">Paketten açın</a>, sonra bağlantı bilgilerini girin.</div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <form method="post" action="/Platform/@Model.Id/Channex/Connection" id="channexForm" autocomplete="off" data-test-url="/Platform/@Model.Id/Channex/Test"
+              data-partial-submit data-partial-targets="#channex-setup,#channex-state,#support-operations">
+            @Html.AntiForgeryToken()
+            <div class="card-b">
+                @if (connection.Unreadable)
+                {
+                    <div class="alert err" role="alert"><i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i><div>Kayıtlı bilgiler okunamadı; senkronizasyon durdu. Veri koruma anahtarlarını geri yükleyin.</div></div>
+                }
+                @if (!string.IsNullOrWhiteSpace(status.LastError))
+                {
+                    <div class="alert err" role="alert"><i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i><div>@status.LastError</div></div>
+                }
+                @if (connectionBlockers.Count > 0)
+                {
+                    <div class="alert info"><i class="bi bi-list-check" aria-hidden="true"></i>
+                        <div><b>Otel Channex'i seçmeden önce:</b><ul>@foreach (var item in connectionBlockers) { <li>@item</li> }</ul></div>
+                    </div>
+                }
+                <div class="grid2">
+                    <div class="field">
+                        <label class="f" for="Environment">Ortam</label>
+                        <select id="Environment" name="Environment" data-saved="@(hasExisting ? connection.Environment.ToString() : "")">
+                            <option value="Staging" selected="@(!isProduction)">Test ortamı (staging)</option>
+                            <option value="Production" selected="@isProduction">Canlı ortam (production)</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="f" for="ApiKey">API anahtarı</label>
+                        <input id="ApiKey" type="password" name="ApiKey" maxlength="2048" autocomplete="new-password"
+                               placeholder="@(connection.HasApiKey ? "Kayıtlı. Değiştirmek için girin" : "")" />
+                    </div>
+                    <div class="field">
+                        <label class="f" for="PropertyId">Otel kimliği (Property ID)</label>
+                        <input id="PropertyId" name="PropertyId" value="@connection.PropertyId" required placeholder="00000000-0000-0000-0000-000000000000" />
+                    </div>
+                    <div class="field">
+                        <label class="f" for="HorizonDays">Gönderilecek takvim (gün)</label>
+                        <input id="HorizonDays" type="number" name="HorizonDays" min="1" max="500" value="@connection.HorizonDays" />
+                    </div>
+                </div>
+                <label class="check" id="environmentConfirm" hidden>
+                    <input type="checkbox" name="ConfirmEnvironmentChange" value="true" />
+                    Ortam değişikliğini onaylıyorum: Channex durur, önceki ortamın webhook bağlantısı ve bekleyen gönderimleri bırakılır. Otel kurulumu yeni ortamda yeniden çalıştırır.
+                </label>
+                <div id="channexProperties" class="actions-row" hidden></div>
+            </div>
+            <div class="card-f">
+                <p class="hint">Anahtar şifreli saklanır, bir daha gösterilmez. Test kaydetmez. Webhook gizli anahtarı sunucuda üretilir.</p>
+                <div class="actions-row">
+                    <button class="btn" type="button" id="channexTest"><i class="bi bi-check2-circle" aria-hidden="true"></i> Bağlantıyı test et</button>
+                    <button class="btn btn-primary" type="submit">Kaydet</button>
+                </div>
+            </div>
+        </form>
+    }
+</section>
+
+<section class="card section" id="channex-state" aria-labelledby="channex-state-title">
+    <div class="card-h"><div><h2 id="channex-state-title"><i class="bi bi-activity" aria-hidden="true"></i>Durum</h2></div></div>
+    <div class="card-b">
+        <div class="callback-row"><span>Kaynak</span><code>@sourceText</code></div>
+        <div class="callback-row"><span>Webhook</span><code>@(status.State == ChannexActivationState.Active ? "Doğrulandı" : status.RemoteRecordPresent ? "Kayıtlı, kapalı" : "Kurulmadı")</code></div>
+        @if (!string.IsNullOrWhiteSpace(status.CallbackUrl))
+        {
+            <div class="callback-row"><span>Callback</span><code>@status.CallbackUrl</code></div>
+        }
+    </div>
+</section>
+
+@{ ViewData["ChannelSupportRoot"] = $"/Platform/{Model.Id}/Channex"; }
+<partial name="~/Views/Platform/_ChannelSupportOperations.cshtml" model="Model.Operations" />
+@section Scripts {
+    <script src="~/js/platform-channex.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,24 @@
+@model string
+@*
+    Diller ve Çeviriler (menü yeniden gruplaması, Codex panel menü incelemesi §4, 06.11.2026): site dilleri (Site Ayarları),
+    site metinleri (Translation) ve oda çevirileri (RoomTranslation) aynı menü öğesinin sekmeleridir. Rotalar ve izinler
+    değişmedi; her ekran kendi iznini sunucuda denetler. Model: etkin sekme ("diller", "metinler", "oda").
+*@
+@{
+    var tabs = new (string Key, string Label, string Url, string Icon)[]
+    {
+        ("diller", "Site Dilleri", IVA.HotelManagement.Web.Infrastructure.AdminMenu.SettingsUrl("diller"), "bi-translate"),
+        ("metinler", "Site Metinleri", "/Admin/Translation", "bi-chat-square-text"),
+        ("oda", "Oda Çevirileri", "/Admin/RoomTranslation", "bi-house-gear"),
+    };
+}
+<ul class="nav nav-tabs mb-4 settings-subtabs" aria-label="Diller ve Çeviriler">
+    @foreach (var tab in tabs)
+    {
+        <li class="nav-item">
+            <a class="nav-link @(tab.Key == Model ? "active" : "")" href="@tab.Url" aria-current="@(tab.Key == Model ? "page" : null)">
+                <i class="bi @tab.Icon me-1" aria-hidden="true"></i> @tab.Label
+            </a>
+        </li>
+    }
+</ul>

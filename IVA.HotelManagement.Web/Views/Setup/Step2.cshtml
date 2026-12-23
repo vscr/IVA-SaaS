@@ -1,0 +1,223 @@
+@model IVA.HotelManagement.Web.Models.Setup.SetupRoomTypesModel
+@using System.Globalization
+@using IVA.HotelManagement.Core.Constants
+@using IVA.HotelManagement.Core.Helpers
+@{
+    Layout = "_SetupLayout";
+    string Amount(decimal? value) => value is null ? "" : value.Value.ToString("0.##", CultureInfo.InvariantCulture);
+    var activeUnits = Model.Units.Count(u => !u.Remove);
+}
+@* İki giriş biçimi aynı formda durur; seçili olmayan bölüm gizlenir ama girilenler sayfada kalır.
+   Kaydedilen yalnız seçili bölümdür (denetleyicide Mode). *@
+<form method="post" action="/Setup/Step/2" class="setup-rooms" id="setup-rooms" data-mode="@Model.Mode">
+    @Html.AntiForgeryToken()
+    @* Bir alanda Enter'a basılınca "birim ekle" değil "Kaydet ve devam et" çalışsın (formun ilk gönder düğmesi). *@
+    <button type="submit" name="nav" value="next" class="visually-hidden" tabindex="-1" aria-hidden="true">Kaydet ve devam et</button>
+
+    <div class="card setup-card setup-mode" id="setup-mode">
+        <div class="card-body p-3 p-md-4">
+        <fieldset class="m-0">
+            <legend class="h6 fw-bold mb-3">Odalarınızı nasıl girmek istersiniz?</legend>
+            <div class="setup-mode-options">
+                <label class="setup-mode-option" for="mode-units">
+                    <input class="form-check-input" type="radio" name="Mode" value="@SetupWizardState.UnitsMode" id="mode-units" checked="@Model.IsUnits" />
+                    <span>
+                        <strong class="d-block">Her birim ayrı</strong>
+                        <span class="hint">Ör. 4 bungalov, her biri kendi fiyatı. Her birim için oda tipi kendiliğinden açılır.</span>
+                    </span>
+                </label>
+                <label class="setup-mode-option" for="mode-types">
+                    <input class="form-check-input" type="radio" name="Mode" value="@SetupWizardState.TypesMode" id="mode-types" checked="@(!Model.IsUnits)" />
+                    <span>
+                        <strong class="d-block">Aynı özellikte birden çok oda var</strong>
+                        <span class="hint">Oda tipi kullanın. Ör. 10 Standart Oda, 3 Aile Odası.</span>
+                    </span>
+                </label>
+            </div>
+            <p class="hint mb-0 mt-2">Yalnız seçili bölüm kaydedilir. Seçimi değiştirirseniz diğer bölüme girdikleriniz bu sayfada durur.</p>
+            <div class="alert alert-warning py-2 px-3 mt-2 mb-0 small" id="setup-mode-warning" role="status" hidden>
+                Diğer bölümde kaydedilmemiş değişiklikleriniz var. Kaydettiğinizde yalnız şu an açık olan bölüm kaydedilir.
+            </div>
+        </fieldset>
+        </div>
+    </div>
+
+    @* ------------------------------------------------------------ her birim ayrı *@
+    <section class="setup-section-units" data-mode-section="units" aria-label="Her birim ayrı">
+        <p class="hint">Her birimin adını, kaç kişi kaldığını ve gecelik fiyatını girin. Birim adı hem oda tipinin hem odanın adı olur. Fiyat birimin tamamı içindir.</p>
+
+        @if (!string.IsNullOrEmpty(Model.Notice))
+        {
+            <div class="alert alert-info py-2 px-3 small" id="setup-unit-notice" role="status">@Model.Notice</div>
+        }
+
+        <div class="setup-units" id="setup-units">
+            @for (var i = 0; i < Model.Units.Count; i++)
+            {
+                var u = Model.Units[i];
+                <div class="card setup-card setup-unit" data-unit="@i">
+                    <div class="card-body p-3">
+                        <input type="hidden" name="Units[@i].Id" value="@u.Id" />
+                        <input type="hidden" name="Units[@i].RoomCount" value="@u.RoomCount" />
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-md-4">
+                                <label class="form-label required" for="unit-name-@i">Birim adı</label>
+                                <input class="form-control" id="unit-name-@i" name="Units[@i].Name" value="@u.Name" maxlength="100" placeholder="Örn: Bungalov 1" autofocus="@(Model.FocusUnit == i)" />
+                            </div>
+                            <div class="col-4 col-md-2">
+                                <label class="form-label required" for="unit-adults-@i">Yetişkin</label>
+                                <input class="form-control" id="unit-adults-@i" name="Units[@i].Adults" type="number" min="1" max="12" value="@u.Adults" />
+                            </div>
+                            <div class="col-4 col-md-2">
+                                <label class="form-label" for="unit-children-@i">Çocuk</label>
+                                <input class="form-control" id="unit-children-@i" name="Units[@i].Children" type="number" min="0" max="6" value="@u.Children" />
+                            </div>
+                            <div class="col-4 col-md-3">
+                                <label class="form-label required" for="unit-price-@i">Gecelik (₺)</label>
+                                <input class="form-control" id="unit-price-@i" name="Units[@i].Price" type="number" min="0" step="0.01" value="@Amount(u.Price)" inputmode="decimal" />
+                            </div>
+                            @if (Model.Units.Count > 1)
+                            {
+                                <div class="col-12 col-md-1">
+                                    <div class="form-check mb-md-2">
+                                        <input class="form-check-input" type="checkbox" name="Units[@i].Remove" value="true" id="unit-remove-@i" checked="@u.Remove" />
+                                        <label class="form-check-label small text-danger" for="unit-remove-@i">Kaldır</label>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                        @if (u.RoomCount > 1)
+                        {
+                            <div class="hint mt-2">Bu tipte @u.RoomCount oda var. Burada oda sayısı değişmez; değiştirmek için "Aynı özellikte birden çok oda var" seçeneğini kullanın.</div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="setup-unit-tools mb-3">
+            @if (activeUnits < SetupDefaults.MaxUnits)
+            {
+                <button type="submit" name="nav" value="addunit" class="btn btn-outline-dark" formnovalidate="formnovalidate" id="setup-add-unit">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Birim ekle
+                </button>
+            }
+            <div class="input-group setup-unit-fill">
+                <label class="input-group-text" for="unit-target">Toplam</label>
+                <input class="form-control" id="unit-target" name="UnitTarget" type="number" min="1" max="@SetupDefaults.MaxUnits" value="@Model.UnitTarget" placeholder="4" />
+                <button type="submit" name="nav" value="fillunits" class="btn btn-outline-dark" formnovalidate="formnovalidate" id="setup-fill-units">birim oluştur</button>
+            </div>
+        </div>
+        <p class="hint">Fotoğraf, açıklama ve yatak düzenini sonraki adımlarda ya da panelde ekleyebilirsiniz.</p>
+    </section>
+
+    @* ------------------------------------------------------------ oda tipi kullan (bugünkü akış) *@
+    <section class="setup-section-types" data-mode-section="types" aria-label="Oda tipi kullan">
+        <p class="hint">Oda tiplerinizi ve her tipten kaç oda olduğunu girin. Odalar numaralarıyla birlikte otomatik açılır; numaraları ve adları aşağıdan düzeltebilirsiniz.</p>
+
+        @for (var i = 0; i < Model.Types.Count; i++)
+        {
+            var t = Model.Types[i];
+            <div class="card setup-card" data-room-type="@i">
+                <div class="card-body p-4">
+                    <input type="hidden" name="Types[@i].Id" value="@t.Id" />
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h3 class="h6 fw-bold mb-0">@(string.IsNullOrWhiteSpace(t.Name) ? $"{i + 1}. oda tipi" : t.Name)</h3>
+                        @if (Model.Types.Count > 1)
+                        {
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="Types[@i].Remove" value="true" id="remove-@i" checked="@t.Remove" />
+                                <label class="form-check-label small text-danger" for="remove-@i">Bu tipi kaldır</label>
+                            </div>
+                        }
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-md-5">
+                            <label class="form-label required" for="name-@i">Tip adı</label>
+                            <input class="form-control" id="name-@i" name="Types[@i].Name" value="@t.Name" maxlength="100" placeholder="Örn: Deniz Manzaralı Oda" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label required" for="count-@i">Oda sayısı</label>
+                            <input class="form-control" id="count-@i" name="Types[@i].Count" type="number" min="1" max="@SetupDefaults.MaxRoomsPerType" value="@t.Count" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label" for="prefix-@i">Oda kodu öneki</label>
+                            <input class="form-control" id="prefix-@i" name="Types[@i].CodePrefix" value="@t.CodePrefix" maxlength="10" placeholder="Örn: B" />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label" for="first-@i">İlk numara</label>
+                            <input class="form-control" id="first-@i" name="Types[@i].FirstNumber" type="number" min="0" value="@t.FirstNumber" />
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label required" for="base-@i">Standart kişi</label>
+                            <input class="form-control" id="base-@i" name="Types[@i].BaseGuestCount" type="number" min="1" max="12" value="@t.BaseGuestCount" />
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label required" for="cap-@i">Azami kişi</label>
+                            <input class="form-control" id="cap-@i" name="Types[@i].Capacity" type="number" min="1" max="12" value="@t.Capacity" />
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label" for="child-@i">Azami çocuk</label>
+                            <input class="form-control" id="child-@i" name="Types[@i].MaxChildren" type="number" min="0" max="6" value="@t.MaxChildren" />
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label" for="area-@i">Alan (m²)</label>
+                            <input class="form-control" id="area-@i" name="Types[@i].AreaSqm" type="number" min="1" max="2000" value="@t.AreaSqm" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="bed-@i">Yatak düzeni</label>
+                            <input class="form-control" id="bed-@i" name="Types[@i].BedLayout" value="@t.BedLayout" maxlength="200" placeholder="Örn: 1 çift kişilik yatak" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="view-@i">Manzara</label>
+                            <input class="form-control" id="view-@i" name="Types[@i].ViewDescription" value="@t.ViewDescription" maxlength="200" placeholder="Örn: Deniz manzarası" />
+                        </div>
+                        <div class="col-md-6 d-flex align-items-end">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" id="bf-@i" name="Types[@i].PriceIncludesBreakfast" value="true" checked="@t.PriceIncludesBreakfast" />
+                                <label class="form-check-label" for="bf-@i">Fiyata kahvaltı dahil</label>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label" for="desc-@i">Açıklama</label>
+                            <textarea class="form-control" id="desc-@i" name="Types[@i].Description" rows="2" maxlength="2000" placeholder="Misafirin oda sayfasında göreceği kısa tanıtım">@t.Description</textarea>
+                        </div>
+                    </div>
+
+                    @if (t.Rooms.Count > 0)
+                    {
+                        <details class="mt-3" id="setup-type-rooms-@i">
+                            <summary class="small">Odalar (@t.Rooms.Count): numara ve adları düzelt</summary>
+                            <div class="row g-2 mt-1">
+                                @for (var r = 0; r < t.Rooms.Count; r++)
+                                {
+                                    var room = t.Rooms[r];
+                                    <div class="col-md-6 d-flex gap-2" data-room-code="@room.Code">
+                                        <input type="hidden" name="Types[@i].Rooms[@r].Id" value="@room.Id" />
+                                        <input class="form-control form-control-sm" style="max-width:110px" name="Types[@i].Rooms[@r].Code" value="@room.Code" aria-label="Oda kodu" />
+                                        <input class="form-control form-control-sm" name="Types[@i].Rooms[@r].Name" value="@room.Name" aria-label="Oda adı" />
+                                    </div>
+                                }
+                            </div>
+                        </details>
+                    }
+                </div>
+            </div>
+        }
+
+        @if (Model.Types.Count(t => !t.Remove) < SetupDefaults.MaxRoomTypes)
+        {
+            <div class="mb-3">
+                <button type="submit" name="nav" value="addtype" class="btn btn-outline-dark" formnovalidate="formnovalidate" id="setup-add-type">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Oda tipi ekle
+                </button>
+            </div>
+        }
+    </section>
+
+    <partial name="_SetupActions" />
+</form>
+
+@section Scripts {
+    <script src="~/js/pages/setup-rooms.js" asp-append-version="true"></script>
+}

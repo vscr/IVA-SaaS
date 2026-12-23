@@ -1,0 +1,168 @@
+@using IVA.HotelManagement.Core.DTOs
+@using IVA.HotelManagement.Core.Enums
+@{
+    ViewData["Title"] = "Özellik Yönetimi";
+    ViewData["ActiveMenu"] = "Rooms";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    var room = ViewBag.Room as IVA.HotelManagement.Core.DTOs.RoomListDto;
+    int roomId = (int)ViewBag.RoomId;
+
+    var amenities = ViewBag.Amenities as List<RoomFeatureAssignmentDto> ?? new();
+    var features = ViewBag.Features as List<RoomFeatureAssignmentDto> ?? new();
+    var availableAmenities = ViewBag.AvailableAmenities as List<FeatureCatalogDto> ?? new();
+    var availableFeatures = ViewBag.AvailableFeatures as List<FeatureCatalogDto> ?? new();
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-room-features.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="admin-page-title">
+                <i class="bi bi-house-check me-2"></i>@room?.Name — Özellik Yönetimi
+            </h1>
+            <p class="admin-page-subtitle">
+                Havuzdan seçerek odalara olanak ve özellik atayın.
+                <a href="/Admin/FeatureCatalog" class="ms-1">Havuzu yönet →</a>
+            </p>
+        </div>
+        <a href="/Admin/RoomManagement/Edit/@roomId" class="btn btn-sm btn-admin-outline">
+            <i class="bi bi-arrow-left me-1"></i> Odaya Dön
+        </a>
+    </div>
+</div>
+
+
+@* ── ORTAK BÖLÜM ŞABLONU ── *@
+@{
+    async Task RenderSection(
+        string title, string icon, string sectionId,
+        List<RoomFeatureAssignmentDto> assigned,
+        List<FeatureCatalogDto> available,
+        FeatureKind kind)
+    {
+        var showQty = kind == FeatureKind.Feature;
+        <div class="table-card mb-4">
+
+            @* Başlık *@
+            <div class="d-flex justify-content-between align-items-center px-3 pt-3 pb-2 border-bottom">
+                <h6 class="mb-0 fw-bold">
+                    <i class="@icon me-2"></i>@title
+                    <span class="badge bg-light text-dark border ms-1">@assigned.Count</span>
+                </h6>
+                @if (available.Any())
+                {
+                    <button class="btn btn-sm btn-admin-primary"
+                            data-bs-toggle="collapse" data-bs-target="#addPanel-@sectionId">
+                        <i class="bi bi-plus-lg me-1"></i> Ekle
+                    </button>
+                }
+                else
+                {
+                    <span class="text-muted small">Havuzda atanabilecek öğe kalmadı</span>
+                }
+            </div>
+
+            @* Ekle paneli (collapse) *@
+            @if (available.Any())
+            {
+                <div class="collapse" id="addPanel-@sectionId">
+                    <div class="p-3 bg-light border-bottom">
+                        <p class="small text-muted mb-2">Havuzdan seçin:</p>
+                        <div class="d-flex flex-wrap gap-2">
+                            @foreach (var f in available)
+                            {
+                                <form action="/Admin/RoomFeatureAssignment/Assign" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="roomId" value="@roomId" />
+                                    <input type="hidden" name="featureId" value="@f.Id" />
+                                    @if (showQty)
+                                    {
+                                        <input type="hidden" name="quantity" value="1" />
+                                    }
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                        <i class="@f.IconClass me-1"></i>@f.NameTr
+                                    </button>
+                                </form>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @* Atanmış liste *@
+            @if (!assigned.Any())
+            {
+                <div class="text-muted small p-3">Henüz atanmamış.</div>
+            }
+            else
+            {
+                <ul id="sortList-@sectionId" class="list-group list-group-flush" data-feature-sort aria-label="@title sırası">
+                    @foreach (var a in assigned)
+                    {
+                        <li class="list-group-item rfa-item d-flex align-items-center gap-2 gap-sm-3 py-2" data-id="@a.RoomFeatureId">
+                            <i class="bi bi-grip-vertical text-muted rfa-handle" data-sort-handle aria-hidden="true"></i>
+                            <i class="@a.IconClass fs-5 rfa-icon" aria-hidden="true"></i>
+                            <span class="fw-semibold flex-fill rfa-name">@a.Name</span>
+
+                            @if (showQty)
+                            {
+                                <form action="/Admin/RoomFeatureAssignment/UpdateQuantity" method="post"
+                                      class="d-flex align-items-center gap-1">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="roomFeatureId" value="@a.RoomFeatureId" />
+                                    <input type="hidden" name="roomId" value="@roomId" />
+                                    <label class="small text-muted mb-0">Adet:</label>
+                                    <input type="number" name="quantity" value="@a.Quantity"
+                                           min="1" max="99" inputmode="numeric"
+                                           class="form-control form-control-sm rfa-qty"
+                                           aria-label="@a.Name adedi" data-auto-submit />
+                                </form>
+                            }
+
+                            <div class="btn-group-vertical rfa-move" role="group" aria-label="@a.Name sırasını değiştir">
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-move="up" aria-label="@a.Name yukarı taşı">
+                                    <i class="bi bi-chevron-up" aria-hidden="true"></i>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" data-move="down" aria-label="@a.Name aşağı taşı">
+                                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                                </button>
+                            </div>
+
+                            <form action="/Admin/RoomFeatureAssignment/Unassign" method="post" class="d-inline"
+                                  data-confirm="Bu öğeyi odadan kaldırmak istediğinizden emin misiniz?">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="roomFeatureId" value="@a.RoomFeatureId" />
+                                <input type="hidden" name="roomId" value="@roomId" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="@a.Name kaldır">
+                                    <i class="bi bi-trash" aria-hidden="true"></i>
+                                </button>
+                            </form>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    }
+}
+
+@{
+    await RenderSection("Olanaklar", "bi bi-stars", "amenity", amenities, availableAmenities, FeatureKind.Amenity);
+}
+@{
+    await RenderSection("Oda Özellikleri", "bi bi-box-seam", "feature", features, availableFeatures, FeatureKind.Feature);
+}
+
+<div class="text-muted small mt-2">
+    <i class="bi bi-info-circle me-1"></i>
+    Sıralamayı değiştirmek için öğeleri sürükleyin ya da oklarla taşıyın; değişiklik kendiliğinden kaydedilir.
+</div>
+
+@section Scripts {
+    @* Sıralama ve adet gönderimi ayrı dosyada (CSP: satır içi betik ve on* yok). *@
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+    <script src="~/js/pages/admin-room-features.js" asp-append-version="true"></script>
+}

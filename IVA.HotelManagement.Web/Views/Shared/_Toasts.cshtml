@@ -1,0 +1,15 @@
+@using IVA.HotelManagement.Web.Infrastructure
+@*
+    İşlem sonucu bildirimleri (13.11.2026). Düzen sayfası (_AdminLayout, _PlatformLayout, _SetupLayout) bunu bir kez
+    çağırır. Görünmez veri bloğudur: wwwroot/js/toast.js sayfa açılınca, partial-submit.js yerinde kayıttan sonra dönen
+    sayfadan okuyup kısa bildirim olarak gösterir. Metin Razor ile kodlanır, betik textContent ile okur.
+*@
+@{
+    var toasts = ToastMessages.Collect(TempData, ViewData);
+}
+<div id="toast-data" data-toast-data hidden>
+    @foreach (var toast in toasts)
+    {
+        <p data-toast-type="@toast.Type">@toast.Text</p>
+    }
+</div>

@@ -1,0 +1,214 @@
+@model IVA.HotelManagement.Core.DTOs.ExtraServiceDto
+@using IVA.HotelManagement.Web.Controllers.Admin
+
+@{
+    ViewData["Title"] = "Yeni Ek Hizmet";
+    ViewData["ActiveMenu"] = "ExtraServices";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    // Türkçe ad hatası nesne düzeyinde (ExtraServiceDto.Validate); özetin yanında ad alanının altında da gösterilir.
+    var trNameError = ViewData.ModelState[string.Empty]?.Errors
+        .Select(e => e.ErrorMessage).FirstOrDefault(m => m.StartsWith("Türkçe ek hizmet adı", StringComparison.Ordinal));
+    var rooms = (List<IVA.HotelManagement.Core.DTOs.RoomListDto>)ViewBag.Rooms;
+    var offer = (ExtraServiceController.Offer)ViewBag.Offer;
+    string? FieldError(string key) => ViewData.ModelState[key]?.Errors.Select(e => e.ErrorMessage).FirstOrDefault();
+    var priceError = FieldError(ExtraServiceController.OfferPriceKey);
+    var roomsError = FieldError(ExtraServiceController.OfferRoomsKey);
+    static string RoomLabel(IVA.HotelManagement.Core.DTOs.RoomListDto r) =>
+        string.IsNullOrWhiteSpace(r.Name) || r.Name == r.RoomCode ? r.RoomCode : $"{r.RoomCode} · {r.Name}";
+    var langs = new[]
+  {
+        new { Code = "tr", Label = "Türkçe" },
+        new { Code = "en", Label = "English" },
+        new { Code = "ar", Label = "العربية" }
+  };
+}
+
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="admin-page-title">Yeni Ek Hizmet</h1>
+        </div>
+        <a href="@ViewBag.ListUrl" class="btn btn-sm btn-admin-outline">
+            <i class="bi bi-arrow-left me-1"></i> Geri Dön
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-6">
+        <div class="table-card es-form-card" style="padding:2rem;">
+            <form asp-action="Create" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+                <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
+
+                <div class="mb-4">
+                    <label class="form-label">Ek Hizmet Çevirileri *</label>
+
+                    @for (var i = 0; i < langs.Length; i++)
+                    {
+                        var lang = langs[i];
+                        var tr = Model.Translations.FirstOrDefault(x =>
+                            x.LanguageCode.Equals(lang.Code, StringComparison.OrdinalIgnoreCase));
+
+                        <div class="border rounded p-3 mb-3">
+                            <input type="hidden" name="Translations[@i].LanguageCode" value="@lang.Code" />
+
+                            <div class="mb-2">
+                                <label class="form-label">@lang.Label Ad</label>
+                                @{ var fieldError = lang.Code == "tr" ? trNameError : null; }
+                                <input name="Translations[@i].Name" id="esName-@lang.Code"
+                                       value="@(tr?.Name ?? "")"
+                                       class="form-control form-control-sm @(fieldError != null ? "is-invalid" : null)"
+                                       aria-invalid="@(fieldError != null ? "true" : null)" aria-describedby="@(fieldError != null ? "esNameError" : null)"
+                                       autofocus="@(fieldError != null)"
+                                       placeholder="@(lang.Code == "tr" ? "Kahvaltı" : lang.Code == "en" ? "Breakfast" : "الإفطار")" />
+                                @if (fieldError != null)
+                                {
+                                    <span class="field-error" id="esNameError">@fieldError</span>
+                                }
+                            </div>
+
+                            <div>
+                                <label class="form-label">@lang.Label Açıklama</label>
+                                <textarea name="Translations[@i].Description"
+                                          class="form-control form-control-sm"
+                                          rows="2"
+                                          placeholder="@(lang.Code == "tr" ? "Yetişkin başı sabah kahvaltısı" : lang.Code == "en" ? "Breakfast per adult" : "إفطار لكل بالغ")">@(tr?.Description ?? "")</textarea>
+                            </div>
+                        </div>
+                    }
+
+                    <small class="text-muted">
+                        Türkçe alan fallback olarak kullanılır. İngilizce/Arapça boş bırakılırsa Türkçe gösterilir.
+                    </small>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Fiyat Tipi *</label>
+                    <select asp-for="PricingType" class="form-select form-select-sm">
+                        <option value="1">Yetişkin Başı / Gece</option>
+                        <option value="2">Sabit Tutar / Rezervasyon</option>
+                    </select>
+                    <small class="text-muted">
+                        Yetişkin/Gece: Toplam = Fiyat × Yetişkin × Gece (çocuklar sayılmaz) | Sabit: Toplam = Fiyat (tek seferlik)
+                    </small>
+                </div>
+
+                @* İsteğe bağlı fiyat ve odalar (14.11.2026): fiyat yazılırsa hizmet seçilen odalara bu fiyatla eklenir (oda başına
+                   fiyat sonra oda ekranındaki "Ek Hizmet Atama"da değişir); boşsa eskisi gibi odasız oluşur. *@
+                <fieldset class="es-offer mb-3" id="esOffer">
+                    <legend class="form-label es-offer-title">Fiyat ve odalar <span class="es-offer-optional">(isteğe bağlı)</span></legend>
+                    @if (rooms.Count == 0)
+                    {
+                        <p class="es-offer-hint mb-0">Henüz oda yok. Oda ekledikten sonra bu hizmetin fiyatını oda ekranından girersiniz.</p>
+                    }
+                    else
+                    {
+                        <p class="es-offer-hint">Fiyat yazarsanız hizmet seçtiğiniz odalarda hemen sunulur. Boş bırakırsanız sonra oda oda eklersiniz. Oda başına fiyatı sonra da değiştirebilirsiniz.</p>
+                        <label class="form-label" for="esOfferPrice">Fiyat (₺)</label>
+                        <input id="esOfferPrice" name="offerPrice" type="number" step="0.01" min="0" inputmode="decimal"
+                               value="@offer.Price" placeholder="ör. 500"
+                               class="form-control form-control-sm es-offer-price @(priceError != null ? "is-invalid" : null)"
+                               aria-invalid="@(priceError != null ? "true" : null)" aria-describedby="@(priceError != null ? "esOfferPriceError" : null)"
+                               autofocus="@(priceError != null && trNameError == null)" />
+                        @if (priceError != null)
+                        {
+                            <span class="field-error" id="esOfferPriceError">@priceError</span>
+                        }
+
+                        @if (rooms.Count == 1)
+                        {
+                            <input type="hidden" name="offerRooms" value="@ExtraServiceController.Offer.All" />
+                            <p class="es-offer-single">Oda: <strong>@RoomLabel(rooms[0])</strong></p>
+                        }
+                        else
+                        {
+                            <div class="es-offer-rooms" role="radiogroup" aria-labelledby="esOfferRoomsLabel" data-offer-rooms>
+                                <div class="form-label mt-3 mb-1" id="esOfferRoomsLabel">Hangi odalarda sunulur</div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="offerRooms" id="esOfferAll"
+                                           value="@ExtraServiceController.Offer.All" checked="@(offer.Rooms != ExtraServiceController.Offer.Selected)" />
+                                    <label class="form-check-label" for="esOfferAll">Tüm odalar (@rooms.Count)</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="radio" name="offerRooms" id="esOfferSelected"
+                                           value="@ExtraServiceController.Offer.Selected" checked="@(offer.Rooms == ExtraServiceController.Offer.Selected)" />
+                                    <label class="form-check-label" for="esOfferSelected">Seçtiğim odalar</label>
+                                </div>
+                                <div class="es-offer-list" id="esOfferList" aria-label="Odalar"
+                                     aria-describedby="@(roomsError != null ? "esOfferRoomsError" : null)">
+                                    @foreach (var room in rooms)
+                                    {
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="offerRoomIds" id="esOfferRoom-@room.Id"
+                                                   value="@room.Id" checked="@offer.RoomIds.Contains(room.Id)"
+                                                   autofocus="@(roomsError != null && priceError == null && trNameError == null && room == rooms[0])" />
+                                            <label class="form-check-label" for="esOfferRoom-@room.Id">
+                                                @RoomLabel(room)
+                                                @if (!room.IsActive)
+                                                {
+                                                    <span class="es-offer-inactive">(pasif)</span>
+                                                }
+                                            </label>
+                                        </div>
+                                    }
+                                </div>
+                                @if (roomsError != null)
+                                {
+                                    <span class="field-error" id="esOfferRoomsError">@roomsError</span>
+                                }
+                            </div>
+                        }
+                    }
+                </fieldset>
+
+                <div class="mb-3">
+                    <label class="form-label">İkon Sınıfı</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i id="iconPreview" class="@(Model.IconClass ?? "bi bi-cup-hot") fs-5"></i></span>
+                        <input asp-for="IconClass" id="iconClassInput" class="form-control form-control-sm"
+                               placeholder="bi bi-cup-hot" />
+                        <button type="button" id="iconPickerTrigger" class="btn btn-outline-secondary btn-sm">
+                            <i class="bi bi-grid-3x3-gap me-1"></i> İkon Seç
+                        </button>
+                    </div>
+                    <small class="text-muted">Kataloğa girmeyen nadir bir ikon gerekirse elle de yazabilirsin (Bootstrap Icons sınıfı, örn: bi bi-cup-hot).</small>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Sıra</label>
+                        <input asp-for="SortOrder" type="number" min="0"
+                               class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Durum</label>
+                        <div class="form-check form-switch mt-2">
+                            <input asp-for="IsActive" class="form-check-input" />
+                            <label asp-for="IsActive" class="form-check-label">Aktif</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-plus-lg me-1"></i> Oluştur
+                    </button>
+                    <a href="@ViewBag.ListUrl" class="btn btn-sm btn-admin-outline">İptal</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-extra-service-form.css" asp-append-version="true" />
+}
+
+@section Scripts {
+    <script src="~/js/icon-picker.js" asp-append-version="true"></script>
+    <script src="~/js/pages/admin-extra-service-form.js" asp-append-version="true"></script>
+}

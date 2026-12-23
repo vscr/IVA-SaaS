@@ -1,0 +1,109 @@
+@model List<IVA.HotelManagement.Core.DTOs.FeatureCatalogDto>
+@using IVA.HotelManagement.Core.Enums
+@{
+    ViewData["Title"] = "Oda Olanakları Kataloğu";
+    ViewData["ActiveMenu"] = "FeatureCatalog";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["PanelLists"] = true; // telefonda etiketli kart (panel-lists.css)
+
+    var amenities = Model.Where(f => f.Kind == FeatureKind.Amenity).ToList();
+    var features = Model.Where(f => f.Kind == FeatureKind.Feature).ToList();
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="admin-page-title"><i class="bi bi-collection me-2"></i>Oda Olanakları Kataloğu</h1>
+            <p class="admin-page-subtitle">Olanak ve oda özelliklerini bir kez tanımlayın; odalara buradan atanır.</p>
+        </div>
+    </div>
+</div>
+
+
+@{
+    // İki bölümü tek şablonla basmak için yerel fonksiyon
+    async Task RenderSection(string title, string icon, IVA.HotelManagement.Core.Enums.FeatureKind kind,
+                         List<IVA.HotelManagement.Core.DTOs.FeatureCatalogDto> items, string addLabel)
+    {
+        <div class="table-card mb-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-3 pt-3 pb-2">
+                <h6 class="mb-0 fw-bold"><i class="@icon me-2"></i>@title <span class="text-muted">(@items.Count)</span></h6>
+                <a href="/Admin/FeatureCatalog/Create?kind=@kind" class="btn btn-sm btn-admin-primary">
+                    <i class="bi bi-plus-lg me-1"></i> @addLabel
+                </a>
+            </div>
+
+            @if (!items.Any())
+            {
+                <div class="alert alert-info m-3">Henüz tanım yok.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 panel-list-table">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width:60px;">İkon</th>
+                                <th>İsim (TR / EN / AR)</th>
+                                <th style="width:120px;">Kullanım</th>
+                                <th style="width:120px;">Durum</th>
+                                <th style="width:120px;" class="text-end">İşlem</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var f in items)
+                            {
+                                <tr>
+                                    <td><i class="@f.IconClass fs-5" style="color:var(--admin-accent, #C9A96E);"></i></td>
+                                    <td class="list-card-title">
+                                        <div class="fw-semibold">@f.NameTr</div>
+                                        <div class="small text-muted">@f.NameEn @(string.IsNullOrWhiteSpace(f.NameAr) ? "" : " · " + f.NameAr)</div>
+                                    </td>
+                                    <td data-label="Kullanım">
+                                        @if (f.UsageCount > 0)
+                                        {
+                                            <span class="badge bg-light text-dark border">@f.UsageCount oda</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-light text-muted border">—</span>
+                                        }
+                                    </td>
+                                    <td data-label="Durum">
+                                        @if (f.IsActive)
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">Aktif</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary border">Pasif</span>
+                                        }
+                                    </td>
+                                    <td class="text-end list-card-actions">
+                                        <a href="/Admin/FeatureCatalog/Edit/@f.Id" class="btn btn-sm btn-admin-outline" title="Düzenle">
+                                            <i class="bi bi-pencil"></i>
+                                        </a>
+                                        <form action="/Admin/FeatureCatalog/Delete/@f.Id" method="post" class="d-inline"
+                                              data-confirm="@(f.UsageCount > 0 ? f.UsageCount + " odada kullanılıyor; silinirse o odalardan da kaldırılacak. Devam?" : "Silmek istediğinizden emin misiniz?")">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Sil">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+}
+
+@{
+    await RenderSection("Olanaklar", "bi bi-stars", FeatureKind.Amenity, amenities, "Yeni Olanak");
+}
+@{
+    await RenderSection("Oda Özellikleri", "bi bi-box-seam", FeatureKind.Feature, features, "Yeni Özellik");
+}

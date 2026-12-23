@@ -1,0 +1,12 @@
+@* Heritage: kalış kuralı (en az gece, giriş/çıkış kapalı gün) panelde uyarıdır; yetkili işaretleyip kurala rağmen kaydedebilir.
+   Uyarı yoksa hiçbir şey basılmaz. Misafir sitesi ve acente bu kurala zorunlu uyar. *@
+@if (ViewBag.StayRuleWarning is string stayRuleWarning)
+{
+    <div class="alert alert-warning" role="alert" style="font-size:0.88rem; border-radius:8px;">
+        <div><i class="bi bi-calendar2-x me-1"></i> <strong>Kalış kuralı:</strong> @stayRuleWarning</div>
+        <div class="form-check mt-2 mb-0">
+            <input class="form-check-input" type="checkbox" name="confirmStayRules" value="true" id="confirmStayRules" />
+            <label class="form-check-label" for="confirmStayRules">Kurala rağmen kaydet</label>
+        </div>
+    </div>
+}

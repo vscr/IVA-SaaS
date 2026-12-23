@@ -1,0 +1,239 @@
+@model SiteHeaderModel
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SettingService
+@*
+    Misafir sitesi üst menüsü (docs/GUEST_HEADER_EFFECTS.md §2). Kendi kodumuz; durum ve klavye davranışı site.js'te
+    (IvaHeader), stiller site-header.css'te. Yerleşim varyantı temanın theme_layout_header değerinden gelir
+    (Model.Variant); bugün yalnız "classic" kurulu, centered/minimal R2'de bu partial'a eklenir (THEME_REDESIGN §1.4) ve
+    o zamana kadar classic basılır. Hero üstünde şeffaf başlar (is-transparent), hero'su olmayan sayfada baştan dolu
+    (is-solid); telefonda bağlantılar tam ekran katmanda (siteOverlay).
+*@
+@{
+    // Yeni anahtarlar otelin çevirilerine henüz eklenmemişse dilin yedek metni (seed: LanguageSeedData).
+    string Text(string key, string tr, string en, string ar)
+    {
+        var value = T[key];
+        return value == $"[{key}]" ? T.Lang switch { "en" => en, "ar" => ar, _ => tr } : value;
+    }
+
+    const string renderedVariant = "classic";
+    var (topPages, explorePages) = SiteMenu.Split(Model.MenuPages);
+    var homeUrl = T.Url("/");
+    var roomsUrl = T.Url("/Room");
+    var contactUrl = T.Url("/iletisim");
+    var bookUrl = T.Url("/Reservation/Create");
+    // LanguageMiddleware dil önekini (/en, /ar) yoldan siler; bağlantılar T.Url ile önekli. Karşılaştırma önekli adresle.
+    var currentUrl = T.Url(Model.CurrentPath);
+    string? Current(string href, bool section = false) => SiteMenu.Current(currentUrl, href, section);
+    var exploreCurrent = explorePages.Any(p => Current(T.Url($"/{p.Slug}")) != null);
+
+    var mainMenuLabel = Text("nav.main_menu", "Ana menü", "Main menu", "القائمة الرئيسية");
+    var exploreLabel = Text("nav.explore", "Keşfet", "Explore", "استكشف");
+    var menuLabel = Text("nav.menu", "Menü", "Menu", "القائمة");
+    var bookShort = Text("nav.book_short", "Rezervasyon", "Book", "احجز");
+    var languageLabel = T["nav.language"];
+    var currentLanguage = Model.Languages.FirstOrDefault(l => l.Code == T.Lang);
+    var showLanguages = Model.Languages.Count > 1;
+    var hasTopbar = !string.IsNullOrEmpty(Model.ContactPhone) || !string.IsNullOrEmpty(Model.ContactEmail);
+    var headerClass = "site-header" + (Model.OverHero ? " is-transparent" : " is-solid") + (hasTopbar ? " has-topbar" : "");
+
+    // Bağlantı listesi masaüstü menü ve telefon katmanında aynı sırada.
+    var links = new List<(string Href, string Label, bool Section, bool Contact)>
+    {
+        (homeUrl, T["nav.home"], false, false),
+        (roomsUrl, (await LodgingText.ForRequestAsync(Context, SettingService)).Label("nav.rooms", T["nav.rooms"]), true, false),
+        (contactUrl, T["nav.contact"], false, true),
+    };
+    links.AddRange(topPages.Select(p => (T.Url($"/{p.Slug}"), p.MenuTitle, false, false)));
+    var overlayIndex = 0;
+}
+
+<header class="@headerClass" id="mainNavbar" data-site-header data-variant="@renderedVariant" data-theme-variant="@Model.Variant">
+    @if (hasTopbar)
+    {
+        <div class="site-topbar">
+            <div class="container site-topbar-inner">
+                @if (!string.IsNullOrEmpty(Model.ContactPhone))
+                {
+                    <a href="tel:@Model.PhoneRaw" class="site-topbar-item">
+                        <i class="bi bi-telephone-fill" aria-hidden="true"></i>
+                        <span dir="ltr">@Model.ContactPhone</span>
+                    </a>
+                }
+                @if (!string.IsNullOrEmpty(Model.ContactEmail))
+                {
+                    <a href="mailto:@Model.ContactEmail" class="site-topbar-item">
+                        <i class="bi bi-envelope-fill" aria-hidden="true"></i>
+                        <span dir="ltr">@Model.ContactEmail</span>
+                    </a>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="site-header-bar">
+        <div class="container site-header-inner">
+            <a class="site-brand" href="@homeUrl">
+                @if (!string.IsNullOrWhiteSpace(Model.LogoUrl))
+                {
+                    <img class="site-brand-logo" src="@Model.LogoUrl" alt="@Model.SiteName" />
+                }
+                else
+                {
+                    <span class="site-brand-text">
+                        <span class="brand-iva">@Model.BrandFirst</span>
+                        @if (!string.IsNullOrWhiteSpace(Model.BrandRest))
+                        {
+                            <span class="brand-hotel">@Model.BrandRest</span>
+                        }
+                    </span>
+                }
+            </a>
+
+            <nav class="site-nav" aria-label="@mainMenuLabel">
+                <ul class="site-nav-list">
+                    @foreach (var link in links)
+                    {
+                        <li class="site-nav-item">
+                            @if (link.Contact)
+                            {
+                                <a class="site-nav-link" href="@link.Href" aria-current="@Current(link.Href, link.Section)" data-contact-page>@link.Label</a>
+                            }
+                            else
+                            {
+                                <a class="site-nav-link" href="@link.Href" aria-current="@Current(link.Href, link.Section)">@link.Label</a>
+                            }
+                        </li>
+                    }
+                    @if (explorePages.Count > 0)
+                    {
+                        <li class="site-nav-item site-dropdown" data-site-dropdown>
+                            <button type="button" class="site-nav-link site-dropdown-toggle@(exploreCurrent ? " is-current" : "")"
+                                    aria-expanded="false" aria-controls="siteExploreMenu" data-site-dropdown-toggle>
+                                <span>@exploreLabel</span><i class="bi bi-chevron-down site-dropdown-caret" aria-hidden="true"></i>
+                            </button>
+                            <ul class="site-dropdown-menu" id="siteExploreMenu" hidden>
+                                @foreach (var explorePage in explorePages)
+                                {
+                                    var href = T.Url($"/{explorePage.Slug}");
+                                    <li><a class="site-dropdown-link" href="@href" aria-current="@Current(href)">@explorePage.MenuTitle</a></li>
+                                }
+                            </ul>
+                        </li>
+                    }
+                </ul>
+            </nav>
+
+            <div class="site-header-actions">
+                @if (showLanguages)
+                {
+                    <div class="site-dropdown site-lang" data-site-dropdown>
+                        <button type="button" class="site-nav-link site-dropdown-toggle site-lang-toggle"
+                                aria-expanded="false" aria-controls="siteLangMenu" data-site-dropdown-toggle
+                                aria-label="@languageLabel: @(currentLanguage?.NativeName ?? T.Lang.ToUpperInvariant())">
+                            <span class="site-lang-flag" aria-hidden="true">@T.FlagIcon</span>
+                            <span aria-hidden="true">@T.Lang.ToUpperInvariant()</span>
+                            <i class="bi bi-chevron-down site-dropdown-caret" aria-hidden="true"></i>
+                        </button>
+                        <ul class="site-dropdown-menu site-lang-menu" id="siteLangMenu" hidden>
+                            @foreach (var lang in Model.Languages)
+                            {
+                                <li>
+                                    <a class="site-dropdown-link" href="@SiteMenu.SwitchLanguageUrl(Model.CurrentPath, T.Lang, lang.Code)"
+                                       lang="@lang.Code" hreflang="@lang.Code" aria-current="@(lang.Code == T.Lang ? "true" : null)">
+                                        <span class="site-lang-flag" aria-hidden="true">@lang.FlagIcon</span>
+                                        <span>@lang.NativeName</span>
+                                    </a>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                @if (Model.ShowPanelLink)
+                {
+                    <a class="site-nav-link site-header-extra" href="/Admin/Dashboard" data-site-panel-link>
+                        <i class="bi bi-speedometer2" aria-hidden="true"></i><span>Panel</span>
+                    </a>
+                }
+                else if (Model.ShowLoginLink)
+                {
+                    <a class="site-nav-link site-header-extra" href="@IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.Login">
+                        <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i><span>@T["common.login"]</span>
+                    </a>
+                }
+
+                <a class="site-book" href="@bookUrl">
+                    <span class="site-book-long">@T["nav.book_now"]</span>
+                    <span class="site-book-short">@bookShort</span>
+                    <span class="site-book-arrow" aria-hidden="true"><i class="bi bi-arrow-right icon-flip-rtl"></i></span>
+                </a>
+
+                <button type="button" class="site-menu-btn" aria-controls="siteOverlay" aria-expanded="false"
+                        aria-label="@menuLabel" data-site-overlay-open>
+                    <span class="site-menu-btn-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</header>
+
+@* Telefon menüsü: tam ekran katman (focus trap, Esc, dış tık; site.js). Header'ın dışında: gizlenen header'ın
+   transform'u sabit konumlu katmanı etkilemesin. *@
+<div class="site-overlay" id="siteOverlay" role="dialog" aria-modal="true" aria-label="@menuLabel" hidden data-site-overlay>
+    <div class="site-overlay-inner">
+        <div class="site-overlay-head">
+            <a class="site-overlay-brand" href="@homeUrl">@(string.IsNullOrWhiteSpace(Model.SiteName) ? T["nav.home"] : Model.SiteName)</a>
+            <button type="button" class="site-overlay-close" aria-label="@T["common.close"]" data-site-overlay-close>
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <nav class="site-overlay-nav" aria-label="@mainMenuLabel">
+            <ul class="site-overlay-list">
+                @foreach (var link in links)
+                {
+                    <li style="--i:@(overlayIndex++)"><a href="@link.Href" aria-current="@Current(link.Href, link.Section)">@link.Label</a></li>
+                }
+                @foreach (var explorePage in explorePages)
+                {
+                    var href = T.Url($"/{explorePage.Slug}");
+                    <li style="--i:@(overlayIndex++)"><a href="@href" aria-current="@Current(href)">@explorePage.MenuTitle</a></li>
+                }
+            </ul>
+        </nav>
+
+        <div class="site-overlay-foot">
+            @if (!string.IsNullOrEmpty(Model.ContactPhone))
+            {
+                <a class="site-overlay-contact" href="tel:@Model.PhoneRaw"><i class="bi bi-telephone" aria-hidden="true"></i><span dir="ltr">@Model.ContactPhone</span></a>
+            }
+            @if (!string.IsNullOrEmpty(Model.ContactEmail))
+            {
+                <a class="site-overlay-contact" href="mailto:@Model.ContactEmail"><i class="bi bi-envelope" aria-hidden="true"></i><span dir="ltr">@Model.ContactEmail</span></a>
+            }
+            @if (showLanguages)
+            {
+                <nav class="site-overlay-langs" aria-label="@languageLabel">
+                    @foreach (var lang in Model.Languages)
+                    {
+                        <a href="@SiteMenu.SwitchLanguageUrl(Model.CurrentPath, T.Lang, lang.Code)" lang="@lang.Code" hreflang="@lang.Code"
+                           aria-current="@(lang.Code == T.Lang ? "true" : null)"><span aria-hidden="true">@lang.FlagIcon</span> @lang.NativeName</a>
+                    }
+                </nav>
+            }
+            @if (Model.ShowPanelLink)
+            {
+                <a class="site-overlay-contact" href="/Admin/Dashboard"><i class="bi bi-speedometer2" aria-hidden="true"></i><span>Panel</span></a>
+            }
+            else if (Model.ShowLoginLink)
+            {
+                <a class="site-overlay-contact" href="@IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.Login"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i><span>@T["common.login"]</span></a>
+            }
+            <a class="site-book site-book-block" href="@bookUrl">
+                <span>@T["nav.book_now"]</span>
+                <span class="site-book-arrow" aria-hidden="true"><i class="bi bi-arrow-right icon-flip-rtl"></i></span>
+            </a>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,331 @@
+@using IVA.HotelManagement.Core.DTOs
+@{
+    ViewData["Title"] = "İptal ve Ön Ödeme";
+    ViewData["ActiveMenu"] = "CancellationPolicy";
+    Layout = "_AdminLayout";
+
+    var policies = ViewBag.Policies as List<CancellationPolicyDto> ?? new List<CancellationPolicyDto>();
+    var general = ViewBag.General as CancellationPolicyGeneralDto ?? new CancellationPolicyGeneralDto();
+    var preview = ViewBag.PreviewToday as ResolvedCancellationPolicyDto;
+    // Varsayılan dil dışındaki diller (sezon adı/notu ve genel not çevirileri için).
+    var translationLanguages = general.ExtraNoteTranslations;
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-cancellation-policy.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <h1 class="admin-page-title">İptal ve Ön Ödeme</h1>
+    <p class="admin-page-subtitle">
+        Sezona göre ücretsiz iptal süresi ve ön ödeme gece sayısı. Misafire rezervasyon
+        sırasında gösterilir ve rezervasyon anında (tutarıyla birlikte) dondurulur.
+        Uygun rezervasyonlarda kartla kapora bu ön ödeme tutarını tahsil eder.
+        Ön ödeme 0 gece ise kapora seçeneği sunulmaz, yalnız tam ödeme yapılabilir.
+    </p>
+    @* Bekleyen rezervasyon süreleri Finans → Ödeme Yöntemleri'nde kalır; buradan bağlantı. *@
+    <p class="admin-page-subtitle mb-0" id="pendingTimeoutsLink">
+        <i class="bi bi-clock-history me-1"></i> Ödeme beklenen rezervasyonun otomatik iptal süreleri (kart, havale, WU):
+        <a href="/Admin/PaymentMethods">Finans → Ödeme Yöntemleri → Ödeme süre aşımı</a>
+    </p>
+</div>
+
+@* Formlar sayfa yenilenmeden kaydedilir (partial-submit.js); sonuç kısa bildirim (toast) olarak gösterilir. *@
+
+<div class="alert policy-freeze-note">
+    <i class="bi bi-snow me-1"></i>
+    <strong>Buradaki değişiklikler mevcut rezervasyonları etkilemez.</strong>
+    Koşul, rezervasyon oluşturulduğu anda o rezervasyona metin olarak yazılır; misafire ne
+    söylendiyse o kalır. Yeni koşullar yalnızca bundan sonraki rezervasyonlara uygulanır.
+    <br />
+    Sistem iptal veya gelmeyen misafir durumunda <strong>kesinti tutarı hesaplamaz</strong> — koşulu gösterir
+    ve kaydeder, tahsilat kararı otele aittir.
+</div>
+
+<div class="row g-3">
+    <!-- ===== SEZONLAR ===== -->
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm mb-3" style="border-radius:12px;" id="seasonsCard" data-flash-section>
+            <div class="card-body">
+                <h6 class="fw-bold mb-1"><i class="bi bi-calendar-range me-2"></i>Sezonlar</h6>
+                <p class="text-muted mb-3" style="font-size:0.82rem;">
+                    Giriş tarihi bu aralığa düşen rezervasyonlara uygulanır. Hiçbir sezona
+                    denk gelmezse sağdaki varsayılan koşul geçerli olur.
+                </p>
+
+                @if (policies.Count == 0)
+                {
+                    <p class="text-muted" style="font-size:0.85rem;">
+                        Henüz sezon tanımlanmamış — şu an tüm rezervasyonlara varsayılan koşul uygulanıyor.
+                    </p>
+                }
+                else
+                {
+                    @* Tablo yerine kart: <form> bir <tr> içine konulamaz (tarayıcı formu tablodan
+                       dışarı taşır ve alanlar formla ilişkisiz kalır). Sezon sayısı az olduğu için
+                       kart düzeni hem geçerli hem okunaklı. *@
+                    foreach (var policy in policies)
+                    {
+                        @* Sezon satırı kendi bölümüdür: sonuç kaydedilen sezonun içinde, ekran o sezonda kalır (telefonda kart uzun). *@
+                        <form method="post" action="/Admin/CancellationPolicy/Update/@policy.Id" id="season-@policy.Id" data-flash-section
+                              data-partial-submit data-partial-targets="#seasonsCard,#policyPreview" data-partial-anchor="#season-@policy.Id"
+                              class="policy-row @(policy.IsActive ? "" : "policy-inactive")">
+                            @Html.AntiForgeryToken()
+
+                            <div class="row g-2 align-items-end">
+                                <div class="col-6 col-md-4">
+                                    <label class="form-label">Sezon adı</label>
+                                    <input name="Name" value="@policy.Name" class="form-control form-control-sm"
+                                           maxlength="100" required />
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label">Başlangıç</label>
+                                    <input name="StartDate" value="@policy.StartDate.ToString("yyyy-MM-dd")"
+                                           type="date" class="form-control form-control-sm" required />
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label">Bitiş</label>
+                                    <input name="EndDate" value="@policy.EndDate.ToString("yyyy-MM-dd")"
+                                           type="date" class="form-control form-control-sm" required />
+                                </div>
+                                <div class="col-6 col-md-2">
+                                    <label class="form-label">Sıra</label>
+                                    <input name="SortOrder" value="@policy.SortOrder" type="number"
+                                           class="form-control form-control-sm" />
+                                </div>
+
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label">Ücretsiz iptal</label>
+                                    <div class="input-group input-group-sm">
+                                        <input name="FreeCancellationDays" value="@policy.FreeCancellationDays"
+                                               type="number" min="0" max="365" class="form-control" />
+                                        <span class="input-group-text">gün</span>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label">Ön ödeme</label>
+                                    <div class="input-group input-group-sm">
+                                        <input name="PrepaymentNights" value="@policy.PrepaymentNights"
+                                               type="number" min="0" max="30" class="form-control" />
+                                        <span class="input-group-text">gece</span>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Ek açıklama</label>
+                                    <input name="Note" value="@policy.Note" class="form-control form-control-sm"
+                                           maxlength="500" placeholder="İsteğe bağlı" />
+                                </div>
+
+                                @if (policy.Translations.Count > 0)
+                                {
+                                    var missing = policy.Translations.Count(t => string.IsNullOrWhiteSpace(t.Name));
+                                    <details class="col-12 policy-translations" id="policy-translations-@policy.Id" data-policy-translations>
+                                        <summary class="small">
+                                            <i class="bi bi-translate me-1"></i> Çeviriler
+                                            @if (missing > 0)
+                                            {
+                                                <span class="badge bg-warning text-dark">@missing dilde ad eksik</span>
+                                            }
+                                        </summary>
+                                        <partial name="~/Views/Admin/CancellationPolicy/_SeasonTranslations.cshtml" model="policy.Translations" />
+                                    </details>
+                                }
+
+                                <div class="col-12 d-flex align-items-center gap-2 pt-1">
+                                    <div class="form-check form-switch mb-0">
+                                        <input class="form-check-input" type="checkbox" name="IsActive" value="true"
+                                               id="active_@policy.Id" @(policy.IsActive ? "checked" : "") />
+                                        <label class="form-check-label small" for="active_@policy.Id">Aktif</label>
+                                    </div>
+                                    <div class="ms-auto d-flex gap-2">
+                                        <button type="submit" class="btn btn-sm btn-admin-primary">
+                                            <i class="bi bi-check-lg me-1"></i> Kaydet
+                                        </button>
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"
+                                                formaction="/Admin/CancellationPolicy/Delete/@policy.Id"
+                                                formnovalidate
+                                                data-confirm="@policy.Name sezonu silinecek. Mevcut rezervasyonların koşulu değişmez. Onaylıyor musunuz?"
+                                                title="Sezonu sil" aria-label="Sezonu sil">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                    }
+                }
+            </div>
+        </div>
+
+        <!-- YENİ SEZON -->
+        <div class="card border-0 shadow-sm mb-3" style="border-radius:12px;" id="newSeasonCard" data-flash-section>
+            <div class="card-body">
+                <h6 class="fw-bold mb-3"><i class="bi bi-plus-circle me-2"></i>Yeni Sezon</h6>
+                <form method="post" action="/Admin/CancellationPolicy/Create" data-partial-submit
+                      data-partial-targets="#newSeasonCard,#seasonsCard,#policyPreview" data-partial-anchor="#newSeasonCard">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="IsActive" value="true" />
+                    <div class="row g-2">
+                        <div class="col-md-4">
+                            <label class="form-label">Sezon adı</label>
+                            <input name="Name" class="form-control form-control-sm" maxlength="100"
+                                   placeholder="Yüksek Sezon" required />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Başlangıç</label>
+                            <input name="StartDate" type="date" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Bitiş</label>
+                            <input name="EndDate" type="date" class="form-control form-control-sm" required />
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">Sıra</label>
+                            <input name="SortOrder" type="number" value="0" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Ücretsiz iptal (gün)</label>
+                            <input name="FreeCancellationDays" type="number" min="0" max="365" value="30"
+                                   class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">Ön ödeme (gece)</label>
+                            <input name="PrepaymentNights" type="number" min="0" max="30" value="3"
+                                   class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Ek açıklama</label>
+                            <input name="Note" class="form-control form-control-sm" maxlength="500"
+                                   placeholder="İsteğe bağlı" />
+                        </div>
+                        @if (translationLanguages.Count > 0)
+                        {
+                            <details class="col-12 policy-translations" id="policy-new-translations">
+                                <summary class="small"><i class="bi bi-translate me-1"></i> Çeviriler</summary>
+                                <partial name="~/Views/Admin/CancellationPolicy/_SeasonTranslations.cshtml"
+                                         model="translationLanguages.Select(l => new CancellationPolicyTranslationInput { LangCode = l.LangCode, LangName = l.LangName }).ToList()" />
+                            </details>
+                        }
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-admin-primary mt-3">
+                        <i class="bi bi-plus-lg me-1"></i> Sezon Ekle
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== GENEL KOŞULLAR ===== -->
+    <div class="col-lg-5">
+        <form method="post" action="/Admin/CancellationPolicy/SaveGeneral" id="generalTerms" data-flash-section
+              data-partial-submit data-partial-targets="#generalTerms,#policyPreview">
+            @Html.AntiForgeryToken()
+
+            <div class="card border-0 shadow-sm mb-3" style="border-radius:12px;">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3"><i class="bi bi-sliders me-2"></i>Varsayılan Koşul</h6>
+                    <p class="text-muted" style="font-size:0.8rem;">
+                        Giriş tarihi hiçbir sezona denk gelmediğinde uygulanır.
+                    </p>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label">Ücretsiz iptal (gün)</label>
+                            <input name="DefaultFreeDays" type="number" min="0" max="365"
+                                   value="@general.DefaultFreeDays" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Ön ödeme (gece)</label>
+                            <input name="DefaultPrepaymentNights" type="number" min="0" max="30"
+                                   value="@general.DefaultPrepaymentNights" class="form-control form-control-sm" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3" style="border-radius:12px;">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3"><i class="bi bi-people me-2"></i>Grup Rezervasyonu</h6>
+                    <p class="text-muted" style="font-size:0.8rem;">
+                        Eşiğe ulaşan rezervasyonlarda sezon koşulunun yerine bu iptal süresi geçerli olur.
+                        Tazminat oranı yalnızca <strong>metin olarak gösterilir</strong>, sistem tutar hesaplamaz.
+                    </p>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label">Grup eşiği (kişi)</label>
+                            <input name="GroupThreshold" type="number" min="0" max="200"
+                                   value="@general.GroupThreshold" class="form-control form-control-sm" />
+                            <small class="text-muted">0 = grup kuralı kapalı</small>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Ücretsiz iptal (gün)</label>
+                            <input name="GroupFreeDays" type="number" min="0" max="365"
+                                   value="@general.GroupFreeDays" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Kısmi iade sınırı (gün)</label>
+                            <input name="GroupPartialDays" type="number" min="0" max="365"
+                                   value="@general.GroupPartialDays" class="form-control form-control-sm" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Tazminat oranı (metin)</label>
+                            <input name="GroupCompensationText" value="@general.GroupCompensationText"
+                                   class="form-control form-control-sm" maxlength="60" placeholder="2/3" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-0 shadow-sm mb-3" style="border-radius:12px;">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3"><i class="bi bi-person-x me-2"></i>Gelmeyen Misafir ve Not</h6>
+                    <div class="mb-2">
+                        <label class="form-label">En fazla tahsil edilecek gece</label>
+                        <input name="NoShowMaxNights" type="number" min="0" max="30"
+                               value="@general.NoShowMaxNights" class="form-control form-control-sm" />
+                        <small class="text-muted">0 = bu satır hiç gösterilmez</small>
+                    </div>
+                    <div>
+                        <label class="form-label">Tüm koşullara eklenecek not</label>
+                        <textarea name="ExtraNote" rows="3" class="form-control form-control-sm"
+                                  maxlength="500" placeholder="İsteğe bağlı">@general.ExtraNote</textarea>
+                    </div>
+                    @* 04.10.2026: notun dil karşılıkları; boşsa misafire Türkçe not gösterilir. *@
+                    @for (var i = 0; i < translationLanguages.Count; i++)
+                    {
+                        var tl = translationLanguages[i];
+                        <div class="mt-2">
+                            <input type="hidden" name="ExtraNoteTranslations[@i].LangCode" value="@tl.LangCode" />
+                            <label class="form-label" for="extraNote_@tl.LangCode">Not — @tl.LangName (@tl.LangCode.ToUpperInvariant())</label>
+                            <textarea id="extraNote_@tl.LangCode" name="ExtraNoteTranslations[@i].Note" rows="2"
+                                      class="form-control form-control-sm" maxlength="500"
+                                      dir="auto"
+                                      placeholder="Boşsa Türkçe not gösterilir">@tl.Note</textarea>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-admin-primary w-100 mb-3">
+                <i class="bi bi-check-lg me-1"></i> Genel Koşulları Kaydet
+            </button>
+        </form>
+
+        <div id="policyPreview">
+        @if (preview != null)
+        {
+            <div class="card border-0 shadow-sm" style="border-radius:12px;">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-2"><i class="bi bi-eye me-2"></i>Önizleme</h6>
+                    <p class="text-muted mb-2" style="font-size:0.8rem;">
+                        Bugün, <strong>@DateTime.Today.AddDays(30).ToString("d MMMM yyyy", tr)</strong>
+                        girişli 2 kişilik bir rezervasyon yapılsaydı misafir şunu görürdü:
+                    </p>
+                    @* Razor zaten kodluyor; <pre> satır sonlarını koruyor. *@
+                    <pre class="policy-preview">@ViewBag.PreviewText</pre>
+                </div>
+            </div>
+        }
+        </div>
+    </div>
+</div>

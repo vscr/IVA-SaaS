@@ -1,0 +1,7 @@
+@model IVA.HotelManagement.Web.Controllers.PlatformRecoveryCodesViewModel
+@{ Layout = null; Context.Response.Headers["Referrer-Policy"] = "no-referrer"; Context.Response.Headers["X-Frame-Options"] = "DENY"; Context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow"; }
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" /><title>IVA Platform — Kurtarma kodları</title></head>
+<body style="font:1rem system-ui;max-width:36rem;margin:2rem auto;padding:1rem"><h1>Doğrulayıcı hazır</h1>
+<p>Kurtarma kodlarını güvenli ve çevrimdışı bir yere kaydedin. Bu ekran yalnız bir kez gösterilir. Her kod tek kullanımlıktır; kayıp cihazın yerine yeni doğrulayıcı kurulmasına izin verir. Kimseyle paylaşmayın.</p>
+<ul id="recovery-codes">@foreach (var code in Model.Codes) { <li><code>@code</code></li> }</ul>
+<p><a href="@Model.ReturnUrl">Yönetime devam et</a></p></body></html>

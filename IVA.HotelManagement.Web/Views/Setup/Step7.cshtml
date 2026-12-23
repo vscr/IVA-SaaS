@@ -1,0 +1,225 @@
+@model IVA.HotelManagement.Web.Models.Setup.SetupImagesModel
+@using IVA.HotelManagement.Core.Helpers
+@{
+    Layout = "_SetupLayout";
+}
+<p class="hint">Her görsel seçildiği anda yüklenir. JPG, PNG veya WEBP; dosya başına en fazla 10 MB. Bu adımı atlayıp görselleri sonra panelden ekleyebilirsiniz.</p>
+
+<div class="card setup-card">
+    <div class="card-body p-4">
+        <h3 class="h6 fw-bold mb-3">Logo ve tarayıcı simgesi</h3>
+        <div class="row g-4">
+            <div class="col-md-6" id="setup-logo-box">
+                <label class="form-label fw-semibold mb-1" for="setup-logo-file">Logo</label>
+                <div class="mb-2" id="setup-logo">
+                    @if (!string.IsNullOrWhiteSpace(Model.LogoUrl))
+                    {
+                        <img src="@Model.LogoUrl" alt="Logo" style="height:56px;width:auto;max-width:100%;object-fit:contain" />
+                    }
+                    else
+                    {
+                        <span class="hint">Logo yok; site adınız yazıyla gösterilir.</span>
+                    }
+                </div>
+                <form method="post" action="/Setup/Upload" enctype="multipart/form-data" class="d-flex gap-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="kind" value="logo" />
+                    <input class="form-control" type="file" name="files" accept=".jpg,.jpeg,.png,.webp" id="setup-logo-file" data-auto-upload />
+                    <noscript><button class="btn btn-outline-dark" type="submit">Yükle</button></noscript>
+                </form>
+            </div>
+            <div class="col-md-6" id="setup-favicon-box">
+                <label class="form-label fw-semibold mb-1" for="setup-favicon-file">Tarayıcı simgesi</label>
+                <div class="mb-2">
+                    @if (!string.IsNullOrWhiteSpace(Model.FaviconUrl))
+                    {
+                        <img src="@Model.FaviconUrl" alt="Simge" style="height:32px;width:32px;object-fit:contain" />
+                    }
+                    else
+                    {
+                        <span class="hint">Tarayıcı sekmesinde görünen küçük simge.</span>
+                    }
+                </div>
+                <form method="post" action="/Setup/Upload" enctype="multipart/form-data" class="d-flex gap-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="kind" value="favicon" />
+                    <input class="form-control" type="file" name="files" accept=".jpg,.jpeg,.png,.webp" id="setup-favicon-file" data-auto-upload />
+                    <noscript><button class="btn btn-outline-dark" type="submit">Yükle</button></noscript>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card setup-card" id="setup-hero-card">
+    <div class="card-body p-4">
+        <h3 class="h6 fw-bold mb-1">Ana sayfa kapak görselleri</h3>
+        <p class="hint">Ana sayfanın en üstünde dönen geniş fotoğraflar (en fazla @HeroSlides.MaxSlides).</p>
+        <div class="d-flex flex-wrap gap-2 mb-2" id="setup-hero">
+            @foreach (var slide in Model.HeroSlides)
+            {
+                <img src="@slide" alt="Kapak görseli" style="height:80px;width:140px;object-fit:cover;border-radius:10px" />
+            }
+        </div>
+        @if (Model.HeroSlides.Count < HeroSlides.MaxSlides)
+        {
+            <form method="post" action="/Setup/Upload" enctype="multipart/form-data" class="d-flex gap-2">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="kind" value="hero" />
+                <input class="form-control" type="file" name="files" multiple accept=".jpg,.jpeg,.png,.webp" aria-label="Kapak görselleri" data-auto-upload />
+                <noscript><button class="btn btn-outline-dark" type="submit">Yükle</button></noscript>
+            </form>
+        }
+    </div>
+</div>
+
+<div class="card setup-card">
+    <div class="card-body p-4">
+        <h3 class="h6 fw-bold mb-1">Oda fotoğrafları</h3>
+        <p class="hint">Bir oda tipine yüklenen fotoğraflar o tipin bütün odalarına eklenir. Odaya özel fotoğrafları sonra panelden düzenleyebilirsiniz.</p>
+        @foreach (var type in Model.TypePhotos)
+        {
+            <div class="d-flex flex-wrap align-items-center gap-3 border-top py-3" id="setup-type-photos-@type.RoomTypeId" data-type-photos="@type.RoomTypeId">
+                @if (type.CoverPath != null)
+                {
+                    <img src="@type.CoverPath" alt="@type.Name" style="height:56px;width:84px;object-fit:cover;border-radius:8px" />
+                }
+                <div class="flex-grow-1">
+                    <strong>@type.Name</strong>
+                    <div class="hint">@(type.PhotoCount == 0 ? "Fotoğraf yok" : $"{type.PhotoCount} fotoğraf")</div>
+                </div>
+                <form method="post" action="/Setup/Upload" enctype="multipart/form-data" class="d-flex gap-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="kind" value="room" />
+                    <input type="hidden" name="roomTypeId" value="@type.RoomTypeId" />
+                    <input class="form-control" type="file" name="files" multiple accept=".jpg,.jpeg,.png,.webp" aria-label="@type.Name fotoğrafları" data-auto-upload />
+                    <noscript><button class="btn btn-outline-dark" type="submit">Yükle</button></noscript>
+                </form>
+            </div>
+        }
+    </div>
+</div>
+
+<form method="post" action="/Setup/Step/7">
+    @Html.AntiForgeryToken()
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <h3 class="h6 fw-bold mb-1" id="setup-theme-title">Site teması</h3>
+            <p class="hint">Misafir sitenizin renkleri, yazı tipleri ve köşeleri temadan gelir. Hepsini sonra panelde Web Sitesi → Tema ekranından değiştirebilirsiniz.</p>
+            <div class="setup-themes" role="radiogroup" aria-labelledby="setup-theme-title">
+                @foreach (var theme in ThemeCatalog.Themes)
+                {
+                    var inputId = "setup-theme-" + theme.Id;
+                    <div class="setup-theme">
+                        <input class="setup-theme-input" type="radio" name="ThemeId" id="@inputId" value="@theme.Id"
+                               checked="@(Model.ThemeId == theme.Id)"
+                               data-primary="@theme.Light.Primary" data-accent="@theme.Light.Accent" />
+                        <label class="setup-theme-card" for="@inputId">
+                            <span class="setup-theme-swatches" aria-hidden="true">
+                                <span style="background:@theme.Light.Primary"></span>
+                                <span style="background:@theme.Light.Accent"></span>
+                                <span style="background:@theme.Light.Bg"></span>
+                            </span>
+                            <strong>@theme.Name</strong>
+                            <span class="hint d-block">@theme.Description</span>
+                            <span class="hint d-block">@theme.HeadingFont / @theme.BodyFont@(theme.DefaultMode == ThemeCatalog.ModeDark ? " · koyu" : "")</span>
+                        </label>
+                    </div>
+                }
+            </div>
+            <span asp-validation-for="ThemeId" class="text-danger small"></span>
+
+            @* Renk takımı (docs/THEME_PALETTES.md §8): varsayılan, seçili temanın takımı; tema değişince ona döner. *@
+            @{
+                var selectedPaletteId = string.IsNullOrWhiteSpace(Model.ThemePaletteId) ? Model.ThemeId : Model.ThemePaletteId;
+            }
+            <h3 class="h6 fw-bold mb-1 mt-4" id="setup-palette-title">Renk takımı</h3>
+            <p class="hint">Renkler ve açılış modu takımdan gelir; koyu takımlar site koyu modda açılır.</p>
+            <div role="radiogroup" aria-labelledby="setup-palette-title">
+                @foreach (var group in ThemeCatalog.PaletteGroups)
+                {
+                    <div class="setup-palette-group">
+                        <span class="hint setup-palette-group-name" aria-hidden="true">@group.Name</span>
+                        <div class="setup-palettes">
+                            @foreach (var palette in ThemeCatalog.Palettes.Where(p => p.Group == group.Id))
+                            {
+                                var inputId = "setup-palette-" + palette.Id;
+                                <div class="setup-palette">
+                                    <input class="setup-palette-input" type="radio" name="ThemePaletteId" id="@inputId" value="@palette.Id"
+                                           checked="@(selectedPaletteId == palette.Id)"
+                                           data-primary="@palette.Light.Primary" data-accent="@palette.Light.Accent" />
+                                    <label class="setup-palette-card" for="@inputId">
+                                        <span class="setup-palette-swatches" aria-hidden="true">
+                                            <span style="background:@palette.Light.Primary"></span>
+                                            <span style="background:@palette.Light.Accent"></span>
+                                            <span style="background:@(palette.IsDark ? palette.Dark.Bg : palette.Light.Bg)"></span>
+                                        </span>
+                                        <span>@palette.Name@(palette.IsDark ? " · koyu" : "")</span>
+                                    </label>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+            <span asp-validation-for="ThemePaletteId" class="text-danger small"></span>
+
+            <h3 class="h6 fw-bold mb-3 mt-4">Renkler</h3>
+            <div class="row g-3">
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="primary">Ana renk</label>
+                    <input class="form-control form-control-color w-100" id="primary" name="ThemeColorPrimary" type="color" value="@Model.ThemeColorPrimary" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label" for="accent">Vurgu rengi</label>
+                    <input class="form-control form-control-color w-100" id="accent" name="ThemeColorAccent" type="color" value="@Model.ThemeColorAccent" />
+                </div>
+            </div>
+        </div>
+    </div>
+    <partial name="_SetupActions" />
+</form>
+
+<style>
+    .setup-themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 0.75rem; }
+    .setup-theme { position: relative; }
+    .setup-theme-input { position: absolute; opacity: 0; inset-block-start: 1rem; inset-inline-start: 1rem; }
+    .setup-theme-card { display: block; block-size: 100%; padding: 0.9rem 1rem; border: 2px solid #dee2e6; border-radius: 12px; cursor: pointer; }
+    .setup-theme-input:checked + .setup-theme-card { border-color: #1B2A4A; box-shadow: 0 0 0 3px rgba(27, 42, 74, 0.15); }
+    .setup-theme-input:focus-visible + .setup-theme-card { outline: 3px solid #2F6690; outline-offset: 2px; }
+    .setup-theme-swatches { display: flex; gap: 0.3rem; margin-block-end: 0.5rem; }
+    .setup-theme-swatches span { inline-size: 1.6rem; block-size: 1.6rem; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.12); }
+    .setup-palette-group { margin-block-end: 0.6rem; }
+    .setup-palette-group-name { display: block; margin-block-end: 0.3rem; font-weight: 600; }
+    .setup-palettes { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.5rem; }
+    .setup-palette { position: relative; }
+    .setup-palette-input { position: absolute; opacity: 0; inset-block-start: 0.75rem; inset-inline-start: 0.75rem; }
+    .setup-palette-card { display: flex; align-items: center; gap: 0.5rem; block-size: 100%; padding-block: 0.45rem; padding-inline: 0.6rem; border: 2px solid #dee2e6; border-radius: 10px; cursor: pointer; font-size: 0.85rem; }
+    .setup-palette-input:checked + .setup-palette-card { border-color: #1B2A4A; box-shadow: 0 0 0 3px rgba(27, 42, 74, 0.15); }
+    .setup-palette-input:focus-visible + .setup-palette-card { outline: 3px solid #2F6690; outline-offset: 2px; }
+    .setup-palette-swatches { display: flex; flex: 0 0 auto; border-radius: 4px; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.12); }
+    .setup-palette-swatches span { inline-size: 0.9rem; block-size: 1.4rem; }
+</style>
+
+@section Scripts {
+    @* Dosya seçilince form gönderilir; requestSubmit submit olayını tetikler, keep-place.js yüklemeden sonra aynı karta döner. *@
+    <script src="~/js/pages/setup-upload.js" asp-append-version="true"></script>
+    <script>
+        // Tema seçilince renk takımı temanın takımına (aynı kimlik), ana ve vurgu rengi de onun değerlerine döner.
+        // Takım seçilince ana ve vurgu rengi takımın değerleri olur; otel ikisini sonra değiştirebilir.
+        function useColors(input) {
+            document.getElementById('primary').value = input.dataset.primary;
+            document.getElementById('accent').value = input.dataset.accent;
+        }
+        document.querySelectorAll('.setup-theme-input').forEach(function (input) {
+            input.addEventListener('change', function () {
+                var palette = document.getElementById('setup-palette-' + input.value);
+                if (palette) palette.checked = true;
+                useColors(input);
+            });
+        });
+        document.querySelectorAll('.setup-palette-input').forEach(function (input) {
+            input.addEventListener('change', function () { useColors(input); });
+        });
+    </script>
+}

@@ -1,0 +1,607 @@
+@model IVA.HotelManagement.Web.Infrastructure.KbsDailyBoard
+@using IVA.HotelManagement.Core.Enums
+@{
+    ViewData["Title"] = "Günlük KBS";
+    ViewData["ActiveMenu"] = "KbsDaily";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    // Günlük KBS (14.11.2026). Konaklayan kimlik bilgileri kişisel veridir: ekran yalnız yetkiliye açıktır (Staff değil).
+    // Kurallar (sayaçlar, kartın sıradaki işi, toplu bildirime girenler) KbsDailyBoard'dadır; bu görünüm yalnız çizer.
+    // Kayıtlar sayfa yenilenmeden yapılır (partial-submit.js: #kbsTop ve ilgili kart #res-{id} değişir, kart yerinde kalır);
+    // sonuç kısa bildirimdir (toast), kartın kendi durumu kayıtlı alanlardan çizilir. Betik: wwwroot/js/pages/admin-kbs-daily.js.
+    var board = Model;
+    var canEdit = (ViewBag.CanEdit as bool?) ?? false;
+    var ocrEnabled = canEdit && ((ViewBag.OcrEnabled as bool?) ?? false);
+    var kbsUnreadable = (ViewBag.KbsUnreadable as bool?) ?? false;
+    var kbsAutoNotify = (ViewBag.KbsAutoNotify as bool?) ?? false;
+    var canEditSettings = (ViewBag.CanEditSettings as bool?) ?? false;
+    var kbsEnabled = board.KbsEnabled;
+    var today = board.Today;
+    var filter = ViewBag.Filter as string;
+    var addTarget = ViewBag.AddTarget as int?;
+    var basePath = IVA.HotelManagement.Web.Controllers.Admin.ReservationManagementController.KbsDailyPath;
+    var returnUrl = basePath + (filter != null ? "?filter=" + filter : "");
+    const string settingsUrl = "/Admin/Integrations#kbs";
+    var anyAdd = canEdit && board.Cards.Any(c => c.CanAdd);
+    var tr = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+
+    string FilterUrl(string? f) => basePath + (f != null ? "?filter=" + f : "") + "#kbsSections";
+    string AddUrl(int id) => basePath + "?" + (filter != null ? "filter=" + filter + "&" : "") + "add=" + id + "#res-" + id;
+
+    var filterLabels = new Dictionary<string, string>
+    {
+        [KbsDailyBoard.FilterMissing] = "Kimlik bilgisi eksik",
+        [KbsDailyBoard.FilterEntry] = "Giriş bildirimi bekleyen",
+        [KbsDailyBoard.FilterExit] = "Çıkış bildirimi bekleyen",
+        [KbsDailyBoard.FilterFailed] = "Gönderilemeyen"
+    };
+
+    // Toplu bildirim önizlemesi: hangi oda, kaç kişi (onay penceresinde ve düğmenin altında).
+    string BatchPreview(KbsOperation op, IReadOnlyList<KbsCardView> cards)
+    {
+        var rows = cards.Select(c => (c.Room, Count: (op == KbsOperation.Exit ? c.DueExitTargets : c.EntryTargets).Count)).ToList();
+        var people = rows.Sum(x => x.Count);
+        return $"{KbsText.OperationName(op)} bildirilecek: {rows.Count} oda, {people} kişi\n"
+            + string.Join("\n", rows.Select(x => $"Oda {x.Room}: {x.Count} kişi"))
+            + $"\nToplam {people} kişi.";
+    }
+
+    string CardPreview(KbsCardView c, KbsOperation op, IReadOnlyList<KbsGuestView> guests)
+    {
+        var text = $"Oda {c.Room} · {c.Reservation.GuestName}\n{KbsText.OperationName(op)} bildirilecek: {guests.Count} kişi\n"
+            + string.Join("\n", guests.Select(g => "– " + g.DisplayName));
+        var others = c.Registered - guests.Count;
+        if (others > 0)
+            text += op == KbsOperation.Exit
+                ? $"\n{others} kişi bu bildirime girmiyor (girişi bildirilmemiş ya da çıkışı zaten bildirilmiş)."
+                : $"\n{others} kişinin girişi zaten bildirildi; tekrar gönderilmez.";
+        if (c.MissingPeople > 0) text += $"\nKimlik bilgisi eksik: {c.MissingPeople} kişi (eklenince ayrıca bildirin).";
+        return text;
+    }
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-kbs-daily.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/flatpickr/flatpickr.min.css" />
+}
+
+<div class="admin-page kbs-daily-page" id="kbsPage" data-kbs-filter="@(filter ?? "")" data-kbs-base="@basePath">
+
+    <div class="admin-page-header">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div>
+                <h1 class="admin-page-title"><i class="bi bi-clipboard-check me-1"></i> Günlük KBS</h1>
+                <p class="admin-page-subtitle">@today.ToString("dd MMMM yyyy, dddd", tr)</p>
+            </div>
+            <a href="/Admin/ReservationManagement" class="btn btn-sm btn-admin-outline">
+                <i class="bi bi-list-ul me-1"></i> Tüm Rezervasyonlar
+            </a>
+        </div>
+    </div>
+
+    @{
+        // ── Toplu bildirim formu (bekleyen işler alanında; tüm kartlar yenilenir) ──
+        async Task RenderBatchForm(KbsOperation op, IReadOnlyList<KbsCardView> cards)
+        {
+            var people = cards.Sum(c => (op == KbsOperation.Exit ? c.DueExitTargets : c.EntryTargets).Count);
+            // Gönderilemeyenler de bu düğmeyle yeniden denenir; sayaçla çelişmesin diye adı buna göre değişir.
+            var targets = cards.SelectMany(c => op == KbsOperation.Exit ? c.DueExitTargets : c.EntryTargets).ToList();
+            var retries = targets.Count(g => (op == KbsOperation.Exit ? g.Exit : g.Entry) == KbsStep.Failed);
+            var what = op == KbsOperation.Exit ? "çıkışları" : "girişleri";
+            var label = retries == 0 ? $"Bekleyen {what} bildir"
+                : retries == targets.Count ? $"Gönderilemeyen {what} yeniden dene" : $"Bekleyen ve gönderilemeyen {what} bildir";
+            <form method="post" action="/Admin/ReservationManagement/Guest/KbsSend" class="kbs-batch"
+                  data-partial-submit data-partial-targets="#kbsTop,#kbsSections" data-partial-anchor="#kbsTop" data-kbs-batch
+                  data-confirm="@BatchPreview(op, cards)" data-confirm-title="@(KbsText.OperationName(op)) bildirilsin mi?"
+                  data-confirm-ok="Bildir" data-confirm-danger="false">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="op" value="@op" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                @foreach (var c in cards)
+                {
+                    foreach (var g in op == KbsOperation.Exit ? c.DueExitTargets : c.EntryTargets)
+                    {
+                        <input type="hidden" name="guestIds" value="@g.Id" />
+                    }
+                }
+                <button type="submit" class="btn @(op == KbsOperation.Exit ? "btn-admin-outline" : "btn-admin-primary")">
+                    <i class="bi @(op == KbsOperation.Exit ? "bi-box-arrow-right" : "bi-box-arrow-in-right") me-1" aria-hidden="true"></i>
+                    @label · @cards.Count oda, @people kişi
+                </button>
+                <span class="kbs-batch-rooms">
+                    @(string.Join(" · ", cards.Select(c => $"Oda {c.Room} ({(op == KbsOperation.Exit ? c.DueExitTargets : c.EntryTargets).Count})")))
+                </span>
+            </form>
+        }
+
+        async Task RenderCounter(string key, string icon, KbsCount count)
+        {
+            var active = filter == key;
+            <a class="kbs-count kbs-count--@key @(count.Any ? "has-work" : "is-zero") @(active ? "is-active" : "")"
+               href="@FilterUrl(active ? null : key)" data-kbs-filter-link="@key" data-label="@filterLabels[key]" aria-pressed="@(active ? "true" : "false")">
+                <span class="kbs-count-label"><i class="bi @icon" aria-hidden="true"></i> @filterLabels[key]</span>
+                <span class="kbs-count-num">@count.People <small>kişi</small></span>
+                <span class="kbs-count-sub">@count.Reservations rezervasyon</span>
+            </a>
+            await Task.CompletedTask;
+        }
+    }
+
+    @* ═══ Ekranın başı: KBS bağlantısı ve bekleyen işler. Her kayıttan sonra yenilenir. ═══ *@
+    <div id="kbsTop" class="kbs-top">
+        @if (!kbsEnabled)
+        {
+            <div class="kbs-off" role="status">
+                <div class="kbs-off-text">
+                    @if (kbsUnreadable)
+                    {
+                        <strong>KBS bağlantı bilgileri okunamadı.</strong>
+                        <span>Şifreleme anahtarı değişmiş olabilir; bilgiler yeniden kaydedilene kadar KBS'ye bildirim gönderilmez.</span>
+                    }
+                    else
+                    {
+                        <strong>KBS gönderimi kapalı.</strong>
+                        <span>Konaklayanları kaydedebilirsiniz; kayıtlar bu panelde saklanır ama KBS'ye (Jandarma/Emniyet) gönderilmez. Bağlantı açılınca bekleyen kişileri "KBS girişini bildir" ile gönderirsiniz.</span>
+                    }
+                </div>
+                @if (canEditSettings)
+                {
+                    <a class="btn btn-sm btn-admin-primary kbs-off-link" href="@settingsUrl"><i class="bi bi-gear me-1" aria-hidden="true"></i> KBS ayarlarını aç</a>
+                }
+                else
+                {
+                    <span class="kbs-off-note">KBS bağlantısını otel yöneticisi açabilir.</span>
+                }
+            </div>
+        }
+
+        <section class="kbs-todo" aria-labelledby="kbsTodoTitle">
+            <h2 class="kbs-todo-title" id="kbsTodoTitle">Bekleyen işler</h2>
+            @if (board.NothingPending)
+            {
+                <p class="kbs-todo-done"><i class="bi bi-check2-circle" aria-hidden="true"></i> Bekleyen iş yok. Bugünkü kimlik bildirimleri tamam.</p>
+            }
+            <div class="kbs-counts">
+                @{ await RenderCounter(KbsDailyBoard.FilterMissing, "bi-person-vcard", board.Missing); }
+                @{ await RenderCounter(KbsDailyBoard.FilterEntry, "bi-box-arrow-in-right", board.EntryPending); }
+                @{ await RenderCounter(KbsDailyBoard.FilterExit, "bi-box-arrow-right", board.ExitPending); }
+                @{ await RenderCounter(KbsDailyBoard.FilterFailed, "bi-exclamation-octagon", board.Failed); }
+            </div>
+            <div class="kbs-filter-bar" data-kbs-filter-bar hidden="@(filter == null)">
+                <span>Gösterilen: <strong data-kbs-filter-name>@(filter != null ? filterLabels[filter] : "")</strong></span>
+                <a href="@FilterUrl(null)" data-kbs-filter-link="">Tümünü göster</a>
+            </div>
+            @if (canEdit && kbsEnabled && (board.EntryBatch.Count > 0 || board.ExitBatch.Count > 0))
+            {
+                <div class="kbs-batches">
+                    @if (board.EntryBatch.Count > 0) { await RenderBatchForm(KbsOperation.Entry, board.EntryBatch); }
+                    @if (board.ExitBatch.Count > 0) { await RenderBatchForm(KbsOperation.Exit, board.ExitBatch); }
+                </div>
+            }
+        </section>
+    </div>
+
+    @* KBS ülke listesi (ekleme formu ve pasaport satırları paylaşıyor) *@
+    <datalist id="kbsCountryList">
+        @foreach (var c in IVA.HotelManagement.Core.Helpers.KbsCountries.All)
+        {
+            <option value="@c.Name"></option>
+        }
+    </datalist>
+
+    @{
+        // ── Tek bir konaklayan ya da kartın konaklayanları için KBS bildirimi ──
+        async Task RenderSendForm(KbsCardView c, KbsOperation op, IReadOnlyList<KbsGuestView> guests, string label, string css, string? confirm)
+        {
+            <form method="post" action="/Admin/ReservationManagement/Guest/KbsSend"
+                  data-partial-submit data-partial-targets="#kbsTop,#res-@c.Id" data-partial-anchor="#res-@c.Id"
+                  data-confirm="@(confirm ?? CardPreview(c, op, guests))" data-confirm-title="@(KbsText.OperationName(op)) bildirilsin mi?"
+                  data-confirm-ok="Bildir" data-confirm-danger="false">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="op" value="@op" />
+                <input type="hidden" name="cardId" value="@c.Id" />
+                <input type="hidden" name="returnUrl" value="@returnUrl" />
+                @foreach (var g in guests)
+                {
+                    <input type="hidden" name="guestIds" value="@g.Id" />
+                }
+                <button class="btn btn-sm @css" type="submit">@label</button>
+            </form>
+        }
+
+        async Task RenderAddPanel(KbsCardView? target)
+        {
+            <section id="kbsAddPanel" class="kbs-add-panel" data-kbs-add data-res-id="@(target?.Id)" hidden="@(target == null)" aria-labelledby="kbsAddTitle">
+                <div class="kbs-add-head">
+                    <div class="kbs-add-head-text">
+                        <h3 class="kbs-add-title" id="kbsAddTitle">
+                            <i class="bi bi-person-plus" aria-hidden="true"></i>
+                            Oda <span data-kbs-add-room>@target?.Room</span> · <span data-kbs-add-guest>@target?.Reservation.GuestName</span>
+                        </h3>
+                        <div class="kbs-add-progress" data-kbs-add-progress>@target?.AddedText</div>
+                    </div>
+                    <a class="btn btn-sm btn-light kbs-add-close" href="@(returnUrl + (target != null ? "#res-" + target.Id : ""))" data-kbs-close-add aria-label="Ekleme formunu kapat"><i class="bi bi-x-lg" aria-hidden="true"></i></a>
+                </div>
+                <div class="kbs-field-hint text-success" id="kbsPrefillNote" hidden>
+                    <i class="bi bi-person-check me-1" aria-hidden="true"></i>Misafirin rezervasyonda verdiği kimlik numarası forma dolduruldu; kontrol edip kaydedin.
+                </div>
+
+                @if (ocrEnabled)
+                {
+                    @* ── Pasaport çoklu okuma: okunan, kontrol gereken ve okunamayan dosyalar ayrı listelenir ── *@
+                    <div class="kbs-ocr">
+                        <label class="form-label" for="kbsPpFiles"><i class="bi bi-passport me-1"></i> Pasaporttan oku (birden fazla seçebilirsiniz)</label>
+                        <div class="kbs-ocr-row">
+                            <input type="file" class="form-control kbs-pp-files" id="kbsPpFiles" accept="image/*,application/pdf" multiple />
+                            <button type="button" class="btn btn-admin-outline kbs-pp-btn"><i class="bi bi-magic me-1"></i> Oku</button>
+                        </div>
+                        <div class="small kbs-pp-status" aria-live="polite"></div>
+
+                        <div class="kbs-review-wrap" hidden>
+                            <p class="kbs-review-summary" data-kbs-review-summary aria-live="polite"></p>
+                            <div class="kbs-review-body">
+                                <div class="kbs-review-group" data-group="fail" hidden>
+                                    <h4 class="kbs-review-group-title is-fail">Okunamadı <span data-count></span><small>Bilgileri pasaporttan elle yazın ya da satırı kaldırın.</small></h4>
+                                    <div class="kbs-review-list"></div>
+                                </div>
+                                <div class="kbs-review-group" data-group="warn" hidden>
+                                    <h4 class="kbs-review-group-title is-warn">Kontrol gerekli <span data-count></span><small>Uyarılı alanı pasaportla karşılaştırın.</small></h4>
+                                    <div class="kbs-review-list"></div>
+                                </div>
+                                <div class="kbs-review-group" data-group="ok" hidden>
+                                    <h4 class="kbs-review-group-title is-ok">Okundu <span data-count></span></h4>
+                                    <div class="kbs-review-list"></div>
+                                </div>
+                            </div>
+                            <div class="kbs-review-actions">
+                                <button type="button" class="btn btn-admin-primary kbs-addall-btn"><i class="bi bi-plus-lg me-1"></i> Satırları kaydet</button>
+                                <button type="button" class="btn btn-outline-danger kbs-clearall-btn"><i class="bi bi-trash me-1"></i> Satırları temizle</button>
+                                <span class="small kbs-addall-status" aria-live="polite"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="kbs-add-divider"><span>veya elle ekle</span></div>
+                }
+
+                @* ── Elle ekleme ── *@
+                <form method="post" action="/Admin/ReservationManagement/Guest/Add" class="kbs-add-form" id="kbsAddForm"
+                      data-partial-submit data-partial-targets="@(target != null ? $"#kbsTop,#res-{target.Id}" : "#kbsTop")"
+                      data-partial-anchor="@(target != null ? $"#res-{target.Id}" : "#kbsTop")">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="ReservationId" class="kbs-res-id" value="@(target?.Id)" />
+                    <input type="hidden" name="returnUrl" value="@returnUrl" />
+
+                    <div class="kbs-form-grid">
+                        <div class="kbs-field">
+                            <label class="form-label" for="kbsDocType">Belge türü</label>
+                            <select class="form-select kbs-doctype" id="kbsDocType" name="DocumentType" required>
+                                <option value="3" selected>Pasaport / Belge</option>
+                                <option value="1">T.C. Kimlik No</option>
+                                <option value="2">Yabancı Kimlik No</option>
+                            </select>
+                        </div>
+
+                        <div class="kbs-field">
+                            <label class="form-label" for="kbsDocNumber">Kimlik / Belge No</label>
+                            <input class="form-control kbs-docnumber" id="kbsDocNumber" name="DocumentNumber" required maxlength="30" autocomplete="off" inputmode="text" />
+                        </div>
+
+                        @if (ocrEnabled)
+                        {
+                            <div class="kbs-field kbs-tc-field" style="display:none;">
+                                <label class="form-label">Kimlikten TC No oku</label>
+                                <div class="kbs-ocr-row">
+                                    <input type="file" class="form-control kbs-tc-file" accept="image/*,application/pdf" aria-label="Kimlik kartı ön yüzü" />
+                                    <button type="button" class="btn btn-admin-outline kbs-tc-btn" title="Kimlik ön yüzünü oku" aria-label="Kimlik ön yüzünü oku"><i class="bi bi-magic"></i></button>
+                                </div>
+                                <div class="small kbs-tc-status"></div>
+                            </div>
+                        }
+
+                        <div class="kbs-field kbs-name-field">
+                            <label class="form-label" for="kbsFirstName">Ad</label>
+                            <input class="form-control kbs-firstname" id="kbsFirstName" name="FirstName" maxlength="80" />
+                        </div>
+
+                        <div class="kbs-field kbs-name-field">
+                            <label class="form-label" for="kbsLastName">Soyad</label>
+                            <input class="form-control kbs-lastname" id="kbsLastName" name="LastName" maxlength="80" />
+                        </div>
+
+                        <div class="kbs-field kbs-foreign-field" style="display:none;">
+                            <label class="form-label" for="kbsCountry">Uyruk / Ülke</label>
+                            <input class="form-control kbs-country-search" id="kbsCountry" list="kbsCountryList" placeholder="Ülke ara (ör. GERMANY)" autocomplete="off" spellcheck="false" />
+                            <input type="hidden" name="CountryCode" class="kbs-country-code" />
+                            <div class="kbs-field-error kbs-country-error" style="display:none;">Listeden geçerli bir ülke seçin.</div>
+                        </div>
+
+                        <div class="kbs-field kbs-passport-field" style="display:none;">
+                            <label class="form-label" for="kbsBirth">Doğum Tarihi</label>
+                            <input class="form-control js-birthdate" id="kbsBirth" type="text" name="BirthDate" placeholder="gg.aa.yyyy" autocomplete="off" inputmode="numeric" />
+                        </div>
+
+                        <div class="kbs-field">
+                            <label class="form-label" for="kbsPhone">Telefon <span class="text-muted">(isteğe bağlı)</span></label>
+                            <input class="form-control" id="kbsPhone" name="Phone" maxlength="20" inputmode="tel" />
+                        </div>
+
+                        <div class="kbs-field">
+                            <label class="form-label" for="kbsPlate">Plaka <span class="text-muted">(isteğe bağlı)</span></label>
+                            <input class="form-control" id="kbsPlate" name="VehiclePlate" maxlength="20" />
+                        </div>
+                    </div>
+
+                    <button class="btn btn-admin-primary kbs-submit" type="submit">
+                        <i class="bi bi-check-lg me-1"></i> Konaklayanı kaydet
+                    </button>
+                </form>
+            </section>
+        }
+
+        // ── Rezervasyon kartı: oda, kimlik durumu, son KBS sonucu, sıradaki işlem, konaklayanlar ──
+        async Task RenderCard(KbsCardView c, string tone)
+        {
+            var r = c.Reservation;
+            var flags = string.Join(" ", c.Flags);
+            var hint = c.Hint(canEdit, kbsAutoNotify);
+
+            <article class="kbs-card kbs-card--@tone @(c.FailedCount > 0 ? "has-fail" : "") @(c.AllDone ? "is-done" : "")" id="res-@c.Id"
+                     data-res-id="@c.Id" data-flags="@flags" data-room="@c.Room" data-guest-name="@r.GuestName"
+                     data-expected="@c.Expected" data-registered="@c.Registered" data-can-add="@(c.CanAdd ? "1" : "0")"
+                     hidden="@(!KbsDailyBoard.Matches(c, filter))" tabindex="-1">
+                <div class="kbs-card-head">
+                    <span class="kbs-room" title="Oda">@c.Room</span>
+                    <div class="kbs-card-main">
+                        <div class="kbs-guest-title">@r.GuestName</div>
+                        <div class="kbs-card-meta">
+                            <span>@r.CheckInDate.ToString("dd.MM") → @r.CheckOutDate.ToString("dd.MM")</span>
+                            <span>@r.GuestCount kişi</span>
+                            <span>@r.Status</span>
+                        </div>
+                    </div>
+                    <a href="/Admin/ReservationManagement/Detail/@c.Id" class="kbs-detail-link" title="Rezervasyon detayı" aria-label="Rezervasyon detayı">
+                        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                    </a>
+                </div>
+
+                <div class="kbs-card-status">
+                    <span class="kbs-chip @(c.MissingPeople > 0 ? "is-wait" : "is-ok")" data-kbs-added>
+                        <i class="bi bi-person-vcard" aria-hidden="true"></i> Kimlik: @c.AddedText
+                    </span>
+                    @if (c.ResultText is { } result)
+                    {
+                        <span class="kbs-chip @(c.FailedCount > 0 ? "is-fail" : "is-ok")" data-kbs-result>
+                            <i class="bi @(c.FailedCount > 0 ? "bi-exclamation-octagon" : "bi-check2-circle")" aria-hidden="true"></i> @result
+                        </span>
+                    }
+                </div>
+
+                @if (c.Primary != KbsPrimaryAction.None || hint != null)
+                {
+                    <div class="kbs-next">
+                        @switch (c.Primary)
+                        {
+                            case KbsPrimaryAction.AddGuest:
+                                <a class="btn btn-sm btn-admin-primary" href="@AddUrl(c.Id)" data-kbs-open-add="@c.Id">
+                                    <i class="bi bi-person-plus me-1" aria-hidden="true"></i> Konaklayan ekle (@c.Registered/@c.Expected)
+                                </a>
+                                break;
+                            case KbsPrimaryAction.Entry:
+                                await RenderSendForm(c, KbsOperation.Entry, c.EntryTargets,
+                                    c.EntryTargets.Count > 1 ? $"KBS girişini bildir · {c.EntryTargets.Count} kişi" : "KBS girişini bildir",
+                                    "btn-admin-primary", null);
+                                break;
+                            case KbsPrimaryAction.Exit:
+                                await RenderSendForm(c, KbsOperation.Exit, c.DueExitTargets,
+                                    c.DueExitTargets.Count > 1 ? $"KBS çıkışını bildir · {c.DueExitTargets.Count} kişi" : "KBS çıkışını bildir",
+                                    "btn-admin-primary", null);
+                                break;
+                            case KbsPrimaryAction.CheckIn:
+                                <form method="post" action="/Admin/ReservationManagement/UpdateStatus"
+                                      data-partial-submit data-partial-targets="#kbsTop,#res-@c.Id" data-partial-anchor="#res-@c.Id"
+                                      data-confirm="@($"Oda {c.Room} · {r.GuestName}: misafirin girişi yapılsın mı? Rezervasyon 'Giriş Yapıldı' olur." + (kbsEnabled && kbsAutoNotify && c.Registered > 0 ? " Kaydedilen konaklayanların KBS girişi otomatik bildirilir." : ""))"
+                                      data-confirm-title="Giriş yapılsın mı?" data-confirm-ok="Girişini yap" data-confirm-danger="false">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@c.Id" />
+                                    <input type="hidden" name="newStatus" value="@((int)ReservationStatus.CheckedIn)" />
+                                    <button class="btn btn-sm btn-admin-primary" type="submit"><i class="bi bi-door-open me-1" aria-hidden="true"></i> Girişini yap</button>
+                                </form>
+                                break;
+                        }
+                        @if (c.Primary == KbsPrimaryAction.AddGuest && c.EntryTargets.Count > 0)
+                        {
+                            await RenderSendForm(c, KbsOperation.Entry, c.EntryTargets,
+                                $"Eklenenlerin KBS girişini bildir · {c.EntryTargets.Count} kişi", "btn-admin-outline", null);
+                        }
+                        @if (c.Primary != KbsPrimaryAction.AddGuest && c.CanAdd)
+                        {
+                            <a class="btn btn-sm btn-link kbs-add-more" href="@AddUrl(c.Id)" data-kbs-open-add="@c.Id"><i class="bi bi-plus-lg" aria-hidden="true"></i> Konaklayan ekle</a>
+                        }
+                        @if (hint != null)
+                        {
+                            <p class="kbs-hint">@hint</p>
+                        }
+                    </div>
+                }
+                else if (c.CanAdd)
+                {
+                    <div class="kbs-next">
+                        <a class="btn btn-sm btn-link kbs-add-more" href="@AddUrl(c.Id)" data-kbs-open-add="@c.Id"><i class="bi bi-plus-lg" aria-hidden="true"></i> Konaklayan ekle</a>
+                    </div>
+                }
+
+                @if (c.Guests.Count > 0)
+                {
+                    <ul class="kbs-guest-list">
+                        @foreach (var g in c.Guests)
+                        {
+                            var guest = g.Guest;
+                            var country = guest.CountryCode == "TURKIYE" ? "Türkiye"
+                                : IVA.HotelManagement.Core.Helpers.KbsCountries.NameByCode(guest.CountryCode) ?? guest.CountryCode;
+                            var next = g.NextStep;
+                            var retryOp = g.FailedOperation;
+                            var canRetry = retryOp == KbsOperation.Entry ? c.EntryAllowed && g.CanSendEntry
+                                : retryOp == KbsOperation.Exit && c.ExitAllowed && g.CanSendExit;
+                            var single = new[] { g };
+
+                            <li class="kbs-guest-row @(g.Failed ? "is-failed" : "")" id="guest-@g.Id">
+                                <div class="kbs-guest-info">
+                                    <span class="kbs-guest-name">@g.DisplayName</span>
+                                    <span class="kbs-guest-sub">
+                                        @guest.MaskedDocumentNumber
+                                        @if (!string.IsNullOrWhiteSpace(country))
+                                        {
+                                            <text>· @country</text>
+                                        }
+                                    </span>
+                                </div>
+
+                                <div class="kbs-steps">
+                                    <span class="kbs-status @KbsGuestView.StepClass(g.Entry)">@g.EntryText</span>
+                                    <span class="kbs-status @KbsGuestView.StepClass(g.Exit)">@g.ExitText(r.CheckOutDate)</span>
+                                </div>
+
+                                @if (g.Failed && next != null)
+                                {
+                                    <div class="kbs-guest-error">
+                                        <div><strong>@(retryOp == KbsOperation.Exit ? "Çıkış" : "Giriş") gönderilemedi.</strong> @guest.KbsLastMessage</div>
+                                        <div class="kbs-next-step">
+                                            <i class="bi bi-arrow-right-circle" aria-hidden="true"></i>
+                                            <span>Ne yapmalı: @next.Text</span>
+                                            @if (next.NeedsSettings && canEditSettings)
+                                            {
+                                                <a href="@settingsUrl">KBS ayarlarını aç</a>
+                                            }
+                                            else if (next.NeedsSettings)
+                                            {
+                                                <span>Ayarları otel yöneticisi düzeltebilir.</span>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+
+                                <div class="kbs-guest-actions">
+                                    @if (g.Failed && canRetry)
+                                    {
+                                        await RenderSendForm(c, retryOp!.Value, single, "Tekrar dene", "btn-admin-primary",
+                                            $"Oda {c.Room}: {g.DisplayName} için {KbsText.OperationName(retryOp.Value)} yeniden gönderilsin mi?");
+                                    }
+                                    else
+                                    {
+                                        if (c.EntryAllowed && g.CanSendEntry && !(c.Primary == KbsPrimaryAction.Entry && c.EntryTargets.Count == 1))
+                                        {
+                                            await RenderSendForm(c, KbsOperation.Entry, single, "KBS girişini bildir", "btn-admin-outline",
+                                                $"Oda {c.Room}: {g.DisplayName} için KBS girişi bildirilsin mi?");
+                                        }
+                                        if (c.ExitAllowed && g.CanSendExit && !(c.Primary == KbsPrimaryAction.Exit && c.DueExitTargets.Count == 1))
+                                        {
+                                            await RenderSendForm(c, KbsOperation.Exit, single, "KBS çıkışını bildir", "btn-admin-outline",
+                                                $"Oda {c.Room}: {g.DisplayName} için KBS çıkışı bildirilsin mi?" + (c.ExitDue ? "" : " Çıkış günü henüz gelmedi (erken çıkış)."));
+                                        }
+                                    }
+                                    @if (canEdit && kbsEnabled && guest.KbsEntryAt != null && guest.KbsExitAt == null)
+                                    {
+                                        <form method="post" action="/Admin/ReservationManagement/Guest/KbsUpdate"
+                                              data-partial-submit data-partial-targets="#kbsTop,#res-@c.Id" data-partial-anchor="#res-@c.Id"
+                                              data-confirm="Bu konaklayanın KBS kaydı güncel bilgilerle güncellensin mi?" data-confirm-danger="false">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="guestId" value="@g.Id" />
+                                            <input type="hidden" name="cardId" value="@c.Id" />
+                                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                            <button class="btn btn-sm btn-outline-secondary" type="submit" title="KBS'te güncelle" aria-label="KBS'te güncelle"><i class="bi bi-arrow-repeat"></i></button>
+                                        </form>
+                                    }
+                                    @if (canEdit && (guest.KbsEntryAt == null || guest.KbsExitAt != null))
+                                    {
+                                        <form method="post" action="/Admin/ReservationManagement/Guest/Delete"
+                                              data-partial-submit data-partial-targets="#kbsTop,#res-@c.Id" data-partial-anchor="#res-@c.Id"
+                                              data-confirm="@($"Oda {c.Room}: {g.DisplayName} konaklayanlardan silinsin mi?")">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="guestId" value="@g.Id" />
+                                            <input type="hidden" name="cardId" value="@c.Id" />
+                                            <input type="hidden" name="returnUrl" value="@returnUrl" />
+                                            <button class="btn btn-sm btn-outline-danger" type="submit" title="Sil" aria-label="Konaklayanı sil"><i class="bi bi-trash"></i></button>
+                                        </form>
+                                    }
+                                </div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </article>
+        }
+
+        // ── Bölüm: başlık + odaya göre gruplu kartlar ──
+        // Not: "RenderSection" adı RazorPage'in kendi metodunu gölgelediği için RenderBucket.
+        async Task RenderBucket(string id, string icon, string title, List<KbsCardView> items, string tone, string emptyText)
+        {
+            var visible = items.Count(c => KbsDailyBoard.Matches(c, filter));
+            <section id="@id" class="kbs-section kbs-section--@tone">
+                <h2 class="kbs-section-title">
+                    <i class="bi @icon" aria-hidden="true"></i>
+                    <span>@title</span>
+                    <span class="kbs-section-count">@items.Count</span>
+                </h2>
+
+                @if (items.Count == 0)
+                {
+                    <div class="kbs-section-empty">@emptyText</div>
+                }
+                else
+                {
+                    <div class="kbs-section-empty kbs-filter-empty" hidden="@(visible > 0)">Bu bölümde seçili işe uyan kayıt yok.</div>
+                    foreach (var group in items.GroupBy(c => new { c.Reservation.RoomCode, c.Reservation.RoomName }).OrderBy(g => g.Key.RoomCode))
+                    {
+                        <div class="kbs-room-group">
+                            @if (group.Count() > 1)
+                            {
+                                <div class="kbs-room-group-title">Oda @group.Key.RoomCode — @group.Key.RoomName</div>
+                            }
+                            @foreach (var c in group.OrderBy(x => x.Reservation.CheckInDate))
+                            {
+                                <div class="kbs-card-wrap" data-res-wrap="@c.Id">
+                                    @{ await RenderCard(c, tone); }
+                                    <div class="kbs-add-slot" data-add-slot="@c.Id">
+                                        @if (anyAdd && addTarget == c.Id) { await RenderAddPanel(c); }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </section>
+        }
+    }
+
+    <div id="kbsSections" class="kbs-sections">
+        @{ await RenderBucket("in-house", "bi-house-check", "Şu An Konaklayanlar", board.Stay.ToList(), "stay", "Şu anda konaklayan misafir yok."); }
+        @{ await RenderBucket("arrivals", "bi-box-arrow-in-right", "Giriş Yapılacaklar", board.Arrivals.ToList(), "arrival", "Bugün giriş yapacak rezervasyon yok."); }
+        @{ await RenderBucket("departures", "bi-box-arrow-right", "Çıkış Yapılacaklar", board.Departures.ToList(), "departure", "Bugün çıkış yapacak rezervasyon yok."); }
+    </div>
+
+    @* Ekleme formunun yeri: bir kartta açık değilken burada gizli durur; "Konaklayan ekle" onu kartın altına taşır. *@
+    <div id="kbsAddHome" hidden>
+        @if (anyAdd && addTarget == null) { await RenderAddPanel(null); }
+    </div>
+
+    <script type="application/json" id="kbsDailyData">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(new
+    {
+        countries = IVA.HotelManagement.Core.Helpers.KbsCountries.All.ToDictionary(c => c.Name, c => c.Code),
+        // 06.10.2026: konaklayanı olmayan rezervasyonda misafirin rezervasyonda verdiği kimlik no (rezervasyon kimliği → belge).
+        prefill = ((ViewBag.IdentityPrefill as Dictionary<int, (GuestDocumentType Type, string Number)>) ?? new())
+            .ToDictionary(p => p.Key.ToString(), p => new
+            {
+                t = (int)p.Value.Type,
+                n = p.Value.Number,
+                name = board.Find(p.Key)?.Reservation.GuestName,
+                phone = board.Find(p.Key)?.Reservation.GuestPhone
+            })
+    }))</script>
+</div>
+
+@section Scripts {
+<script src="~/lib/flatpickr/flatpickr.min.js"></script>
+<script src="~/lib/flatpickr/l10n/tr.js"></script>
+<script src="~/js/pages/admin-kbs-daily.js" asp-append-version="true"></script>
+}

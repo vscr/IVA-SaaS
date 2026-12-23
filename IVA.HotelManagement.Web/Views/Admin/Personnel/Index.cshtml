@@ -1,0 +1,130 @@
+@using IVA.HotelManagement.Core.Entities
+@using IVA.HotelManagement.Web.Services
+@model IReadOnlyList<TenantPersonnelMember>
+@{
+    ViewData["Title"] = "Personel ve Yetkiler";
+    ViewData["ActiveMenu"] = "Personnel";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["PanelLists"] = true; // telefonda etiketli kart (panel-lists.css)
+
+    // Hedefe özgü ekran; Heritage "Tanım Listeleri" düzeniyle (ekleme kartı + table-card/admin-table liste) gözden geçirildi.
+    string RoleText(TenantRole role) => role switch
+    {
+        TenantRole.Owner => "Sahip",
+        TenantRole.Administrator => "Yönetici",
+        _ => "Personel"
+    };
+}
+
+<div class="admin-page-header">
+    <h1 class="admin-page-title">Personel ve Yetkiler</h1>
+    <p class="admin-page-subtitle">Bu otelin yönetici ve personel üyeliklerini yönetin.</p>
+</div>
+
+
+<form asp-controller="Personnel" asp-action="Add" method="post" class="table-card lookup-add">
+    @Html.AntiForgeryToken()
+    <div class="lookup-add-title"><i class="bi bi-person-plus me-1"></i> Personel ekle</div>
+    <p class="text-muted" style="font-size:0.82rem;margin-bottom:0.75rem;">
+        Yeni hesap için şifre girin. Mevcut bir hesabı bağlamak için seçeneği işaretleyin ve şifreyi boş bırakın; o hesabın şifresi değişmez.
+    </p>
+    <div class="row g-2 align-items-end">
+        <div class="col-md-6 col-lg-3">
+            <label for="fullName" class="form-label small">Ad soyad *</label>
+            <input id="fullName" name="FullName" class="form-control form-control-sm" maxlength="100" required />
+        </div>
+        <div class="col-md-6 col-lg-3">
+            <label for="email" class="form-label small">E-posta *</label>
+            <input id="email" name="Email" type="email" class="form-control form-control-sm" required />
+        </div>
+        <div class="col-md-6 col-lg-2">
+            <label for="password" class="form-label small">Yeni hesap şifresi</label>
+            <input id="password" name="NewPassword" type="password" class="form-control form-control-sm" minlength="@IVA.HotelManagement.Web.Security.PasswordPolicy.MinimumLength" placeholder="@IVA.HotelManagement.Web.Security.PasswordPolicy.Help" autocomplete="new-password" />
+        </div>
+        <div class="col-md-6 col-lg-2">
+            <label for="role" class="form-label small">Rol</label>
+            <select id="role" name="Role" class="form-select form-select-sm">
+                <option value="Staff">Personel</option>
+                <option value="Administrator">Yönetici</option>
+            </select>
+        </div>
+        <div class="col-lg-2">
+            <button type="submit" class="btn btn-sm btn-admin-primary w-100"><i class="bi bi-plus-lg me-1"></i> Ekle</button>
+        </div>
+        <div class="col-12">
+            <div class="form-check mb-0">
+                <input id="linkExisting" name="LinkExistingAccount" value="true" type="checkbox" class="form-check-input" />
+                <label for="linkExisting" class="form-check-label" style="font-size:0.82rem;">Mevcut hesabı bu otele bağla (şifreyi boş bırak)</label>
+            </div>
+        </div>
+    </div>
+</form>
+
+<div class="table-card">
+    <div class="table-responsive">
+        <table class="admin-table panel-list-table">
+            <thead>
+                <tr>
+                    <th>Ad soyad</th>
+                    <th>E-posta</th>
+                    <th style="width:16rem;">Rol</th>
+                    <th style="width:6.5rem;">Durum</th>
+                    <th style="width:10rem;"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-muted">Henüz üye yok.</td></tr>
+                }
+                @foreach (var member in Model)
+                {
+                    <tr>
+                        <td class="fw-semibold list-card-title">@member.FullName</td>
+                        <td data-label="E-posta">@member.Email</td>
+                        <td data-label="Rol">
+                            @if (member.Role == TenantRole.Owner)
+                            {
+                                <span>@RoleText(member.Role)</span>
+                            }
+                            else
+                            {
+                                <form asp-controller="Personnel" asp-action="SetRole" method="post" class="d-flex gap-2">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="userId" value="@member.UserId" />
+                                    <select name="role" class="form-select form-select-sm" aria-label="@member.FullName için rol">
+                                        <option value="Administrator" selected="@(member.Role == TenantRole.Administrator)">Yönetici</option>
+                                        <option value="Staff" selected="@(member.Role == TenantRole.Staff)">Personel</option>
+                                    </select>
+                                    <button class="btn btn-sm btn-admin-outline" type="submit">Kaydet</button>
+                                </form>
+                            }
+                        </td>
+                        <td data-label="Durum">
+                            <span class="status-badge @(member.IsActive ? "confirmed" : "cancelled")">@(member.IsActive ? "Aktif" : "Pasif")</span>
+                        </td>
+                        <td class="text-end list-card-actions">
+                            @if (member.Role != TenantRole.Owner)
+                            {
+                                <form asp-controller="Personnel" asp-action="SetActive" method="post"
+                                      data-confirm="@(member.IsActive ? "Bu üye devre dışı bırakılsın mı? Panele giriş yapamaz." : null)">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="userId" value="@member.UserId" />
+                                    <input type="hidden" name="active" value="@(!member.IsActive)" />
+                                    <button class="btn btn-sm @(member.IsActive ? "btn-outline-danger" : "btn-admin-outline")" type="submit">@(member.IsActive ? "Devre dışı bırak" : "Etkinleştir")</button>
+                                </form>
+                                <form asp-controller="Personnel" asp-action="Delete" method="post" class="mt-1"
+                                      data-confirm-title="Personeli sil" data-confirm-ok="Sil" data-confirm-danger="true"
+                                      data-confirm="@member.FullName personel listesinden silinsin mi? Panele bir daha giriş yapamaz; geçmiş kayıtlardaki adı korunur. Bu işlem geri alınamaz.">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="userId" value="@member.UserId" />
+                                    <button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-trash me-1" aria-hidden="true"></i>Sil</button>
+                                </form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

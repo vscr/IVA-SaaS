@@ -1,0 +1,16 @@
+.source-form { max-width: 720px; }
+.source-options { display: grid; gap: 12px; margin-bottom: 16px; }
+.source-option {
+    display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; margin: 0;
+    background: #fff; border: 1px solid #dee2e6; border-radius: 10px; cursor: pointer;
+}
+.source-option:has(input:checked) { border-color: #1B2A4A; box-shadow: 0 0 0 1px #1B2A4A; }
+.source-option.is-disabled { background: #f8f9fa; cursor: not-allowed; }
+.source-option .form-check-input { flex: none; margin-top: 4px; }
+.source-icon { flex: none; font-size: 1.1rem; color: #1B2A4A; }
+.source-text { display: grid; gap: 2px; min-width: 0; }
+.source-title { font-weight: 600; }
+.source-detail { font-size: 0.85rem; color: #6c757d; overflow-wrap: anywhere; }
+.source-detail.text-danger { color: #b02a37; }
+.source-warning { font-size: 0.88rem; }
+.source-links { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 24px; font-size: 0.88rem; }

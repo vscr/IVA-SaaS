@@ -1,0 +1,79 @@
+/* Çerez onay bandı (01.10.2026) — _CookieConsent; misafir sitesi ve rezervasyon wizardı. */
+.cookie-consent {
+    position: fixed;
+    inset-inline: 1rem;
+    bottom: 1rem;
+    z-index: 1080;
+    max-width: 44rem;
+    margin-inline: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1rem;
+    padding: 1rem 1.25rem;
+    /* Tema değişkenleri (_ThemeHead); koyu modda zemin ve metin temanın koyu paletinden gelir. */
+    background: var(--iva-surface, #fff);
+    color: var(--iva-text, #212529);
+    border: 1px solid var(--iva-border, rgba(0, 0, 0, 0.12));
+    border-radius: var(--iva-card-radius, 0.75rem);
+    box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.18);
+}
+
+.cookie-consent[hidden] { display: none; }
+
+.cookie-consent-body { flex: 1 1 20rem; min-width: 0; }
+
+.cookie-consent-title {
+    margin: 0 0 0.25rem;
+    font-weight: 600;
+    font-size: 0.95rem;
+}
+
+.cookie-consent-text {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.45;
+}
+
+.cookie-consent-text a { text-decoration: underline; }
+
+.cookie-consent-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-inline-start: auto;
+}
+
+.cookie-consent-actions .btn {
+    min-height: 44px;
+    min-width: 6.5rem;
+    border-radius: var(--iva-btn-radius, 0.25rem);
+}
+
+.cookie-consent-actions .btn-primary,
+.cookie-consent-actions .btn-primary:hover,
+.cookie-consent-actions .btn-primary:focus-visible {
+    background: var(--iva-accent, #0d6efd);
+    border-color: var(--iva-accent, #0d6efd);
+    color: var(--iva-accent-ink, #fff);
+}
+
+.cookie-consent-actions .btn-primary:hover { filter: brightness(0.95); }
+
+.cookie-consent-actions .btn-outline-secondary {
+    color: var(--iva-text, #6c757d);
+    border-color: var(--iva-border, #6c757d);
+}
+
+.cookie-consent-actions .btn-outline-secondary:hover,
+.cookie-consent-actions .btn-outline-secondary:focus-visible {
+    background: color-mix(in srgb, var(--iva-text, #6c757d) 8%, transparent);
+    color: var(--iva-text, #6c757d);
+}
+
+.cookie-consent-text a { color: var(--iva-accent-text, inherit); }
+
+@media (max-width: 575.98px) {
+    .cookie-consent { inset-inline: 0.5rem; bottom: 0.5rem; }
+    .cookie-consent-actions { width: 100%; }
+    .cookie-consent-actions .btn { flex: 1 1 0; }
+}

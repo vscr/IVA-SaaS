@@ -1,0 +1,69 @@
+@model GalleryGridModel
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@*
+    25.09.2026: Galeri ızgarası — ana sayfa ve galeri sayfası ortak. Düzen 9'luk döngü:
+    4 sütun (yatay 4:3) → 3 sütun (dikey 4:5) → 2 sütun (geniş). Üzerine gelince koyu katman
+    + "+" simgesi, tıklayınca büyütme (cms-gallery.js, img[data-full]).
+    Ölçüler Heritage'la aynı; görsel varyant servisi taşınana kadar MediaUrl kaynak yolu döndürür.
+*@
+@{
+    // Satırlar sırayla 4-3-2 fotoğraf alır. Son satır eksik kalırsa (fotoğraf sayısı 9'un katı
+    // değil) o satırdakiler 12 sütunu eşit paylaşır — ızgarada boşluk kalmaz.
+    var rowSizes = new[] { 4, 3, 2 };
+    var spans = new List<int>();
+    var rowIndex = 0;
+    while (spans.Count < Model.Images.Count)
+    {
+        var size = rowSizes[rowIndex++ % rowSizes.Length];
+        var inRow = Math.Min(size, Model.Images.Count - spans.Count);
+        spans.AddRange(Enumerable.Repeat(12 / inRow, inRow));
+    }
+}
+<div class="gallery-grid">
+    @for (var i = 0; i < Model.Images.Count; i++)
+    {
+        var image = Model.Images[i];
+        var slot = i % 9;
+        var shape = slot < 4 ? "is-quarter" : slot < 7 ? "is-third" : "is-half";
+        var span = spans[i];
+        var (src, srcset, sizes, w, h) = shape switch
+        {
+            "is-quarter" => (MediaUrl.Image(image.FilePath, 640, 480),
+                             $"{MediaUrl.Image(image.FilePath, 480, 320)} 480w, {MediaUrl.Image(image.FilePath, 640, 480)} 640w",
+                             "(max-width: 575px) 100vw, (max-width: 991px) 50vw, 25vw", 640, 480),
+            "is-third" => (MediaUrl.Image(image.FilePath, 720, 900),
+                           $"{MediaUrl.Image(image.FilePath, 480, 600)} 480w, {MediaUrl.Image(image.FilePath, 720, 900)} 720w",
+                           "(max-width: 575px) 100vw, (max-width: 991px) 50vw, 33vw", 720, 900),
+            _ => (MediaUrl.Image(image.FilePath, 960, 600),
+                  $"{MediaUrl.Image(image.FilePath, 960, 600)} 960w, {MediaUrl.Image(image.FilePath, 1280, 720)} 1280w",
+                  "(max-width: 991px) 100vw, 50vw", 960, 600)
+        };
+        <figure class="cms-gallery-item gallery-card @shape" style="--span:@span" data-reveal="up">
+            <img src="@src" srcset="@srcset" sizes="@sizes" width="@w" height="@h"
+                 alt="@(image.AltText ?? Model.FallbackAlt)"
+                 loading="@(i < Model.EagerCount ? "eager" : "lazy")" decoding="async"
+                 data-full="@MediaUrl.Image(image.FilePath, 1920, 1200)"
+                 data-caption="@image.Caption" />
+            <span class="gallery-card-plus" aria-hidden="true"><i class="bi bi-plus-lg"></i></span>
+            @if (Model.ShowCaptions && !string.IsNullOrWhiteSpace(image.Caption))
+            {
+                <figcaption>@image.Caption</figcaption>
+            }
+        </figure>
+    }
+</div>
+
+<div class="cms-lightbox" id="cmsLightbox" role="dialog" aria-modal="true" aria-label="@Model.FallbackAlt" hidden>
+    <button type="button" class="cms-lightbox-close" aria-label="@T["common.close"]">
+        <i class="bi bi-x-lg"></i>
+    </button>
+    <button type="button" class="cms-lightbox-nav prev" aria-label="@T["common.previous"]">
+        <i class="bi bi-chevron-left icon-flip-rtl"></i>
+    </button>
+    <button type="button" class="cms-lightbox-nav next" aria-label="@T["common.next"]">
+        <i class="bi bi-chevron-right icon-flip-rtl"></i>
+    </button>
+    <img src="" alt="" id="cmsLightboxImg" />
+    <div class="cms-lightbox-caption" id="cmsLightboxCaption"></div>
+    <div class="cms-lightbox-counter" id="cmsLightboxCounter" aria-live="polite"></div>
+</div>

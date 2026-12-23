@@ -1,0 +1,104 @@
+@using IVA.HotelManagement.Core.Entities
+@using IVA.HotelManagement.Infrastructure.Services.Tenancy
+@using IVA.HotelManagement.Web.Controllers
+@using IVA.HotelManagement.Web.Infrastructure
+@model PlatformLead
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = $"{Model.HotelName} — İletişim talebi";
+    ViewData["PlatformNav"] = "leads";
+    ViewData["PlatformCrumb"] = Model.HotelName;
+    var zone = TenantTimeZone.Resolve(null);
+    string Local(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone).ToString("dd.MM.yyyy HH:mm");
+}
+
+<section class="entity-head">
+    <div class="entity-head-main">
+        <span class="avatar lg @PlatformUi.ColorClass(Model.HotelName)" aria-hidden="true">@PlatformUi.Initials(Model.HotelName)</span>
+        <div class="title">
+            <h1>@Model.HotelName</h1>
+            <div class="meta">
+                <span class="badge @PlatformLeadsController.StatusClass(Model.Status)" id="lead-status"><span class="dot"></span>@PlatformLeadsController.StatusName(Model.Status)</span>
+                <span>@Local(Model.ReceivedAtUtc) geldi</span>
+            </div>
+        </div>
+        <div class="actions"><a class="btn" href="/Platform/Leads"><i class="bi bi-arrow-left" aria-hidden="true"></i> Listeye dön</a></div>
+    </div>
+</section>
+
+<div class="form-layout">
+    <div>
+        <section class="card">
+            <div class="card-h"><div><h2><i class="bi bi-chat-left-text" aria-hidden="true"></i>Talep</h2></div></div>
+            <div class="card-b">
+                <dl class="kv-list">
+                    <div><dt>Ad soyad</dt><dd>@Model.Name</dd></div>
+                    <div><dt>Otel</dt><dd>@Model.HotelName</dd></div>
+                    <div><dt>E-posta</dt><dd><a href="mailto:@Model.Email">@Model.Email</a></dd></div>
+                    <div><dt>Telefon</dt><dd>@if (Model.Phone != null) { <a href="tel:@Model.Phone">@Model.Phone</a> } else { <span class="muted">—</span> }</dd></div>
+                    <div><dt>Oda sayısı</dt><dd>@(Model.RoomCount?.ToString() ?? "—")</dd></div>
+                    <div><dt>Mesaj</dt><dd><p class="lead-text" id="lead-message">@Model.Message</p></dd></div>
+                </dl>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-h"><div><h2><i class="bi bi-journal-text" aria-hidden="true"></i>Notlar</h2><div class="sub">Notlar silinmez, sırayla eklenir.</div></div></div>
+            <div class="card-b">
+                @if (string.IsNullOrEmpty(Model.Notes)) { <p class="hint" style="margin:0">Henüz not yok.</p> }
+                else { <p class="lead-text" id="lead-notes">@Model.Notes</p> }
+                <div class="divider"></div>
+                <form method="post" action="/Platform/Leads/@Model.Id/Note">
+                    @Html.AntiForgeryToken()
+                    <div class="field"><label class="f" for="note">Yeni not</label><textarea id="note" name="note" maxlength="1000" required></textarea></div>
+                    <button type="submit" class="btn btn-primary">Not ekle</button>
+                </form>
+            </div>
+        </section>
+    </div>
+
+    <aside>
+        <section class="card aside-card">
+            <div class="card-h"><div><h2><i class="bi bi-flag" aria-hidden="true"></i>Durum</h2></div></div>
+            <div class="card-b">
+                <form method="post" action="/Platform/Leads/@Model.Id/Status">
+                    @Html.AntiForgeryToken()
+                    <div class="field"><label class="f" for="status">Durum</label>
+                        <select id="status" name="status">
+                            @foreach (var s in Enum.GetValues<PlatformLeadStatus>()) { <option value="@s" selected="@(Model.Status == s)">@PlatformLeadsController.StatusName(s)</option> }
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Durumu kaydet</button>
+                </form>
+                @if (Model.UpdatedAtUtc != null)
+                {
+                    <p class="hint">Son değişiklik: @Local(Model.UpdatedAtUtc.Value) · @Model.UpdatedBy</p>
+                }
+            </div>
+        </section>
+
+        <section class="card aside-card">
+            <div class="card-h"><div><h2><i class="bi bi-info-circle" aria-hidden="true"></i>Kaynak</h2></div></div>
+            <div class="card-b">
+                <dl class="kv-list kv-stack">
+                    <div><dt>Aydınlatma / onay metni</dt><dd>@(Model.ConsentTextVersion ?? "—") · onay verildi</dd></div>
+                    <div><dt>Sayfa</dt><dd>@(Model.SourcePage ?? "—")</dd></div>
+                    <div><dt>Gönderim (form)</dt><dd>@(Model.SubmittedAtUtc != null ? Local(Model.SubmittedAtUtc.Value) : "—")</dd></div>
+                </dl>
+            </div>
+        </section>
+
+        <section class="card aside-card">
+            <div class="card-h"><div><h2><i class="bi bi-trash" aria-hidden="true"></i>Sil</h2></div></div>
+            <div class="card-b">
+                <p class="hint">Kayıt ve notları kalıcı olarak silinir; geri alınamaz.</p>
+                <form method="post" action="/Platform/Leads/@Model.Id/Delete">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="confirm" value="yes" />
+                    <button type="submit" class="btn btn-danger btn-sm" data-confirm="@Model.HotelName iletişim talebi kalıcı olarak silinecek. Devam edilsin mi?"
+                            onclick="return confirm(this.dataset.confirm)">Kaydı sil</button>
+                </form>
+            </div>
+        </section>
+    </aside>
+</div>

@@ -1,0 +1,298 @@
+@inject IVA.HotelManagement.Web.Tenancy.TenantRequest TenantRequest
+@model ErrorViewModel
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SettingService
+@inject IVA.HotelManagement.Web.Services.ThemeResolver ThemeResolver
+@{
+    // Bilinçli olarak _Layout'suz: istisna sayfası, layout'un ihtiyaç duyduğu servisler
+    // (menü sayfaları, diller, çeviriler) çöktüğünde de açılmalı.
+    Layout = null;
+
+    // Dil: yeniden çalıştırmada yol /Error/404 olur ve LanguageMiddleware dili TR'ye çeker;
+    // ilk geçişin dili "ErrorPageLang"ta saklanır (Program.cs). Yoksa istek/çerez.
+    var lang = Context.Items["ErrorPageLang"]?.ToString()
+        ?? Context.Items["Lang"]?.ToString()
+        ?? Context.Request.Cookies["lang"]
+        ?? "tr";
+    if (lang is not ("tr" or "en" or "ar")) lang = "tr";
+
+    var isRtl = lang == "ar";
+    var prefix = lang == "tr" ? "" : "/" + lang;
+    var isNotFound = Model?.IsNotFound == true;
+
+    // Tema: panel ayarlarından; veritabanına ulaşılamıyorsa (asıl hata bu olabilir)
+    // _Layout'un varsayılanlarına düşülür — hata sayfası kendisi hata vermemeli.
+    var settings = new Dictionary<string, string?>();
+    try { settings = await SettingService.GetAllAsync(); } catch { }
+
+    string TV(string key, string fallback) =>
+        settings.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v! : fallback;
+
+    // Tema: _Layout ile aynı tek kaynak (ThemeResolver); ayarlar okunamadıysa varsayılan tema.
+    var theme = ThemeResolver.Resolve(settings);
+    var siteLogo = TV("logo_url", "");
+    var siteFavicon = TV("favicon_url", "/favicon.ico");
+    var siteName = IVA.HotelManagement.Core.Helpers.SiteBranding.Name(settings, TenantRequest.Tenant?.Name);
+
+    var texts = (lang, isNotFound) switch
+    {
+        ("en", true) => new
+        {
+            Title = "Page not found",
+            Heading = "We couldn't find that page",
+            Message = "The page you are looking for may have been moved or no longer exists.",
+            HomeButton = "Back to Home",
+            RoomsButton = "Our Rooms",
+            RequestIdLabel = "Reference Code"
+        },
+        ("ar", true) => new
+        {
+            Title = "الصفحة غير موجودة",
+            Heading = "لم نتمكن من العثور على هذه الصفحة",
+            Message = "ربما تم نقل الصفحة التي تبحث عنها أو لم تعد موجودة.",
+            HomeButton = "العودة إلى الصفحة الرئيسية",
+            RoomsButton = "غرفنا",
+            RequestIdLabel = "رمز المرجع"
+        },
+        (_, true) => new
+        {
+            Title = "Sayfa bulunamadı",
+            Heading = "Aradığınız sayfayı bulamadık",
+            Message = "Aradığınız sayfa taşınmış ya da artık mevcut olmayabilir.",
+            HomeButton = "Ana Sayfaya Dön",
+            RoomsButton = "Odalarımız",
+            RequestIdLabel = "Referans Kodu"
+        },
+        ("en", false) => new
+        {
+            Title = "Something went wrong",
+            Heading = "Oops! Something went wrong",
+            Message = "We're sorry, an unexpected error occurred while processing your request. Our team has been notified.",
+            HomeButton = "Back to Home",
+            RoomsButton = "Our Rooms",
+            RequestIdLabel = "Reference Code"
+        },
+        ("ar", false) => new
+        {
+            Title = "حدث خطأ ما",
+            Heading = "عذرًا! حدث خطأ ما",
+            Message = "نأسف، حدث خطأ غير متوقع أثناء معالجة طلبك. تم إشعار فريقنا بذلك.",
+            HomeButton = "العودة إلى الصفحة الرئيسية",
+            RoomsButton = "غرفنا",
+            RequestIdLabel = "رمز المرجع"
+        },
+        _ => new
+        {
+            Title = "Bir şeyler ters gitti",
+            Heading = "Üzgünüz, bir şeyler ters gitti",
+            Message = "İsteğiniz işlenirken beklenmeyen bir hata oluştu. Ekibimiz bu konudan haberdar edildi.",
+            HomeButton = "Ana Sayfaya Dön",
+            RoomsButton = "Odalarımız",
+            RequestIdLabel = "Referans Kodu"
+        }
+    };
+
+    var bigCode = Model?.StatusCode is int sc and >= 400 ? sc.ToString() : "!";
+    var pageTitle = string.IsNullOrWhiteSpace(siteName) ? texts.Title : $"{texts.Title} - {siteName}";
+}
+<!DOCTYPE html>
+<html lang="@lang" dir="@(isRtl ? "rtl" : "ltr")" @IVA.HotelManagement.Web.Services.ThemeMarkup.HtmlAttributes(theme)>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" />
+    <meta name="robots" content="noindex" />
+    <title>@pageTitle</title>
+    <link rel="icon" href="@siteFavicon" />
+
+    <partial name="_ThemeHead" model="theme" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+    <style>
+        /* Değerler _ThemeHead'den (koyu modda :root[data-mode="dark"] bloğu zemin, yüzey ve metni değiştirir). */
+        :root {
+            --primary: var(--iva-primary);
+            --accent: var(--iva-accent);
+            --text: var(--iva-text);
+            --muted: var(--iva-text-muted);
+            --btn-radius: var(--iva-btn-radius);
+            --font-heading: var(--iva-font-heading);
+            --font-body: var(--iva-font-body);
+        }
+
+        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: var(--font-body);
+            color: var(--text);
+            min-height: 100vh;
+            min-height: 100svh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            background:
+                radial-gradient(ellipse at 20% 20%, color-mix(in srgb, var(--accent) 22%, transparent) 0%, transparent 55%),
+                linear-gradient(160deg, color-mix(in srgb, var(--primary) 70%, #000) 0%, var(--primary) 100%);
+        }
+
+        .error-card {
+            position: relative;
+            width: 100%;
+            max-width: 520px;
+            padding: 3rem 2.5rem 2.5rem;
+            background: var(--iva-surface);
+            border-radius: var(--iva-card-radius);
+            text-align: center;
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+            .error-card::before {
+                content: '';
+                position: absolute;
+                inset-inline: 0;
+                top: 0;
+                height: 4px;
+                background: var(--accent);
+            }
+
+        .error-logo {
+            display: block;
+            height: 52px;
+            width: auto;
+            margin: 0 auto 1.6rem;
+            /* Logo çoğunlukla koyu zemin için beyaz; açık kartta görünsün diye koyulaştırılır. */
+            filter: brightness(0) saturate(100%);
+            opacity: 0.8;
+        }
+
+        :root[data-mode="dark"] .error-logo { filter: brightness(0) invert(1); }
+
+        .error-brand {
+            font-family: var(--font-heading);
+            font-size: 1.1rem;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: var(--muted);
+            margin-bottom: 1.6rem;
+        }
+
+        .error-code {
+            font-family: var(--font-heading);
+            font-size: clamp(4.5rem, 18vw, 6.5rem);
+            font-weight: 700;
+            line-height: 1;
+            color: var(--iva-accent-text);
+            margin-bottom: 0.6rem;
+        }
+
+        .error-heading {
+            font-family: var(--font-heading);
+            font-weight: 600;
+            font-size: 1.6rem;
+            line-height: 1.3;
+            margin-bottom: 0.75rem;
+        }
+
+        .error-message {
+            color: var(--muted);
+            font-size: 0.97rem;
+            line-height: 1.7;
+            margin-bottom: 2rem;
+        }
+
+        .error-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.7rem;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.45rem;
+            padding: 0.75rem 1.6rem;
+            border-radius: var(--btn-radius);
+            font-weight: 600;
+            font-size: 0.95rem;
+            text-decoration: none;
+            transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            color: var(--iva-accent-ink);
+            border: 1px solid var(--accent);
+        }
+
+            .btn-primary:hover { background: var(--primary); border-color: var(--primary); color: var(--iva-primary-ink); }
+
+        .btn-outline {
+            background: transparent;
+            color: var(--primary);
+            border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+        }
+
+            .btn-outline:hover { background: var(--primary); color: var(--iva-primary-ink); }
+
+        /* Koyu yüzeyde ana renk metin olarak okunmayabilir; çerçeveli düğme metin rengini kullanır. */
+        :root[data-mode="dark"] .btn-outline { color: var(--text); border-color: var(--iva-border); }
+
+        [dir="rtl"] .icon-flip-rtl { display: inline-block; transform: scaleX(-1); }
+
+        .error-ref {
+            margin-top: 1.8rem;
+            font-size: 0.75rem;
+            color: var(--muted);
+            word-break: break-all;
+        }
+
+            .error-ref code {
+                background: color-mix(in srgb, var(--primary) 7%, var(--iva-surface));
+                padding: 2px 6px;
+                border-radius: 4px;
+            }
+
+        @@media (max-width: 480px) {
+            .error-card { padding: 2.4rem 1.4rem 1.8rem; }
+            .btn { flex: 1 1 100%; justify-content: center; }
+        }
+    </style>
+</head>
+<body>
+    <main class="error-card">
+        @if (!string.IsNullOrWhiteSpace(siteLogo))
+        {
+            <img src="@siteLogo" alt="@siteName" class="error-logo" />
+        }
+        else if (!string.IsNullOrWhiteSpace(siteName))
+        {
+            <div class="error-brand">@siteName</div>
+        }
+
+        <div class="error-code" aria-hidden="true">@bigCode</div>
+        <h1 class="error-heading">@texts.Heading</h1>
+        <p class="error-message">@texts.Message</p>
+
+        <div class="error-actions">
+            <a href="@(prefix == "" ? "/" : prefix)" class="btn btn-primary">
+                <i class="bi bi-house"></i>@texts.HomeButton
+            </a>
+            @if (isNotFound)
+            {
+                <a href="@prefix/Room" class="btn btn-outline">
+                    @texts.RoomsButton<i class="bi bi-arrow-right icon-flip-rtl"></i>
+                </a>
+            }
+        </div>
+
+        @if (Model?.ShowRequestId == true)
+        {
+            <p class="error-ref">
+                @texts.RequestIdLabel: <code>@Model.RequestId</code>
+            </p>
+        }
+    </main>
+</body>
+</html>

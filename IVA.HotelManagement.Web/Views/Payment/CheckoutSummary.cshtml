@@ -1,0 +1,90 @@
+@model IVA.HotelManagement.Web.Models.PaymentCheckoutSummaryViewModel
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SettingService
+@{
+    ViewData["Title"] = T["payment.checkout_title"];
+    Layout = "_Layout";
+    var q = Model.Quote;
+    string Symbol(string currency) => currency switch { "USD" => "$", "EUR" => "€", _ => "₺" };
+    var kindKey = q?.Kind switch
+    {
+        "deposit" => "payment.summary_kind_prepayment",
+        "custom" => "payment.summary_kind_custom",
+        _ => "payment.summary_kind_full"
+    };
+}
+@* Heritage: ödeme bağlantısının ilk adımı. Sağlayıcı oturumu yalnız aşağıdaki form gönderilince
+   açılır (bkz. PaymentController.Checkout / CheckoutStart). *@
+
+<section class="page-header">
+    <div class="container">
+        <h1 class="page-header-title">@T["payment.checkout_title"]</h1>
+    </div>
+</section>
+
+<section class="py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-lg-6 col-md-8">
+                @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+                {
+                    <div class="alert payment-checkout-alert" role="alert">
+                        <i class="bi bi-exclamation-circle me-2"></i>@Model.ErrorMessage
+                    </div>
+                }
+
+                @if (q != null)
+                {
+                    <div class="card payment-checkout-card">
+                        <div class="card-body p-4">
+                            <p class="payment-checkout-muted mb-3">@T["payment.summary_intro"]</p>
+                            <dl class="row mb-0">
+                                @if (!string.IsNullOrWhiteSpace(q.GuestName))
+                                {
+                                    <dt class="col-5 fw-normal payment-checkout-muted">@T["payment.summary_guest"]</dt>
+                                    <dd class="col-7">@q.GuestName</dd>
+                                }
+                                <dt class="col-5 fw-normal payment-checkout-muted">@T["payment.summary_room"]</dt>
+                                <dd class="col-7">@(q.RoomLabel ?? string.Format((await LodgingText.ForRequestAsync(Context, SettingService)).Label("payment.summary_rooms", T["payment.summary_rooms"]), q.RoomCount))</dd>
+                                <dt class="col-5 fw-normal payment-checkout-muted">@T["payment.summary_dates"]</dt>
+                                <dd class="col-7">@q.CheckInDate.ToString("dd.MM.yyyy") – @q.CheckOutDate.ToString("dd.MM.yyyy")</dd>
+                                <dt class="col-5 fw-normal payment-checkout-muted">@T["payment.summary_total"]</dt>
+                                <dd class="col-7">₺@q.TotalAmountTry.ToString("N2", MoneyFormat.Culture)</dd>
+                                @if (q.PaidAmountTry > 0)
+                                {
+                                    <dt class="col-5 fw-normal payment-checkout-muted">@T["payment.summary_paid"]</dt>
+                                    <dd class="col-7">₺@q.PaidAmountTry.ToString("N2", MoneyFormat.Culture)</dd>
+                                }
+                                <dt class="col-5 fw-normal payment-checkout-muted">@T["payment.summary_payment"]</dt>
+                                <dd class="col-7">@T[kindKey]</dd>
+                            </dl>
+                            <hr />
+                            <div class="d-flex flex-wrap gap-2 justify-content-between align-items-baseline mb-3">
+                                <span class="fw-semibold">@T["payment.summary_amount"]</span>
+                                <span class="fs-4 fw-bold">@Symbol(q.Currency)@q.ChargeAmount.ToString("N2", MoneyFormat.Culture)</span>
+                            </div>
+                            <form method="post">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-conf-pay payment-checkout-submit w-100" data-checkout-submit>
+                                    <i class="bi bi-lock me-1"></i>@T["payment.summary_continue"]
+                                </button>
+                            </form>
+                            <p class="payment-checkout-muted small mt-3 mb-0">@T["payment.summary_secure_note"]</p>
+                        </div>
+                    </div>
+                }
+
+                <div class="text-center mt-3">
+                    <a href="@Model.ConfirmationUrl">@T["payment.summary_back"]</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+    // Çift tıklama ikinci bir ödeme oturumu açmasın.
+    document.querySelectorAll('[data-checkout-submit]').forEach(function (btn) {
+        btn.form.addEventListener('submit', function () { btn.disabled = true; });
+    });
+</script>

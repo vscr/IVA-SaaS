@@ -1,0 +1,42 @@
+/* Gider formu (Yeni Gider / Gider Düzenle): kategori seçimi + form içinden kategori ekleme. */
+.expense-category-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+}
+
+.expense-category-row > .form-select,
+.expense-category-row > .form-control {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.expense-category-row > .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.expense-category-add {
+    margin-top: 0.5rem;
+    padding: 0.75rem;
+    border: 1px dashed var(--admin-border, #d0d7de);
+    border-radius: 8px;
+    background: var(--admin-surface-muted, rgba(0, 0, 0, 0.02));
+}
+
+.expense-category-hint {
+    margin: 0 0 0.5rem;
+    font-size: 0.85rem;
+    color: var(--admin-muted, #6c757d);
+}
+
+.expense-category-add .field-error[hidden] {
+    display: none;
+}
+
+/* Telefonda kart iç boşluğu daralır (form 375 px'e sığar). */
+@media (max-width: 575.98px) {
+    .expense-form-card {
+        padding: 1rem !important;
+    }
+}

@@ -1,0 +1,25 @@
+@model IVA.HotelManagement.Web.Controllers.PlatformRecoveryManagementViewModel
+@{
+    Layout = null;
+    Context.Response.Headers["Referrer-Policy"] = "no-referrer";
+    Context.Response.Headers["X-Frame-Options"] = "DENY";
+    Context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+}
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" />
+<title>Platform kurtarma kodları</title><link rel="stylesheet" href="~/css/account-recovery.css" asp-append-version="true"></head>
+<body><main class="recovery-card"><h1>Kurtarma kodları</h1>
+<p>Kalan tek kullanımlık kod: <strong id="recovery-remaining">@Model.Remaining</strong>.</p>
+<p>Yeni kod üretmek için mevcut şifrenizi ve doğrulayıcı uygulamanızdan kullanılmamış bir kod girin.
+Önceki kurtarma kodları ve diğer oturumlar geçersiz olur. Yeni 10 kod yalnız bir kez gösterilir.</p>
+<div asp-validation-summary="All" class="errors" role="alert"></div>
+<form action="@IVA.HotelManagement.Web.Infrastructure.PanelAuthPaths.PlatformRecoveryCodes" method="post" autocomplete="off">
+    @Html.AntiForgeryToken()
+    <label for="password">Mevcut şifre</label><input type="password" name="password" id="password" autocomplete="current-password" maxlength="1024" required>
+    <label for="code">Doğrulama kodu</label><input name="code" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" required>
+    <button type="submit">Yeni kurtarma kodları üret</button>
+</form>
+<p>Kodlarınız ve doğrulayıcı cihazınız birlikte kayıpsa bu ekranla kurtarma yapılamaz;
+kimlik doğrulanmış platform işletim desteğine başvurun.</p>
+<a class="return-link" href="/Platform">Platforma dön</a>
+</main></body></html>

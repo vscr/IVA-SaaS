@@ -1,0 +1,168 @@
+@model IVA.HotelManagement.Web.Models.PricesPageViewModel
+@using IVA.HotelManagement.Core.Helpers
+@using IVA.HotelManagement.Web.Models
+@*
+    2. Sezonlar: tek satırlık kartlar ("Yaz · 1 Haz – 31 Ağu 2027 · Bungalov 2.800,00 ₺ · Aile suiti 4.000,00 ₺"); kart oda başına
+    RoomPricing kayıtlarının ad + tarih aralığıyla gruplanmışıdır (PricesPageBuilder.Cards ← PricingTargets.Seasons). Düzenle kartın
+    altında aynı formu açar (_SeasonForm, kartın kayıtlarının yerine yazar); Sil kartın bütün kayıtlarını siler
+    (RoomManagement/DeleteSelectedPricings, tenant filtreli). Geçmiş sezonlar ayrı katlı listede. Altta katlı "Satışa kapatma ve
+    en az gece" (eski Sezon ve takvim formu, davranış aynı).
+*@
+@{
+    var edit = Model.CanEditPricing;
+    var today = DateTime.Today;
+    var tr = MoneyFormat.Culture;
+    var current = Model.Seasons.Where(s => s.EndDate.Date >= today).ToList();
+    var past = Model.Seasons.Where(s => s.EndDate.Date < today).OrderByDescending(s => s.StartDate).ToList();
+    var posted = Model.PostedSeason;
+    var newOpen = posted?.FormKey == SeasonFormState.New || (edit && Model.Seasons.Count == 0 && Model.Targets.Count > 0);
+    // Düzenlenen kart artık yoksa (silinmiş ya da değişmiş) form açılacak yer yok: uyarılar listenin üstünde gösterilir.
+    var lostEdit = posted != null && posted.FormKey != SeasonFormState.New && Model.Seasons.All(s => s.Key != posted.FormKey);
+
+    string Range(DateTime start, DateTime end) => start.Year == end.Year
+        ? $"{start.ToString("d MMM", tr)} – {end.ToString("d MMM yyyy", tr)}"
+        : $"{start.ToString("d MMM yyyy", tr)} – {end.ToString("d MMM yyyy", tr)}";
+
+    // Tipin odalarında fiyat farklıysa tip tek parça yazılır: "Deniz Manzaralı: 3.600,00 ₺ (201, 202) · 3.900,00 ₺ (203)" ve
+    // sezonu olmayan odalar "204: sezon yok". Kartta tek kısa "Odalarda farklı" işareti; açıklama düzenleme formunun üstünde.
+    void Line(SeasonCard card, string title, bool isNow)
+    {
+        var byTarget = card.ByTarget;
+        <span class="season-line">
+            <strong class="season-name">@title</strong>
+            <span class="season-sep" aria-hidden="true">·</span>
+            <span class="season-dates">@Range(card.StartDate, card.EndDate)</span>
+            @foreach (var target in byTarget)
+            {
+                <span class="season-sep" aria-hidden="true">·</span>
+                if (!target.Split)
+                {
+                    <span class="season-price">@target.Target.Name <strong>@MoneyFormat.N2(target.Prices[0].Price) ₺</strong></span>
+                    continue;
+                }
+                <span class="season-price is-split" data-season-split="@target.Target.Key">
+                    <span class="season-split-name">@target.Target.Name:</span>
+                    @for (var i = 0; i < target.Prices.Count; i++)
+                    {
+                        if (i > 0) { <span class="season-sep" aria-hidden="true">·</span> }
+                        <span class="season-split-part"><strong>@MoneyFormat.N2(target.Prices[i].Price) ₺</strong> <span class="season-rooms">(@string.Join(", ", target.Prices[i].Rooms))</span></span>
+                    }
+                    @if (target.NoSeasonRooms.Count > 0)
+                    {
+                        <span class="season-sep" aria-hidden="true">·</span>
+                        <span class="season-split-part season-rooms">@string.Join(", ", target.NoSeasonRooms): sezon yok</span>
+                    }
+                </span>
+            }
+            @if (byTarget.Any(t => t.Split))
+            {
+                <span class="season-differs" data-season-differs><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Odalarda farklı</span>
+            }
+            @if (isNow)
+            {
+                <span class="status-badge confirmed season-badge">Şu an geçerli</span>
+            }
+        </span>
+    }
+
+    async Task Card(SeasonCard card, int index)
+    {
+        var isPast = card.EndDate.Date < today;
+        var isNow = !isPast && card.StartDate.Date <= today;
+        var title = card.Name ?? "Adsız sezon";
+        if (!edit)
+        {
+            <article class="season-card@(isPast ? " is-past" : "")" id="sezon-@index" data-season-card="@card.Key">
+                <div class="season-card-summary">@{ Line(card, title, isNow); }</div>
+            </article>
+            return;
+        }
+        // Kartın kendisi katlıdır: satıra dokununca altında düzenleme formu ve "Sezonu sil" açılır.
+        <details class="season-card@(isPast ? " is-past" : "")" id="sezon-@index" data-season-card="@card.Key"
+                 open="@(posted != null && posted.FormKey == card.Key)">
+            <summary class="season-card-summary">
+                <span class="season-card-main">@{ Line(card, title, isNow); }</span>
+                <span class="season-card-edit"><i class="bi bi-pencil" aria-hidden="true"></i><span>Düzenle</span></span>
+            </summary>
+            <div class="season-card-body">
+                @if (card.Differs)
+                {
+                    <p class="season-differs"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Kaydedince her tipin bütün odalarına aynı sezon fiyatı yazılır.</p>
+                }
+                <partial name="~/Views/Admin/Prices/_SeasonForm.cshtml" model="@(new SeasonFormView(Model.SeasonForm(card.Key, card), Model.Targets, $"s{index}"))" />
+                <form method="post" action="/Admin/RoomManagement/DeleteSelectedPricings" class="season-delete"
+                      data-partial-submit data-partial-targets="#sezonListe" data-partial-anchor="#sezonListe"
+                      data-confirm="@($"\"{title}\" sezonu silinsin mi? {card.PricingIds.Count} oda kaydı silinir; o günlerde gecelik fiyat geçerli olur.")"
+                      data-confirm-title="Sezon silinsin mi?" data-confirm-ok="Sil">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="selectedPricingIds" value="@card.Key" />
+                    <button type="submit" class="btn btn-sm btn-link prices-danger"><i class="bi bi-trash me-1" aria-hidden="true"></i>Sezonu sil</button>
+                </form>
+            </div>
+        </details>
+    }
+}
+<section class="prices-section" id="sezonlar" aria-labelledby="sezonlar-title">
+    <div class="prices-section-head">
+        <span class="prices-step" aria-hidden="true">@Model.SeasonNo</span>
+        <div>
+            <h2 class="prices-section-title" id="sezonlar-title">Sezonlar</h2>
+            <p class="prices-section-hint">Belirli tarihlerde farklı gecelik fiyat. Sezonu bir kez tanımlayın, her oda tipine fiyatını yazın; boş bırakılan tipte gecelik fiyat geçerli kalır.</p>
+        </div>
+    </div>
+
+    <div id="sezonListe" class="season-list">
+        @if (lostEdit && posted!.FormErrors.Count > 0)
+        {
+            <div class="alert alert-danger prices-errors" role="alert" data-season-lost>
+                @foreach (var error in posted.FormErrors) { <div>@error</div> }
+            </div>
+        }
+        @if (Model.Targets.Count == 0)
+        {
+            <div class="prices-empty"><i class="bi bi-calendar2-plus" aria-hidden="true"></i><p>Sezon eklemek için önce aktif bir oda ekleyin.</p></div>
+        }
+        else if (Model.Seasons.Count == 0)
+        {
+            <div class="prices-empty" data-season-empty>
+                <i class="bi bi-calendar2-heart" aria-hidden="true"></i>
+                <p><strong>Henüz sezon yok.</strong> İlk sezonu ekleyin: yaz, bayram ya da yılbaşı gibi dönemlerde farklı fiyat. Sezon olmayan günlerde gecelik fiyat geçerli.</p>
+            </div>
+        }
+        else
+        {
+            @if (current.Count == 0)
+            {
+                <p class="prices-muted season-none">Önümüzdeki günler için sezon yok; her gün gecelik fiyat geçerli.</p>
+            }
+            @for (var i = 0; i < Model.Seasons.Count; i++)
+            {
+                if (Model.Seasons[i].EndDate.Date >= today) await Card(Model.Seasons[i], i);
+            }
+            @if (past.Count > 0)
+            {
+                <details class="season-past" open="@(posted != null && past.Any(s => s.Key == posted.FormKey))">
+                    <summary>Geçmiş sezonlar (@past.Count)</summary>
+                    @foreach (var card in past)
+                    {
+                        await Card(card, Model.Seasons.IndexOf(card));
+                    }
+                </details>
+            }
+        }
+    </div>
+
+    @if (edit && Model.Targets.Count > 0)
+    {
+        <div id="sezonYeni" class="season-new">
+            <details class="season-new-panel" open="@newOpen">
+                <summary class="btn btn-admin-outline"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@(Model.Seasons.Count == 0 ? "İlk sezonu ekleyin" : "Yeni sezon ekle")</summary>
+                <div class="season-new-body">
+                    <partial name="~/Views/Admin/Prices/_SeasonForm.cshtml" model="@(new SeasonFormView(Model.SeasonForm(SeasonFormState.New, null), Model.Targets, "sn"))" />
+                </div>
+            </details>
+        </div>
+    }
+
+    <partial name="~/Views/Admin/Prices/_Restrictions.cshtml" model="Model" />
+</section>

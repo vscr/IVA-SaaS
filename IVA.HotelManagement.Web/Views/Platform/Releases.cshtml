@@ -1,0 +1,169 @@
+@using IVA.HotelManagement.Core.Entities
+@using IVA.HotelManagement.Infrastructure.Services.Tenancy
+@using IVA.HotelManagement.Web.Controllers
+@model IVA.HotelManagement.Web.Models.PlatformReleasesViewModel
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = "Yayınlar — IVA Platform";
+    ViewData["PlatformNav"] = "releases";
+    var o = Model.Overview;
+    var zone = TenantTimeZone.Resolve(null);
+    string Local(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone).ToString("dd.MM.yyyy HH:mm");
+    string Short(string sha) => ReleaseCandidateService.Short(sha);
+}
+
+<div class="releases-page">
+    <div class="pf-head release-heading">
+        <div>
+            <div class="eyebrow">Sistem yönetimi</div>
+            <h1>Yayınlar</h1>
+            <p class="sub">Sürümleri inceleyin, hazır olanı onaylayın. Kurulum öncesinde otomatik yedek alınır; sağlık kontrolü başarısız olursa önceki sürüme dönülür.</p>
+        </div>
+        <a class="btn" href="/Platform/Releases"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Listeyi yenile</a>
+    </div>
+
+    <section class="release-overview" aria-label="Canlı sürüm">
+        <div class="kpi ok" id="release-live">
+            <span class="ico" aria-hidden="true"><i class="bi bi-broadcast"></i></span>
+            <div class="release-overview-body">
+                <div class="label">Canlı sürüm</div>
+                <div class="value"><code id="release-live-commit">@(o.LiveCommit != null ? Short(o.LiveCommit) : "bilinmiyor")</code></div>
+                @if (o.Live != null) { <div class="hint">@o.Live.CommitMessage</div> }
+            </div>
+        </div>
+        <div class="kpi">
+            <span class="ico" aria-hidden="true"><i class="bi bi-database"></i></span>
+            <div class="release-overview-body">
+                <div class="label">Veritabanı şeması</div>
+                <div class="value" id="release-schema">@(o.Schema != null ? o.Schema.Count + " migration" : "okunamadı")</div>
+                @if (o.Schema?.Last != null) { <div class="hint mono">@o.Schema.Last</div> }
+            </div>
+        </div>
+        <div class="kpi @(o.Active != null ? "warn" : "muted")">
+            <span class="ico" aria-hidden="true"><i class="bi bi-hourglass-split"></i></span>
+            <div class="release-overview-body">
+                <div class="label">Bekleyen kurulum</div>
+                <div class="value" id="release-active">@(o.Active != null ? Short(o.Active.CommitSha) + " · " + PlatformReleasesController.StatusName(o.Active.Status) : "yok")</div>
+                <div class="hint">@(o.Active != null ? "Yeni bir onay için bu işlemin tamamlanmasını bekleyin." : "Kurulum için bir sürüm seçebilirsiniz.")</div>
+            </div>
+        </div>
+    </section>
+
+    <div class="release-notice">
+        <i class="bi bi-shield-check" aria-hidden="true"></i>
+        <p>Yalnız GitHub testlerini geçen master sürümleri listelenir. Veritabanı değişikliği içeren sürümleri <strong>Manager elle kurar.</strong></p>
+    </div>
+
+    <section aria-labelledby="release-list-title">
+        <div class="release-list-heading">
+            <h2 id="release-list-title">Sürüm geçmişi <span class="pill">@o.Rows.Count sürüm</span></h2>
+            <span class="hint"><i class="bi bi-clock" aria-hidden="true"></i> Saatler İstanbul saatidir</span>
+        </div>
+        @if (o.Rows.Count == 0)
+        {
+            <div class="card empty">
+                <div class="ico" aria-hidden="true"><i class="bi bi-box-seam"></i></div>
+                <div class="big">Henüz sürüm yok</div>
+                <p>İlk sürüm hazır olduğunda burada görünecek.</p>
+                <p class="hint">master'a gönderilen ve testleri geçen commit'ler, sunucu ajanı GitHub'dan okuduğunda listelenir.</p>
+            </div>
+        }
+        else
+        {
+            <div class="release-list">
+            @foreach (var row in o.Rows)
+            {
+                var c = row.Candidate;
+                var d = row.Decision;
+                var isLive = o.LiveCommit != null && c.CommitSha == o.LiveCommit;
+                var changedFiles = c.ChangedFiles.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+                <article class="release-card @(isLive ? "is-live" : "")" data-release-id="@c.Id" data-release-sha="@c.CommitSha" aria-labelledby="release-title-@c.Id">
+                    <div class="release-content">
+                        <div class="release-card-top">
+                            <div class="release-identity">
+                                <code class="release-sha" title="@c.CommitSha">@Short(c.CommitSha)</code>
+                                @if (isLive) { <span class="badge ok" id="release-live-marker"><span class="dot" aria-hidden="true"></span>Canlıda</span> }
+                            </div>
+                            <span class="badge @PlatformReleasesController.StatusClass(c.Status)"><span class="dot" aria-hidden="true"></span>@PlatformReleasesController.StatusName(c.Status)</span>
+                        </div>
+                        <h3 id="release-title-@c.Id">@c.CommitMessage</h3>
+                        <dl class="release-facts">
+                            <div><dt><i class="bi bi-calendar3" aria-hidden="true"></i>Commit tarihi</dt><dd>@Local(c.CommittedAtUtc)</dd></div>
+                            <div><dt><i class="bi bi-check2-circle" aria-hidden="true"></i>Test sonucu</dt><dd class="@(c.TestsTotal > 0 && c.TestsPassed == c.TestsTotal ? "release-tests-ok" : "release-tests-failed")">@c.TestsPassed / @c.TestsTotal <span>geçti</span></dd></div>
+                            <div>
+                                <dt><i class="bi bi-database" aria-hidden="true"></i>Veritabanı</dt>
+                                <dd>
+                                    @if (c.HasNewMigrations) { <span class="badge warn"><span class="dot" aria-hidden="true"></span>Yeni migration</span> }
+                                    else { <span>@c.MigrationCount migration</span> }
+                                </dd>
+                            </div>
+                        </dl>
+                        @if (c.HasNewMigrations && !string.IsNullOrWhiteSpace(c.MigrationNames)) { <div class="release-migrations mono">@c.MigrationNames.Replace("\n", ", ")</div> }
+                        @if (c.ChangedFileCount > 0)
+                        {
+                            <details class="release-files" id="release-files-@c.Id">
+                                <summary><i class="bi bi-files" aria-hidden="true"></i>@c.ChangedFileCount dosya değişti</summary>
+                                <ul class="mono">
+                                    @foreach (var file in changedFiles) { <li>@file</li> }
+                                    @if (c.ChangedFileCount > changedFiles.Length) { <li>Diğer @(c.ChangedFileCount - changedFiles.Length) dosya bu listede gösterilmiyor.</li> }
+                                </ul>
+                            </details>
+                        }
+                        @if (!string.IsNullOrEmpty(c.ResultMessage))
+                        {
+                            <div class="release-result"><span class="release-caption">İşlem sonucu</span><p>@c.ResultMessage</p></div>
+                        }
+                    </div>
+                    <aside class="release-actions" aria-label="@Short(c.CommitSha) sürüm işlemleri">
+                        <div class="release-caption">Kurulum</div>
+                        @if (d.CanInstall)
+                        {
+                            @if (d.IsRetry)
+                            {
+                                <p class="release-action-intro" id="release-retry-@c.Id">Önceki deneme kurulumdan önce durdu, canlı sürüm değişmedi (nedeni "İşlem sonucu"nda). Yeniden denerseniz ajan yine önce yedek alır, sonra kurar.</p>
+                            }
+                            @if (d.RequiresRollbackConfirmation || !d.IsRetry)
+                            {
+                                <p class="release-action-intro">@(d.RequiresRollbackConfirmation ? "Bu sürüm canlıdakinden eski. Yüklemek için aşağıdaki ifadeyi yazın." : "Onayınızın ardından ajan yedek alıp bu sürümü kurar.")</p>
+                            }
+                            <form method="post" action="/Platform/Releases/@c.Id/Approve" class="release-approve">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="confirm" value="yes" />
+                                @if (d.RequiresRollbackConfirmation)
+                                {
+                                    <div class="field">
+                                        <label class="f" for="rollback-@c.Id">Onay için yazın: <b>@ReleaseCandidateService.RollbackPhrase</b></label>
+                                        <input id="rollback-@c.Id" name="rollbackText" autocomplete="off" required placeholder="@ReleaseCandidateService.RollbackPhrase" />
+                                    </div>
+                                }
+                                <button type="submit" class="btn @(d.RequiresRollbackConfirmation ? "btn-danger" : "btn-primary")"
+                                        data-confirm="@Short(c.CommitSha) canlıya kurulacak. Kurulum sırasında site yaklaşık bir dakika kapanır (yedek + yeniden başlatma). Devam edilsin mi?"
+                                        onclick="return confirm(this.dataset.confirm)"><i class="bi @(d.IsRetry ? "bi-arrow-repeat" : "bi-download")" aria-hidden="true"></i>@(d.IsRetry ? "Yeniden dene" : "Yükle")</button>
+                            </form>
+                        }
+                        else if (c.Status == ReleaseCandidateStatus.Approved)
+                        {
+                            <p class="release-action-intro">Onay alındı. Ajanın kurulumu başlatması bekleniyor.</p>
+                            <form method="post" action="/Platform/Releases/@c.Id/Cancel">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn">Onayı geri al</button>
+                            </form>
+                        }
+                        else if (d.Reason != null) { <p class="release-reason">@d.Reason</p> }
+                        @if (c.ApprovedAtUtc != null)
+                        {
+                            <dl class="release-audit">
+                                <div><dt>Onaylayan</dt><dd>@(c.ApprovedByName ?? c.ApprovedByUserId)</dd></div>
+                                <div><dt>Onay zamanı</dt><dd>@Local(c.ApprovedAtUtc.Value)</dd></div>
+                                @if (c.RollbackConfirmed) { <div><dt>İşlem</dt><dd>Eski sürüme dönüş</dd></div> }
+                            </dl>
+                        }
+                        @if (c.FinishedAtUtc != null) { <div class="release-finished"><span class="release-caption">Bitiş</span><span>@Local(c.FinishedAtUtc.Value)</span></div> }
+                    </aside>
+                </article>
+            }
+            </div>
+            <p class="release-list-footer"><i class="bi bi-info-circle" aria-hidden="true"></i>Son @ReleaseCandidateService.ListLimit sürüm gösterilir. Kurulum paketleri GitHub'da 3 gün saklanır.</p>
+        }
+    </section>
+</div>

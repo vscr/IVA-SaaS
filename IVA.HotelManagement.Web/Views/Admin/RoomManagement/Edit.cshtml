@@ -1,0 +1,158 @@
+@model IVA.HotelManagement.Core.DTOs.RoomListDto
+
+@{
+    ViewData["Title"] = $"{Model.Name} Düzenle";
+    ViewData["ActiveMenu"] = "Rooms";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var aliases = ViewBag.RoomCodeAliases as IReadOnlyList<string> ?? Array.Empty<string>();
+    // Fiyat bölümü odanın kendi değerlerini gösterir (_RoomPrice.cshtml).
+    ViewData["RoomPriceFromModel"] = true;
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-room-form.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="admin-page-title">Oda @Model.RoomCode Düzenle</h1>
+            <p class="admin-page-subtitle">Oda bilgilerini güncelleyin</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="/Admin/RoomFeatureAssignment/Manage/@Model.Id" class="btn btn-sm btn-admin-primary">
+                <i class="bi bi-house-check me-1"></i> Özellik Yönetimi
+            </a>
+            <a href="/Admin/ExtraService/RoomAssign/@Model.Id" class="btn btn-sm btn-admin-primary">
+                <i class="bi bi-stars me-1"></i> Ek Hizmetler
+            </a>
+            <a href="/Admin/RoomManagement" class="btn btn-sm btn-admin-outline">
+                <i class="bi bi-arrow-left me-1"></i> Geri Dön
+            </a>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-7">
+        <div class="table-card" style="padding: 2rem;">
+            <form asp-action="Edit" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" asp-for="Id" />
+                <input type="hidden" asp-for="RoomCode" />
+
+                <div asp-validation-summary="All" class="alert alert-danger"
+                     style="display:@(ViewData.ModelState.ErrorCount > 0 ? "block" : "none"); font-size:0.88rem; border-radius:8px;"></div>
+
+                <div class="mb-3">
+                    <label asp-for="Name" class="form-label">Oda Adı *</label>
+                    <input asp-for="Name" class="form-control form-control-sm" />
+                </div>
+
+                <div class="mb-3">
+                    <partial name="~/Views/Admin/RoomManagement/_RoomTypeChoice.cshtml" model="Model.RoomTypeId" />
+                    <label asp-for="Description" class="form-label">Açıklama</label>
+                    <textarea asp-for="Description" class="form-control form-control-sm" rows="6" maxlength="4000" aria-describedby="description-help"></textarea>
+                    <small id="description-help" class="text-muted">En fazla 4000 karakter. Metin otomatik kısaltılmaz.</small>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label asp-for="Capacity" class="form-label">Kapasite *</label>
+                        <select asp-for="Capacity" class="form-select form-select-sm">
+                            @for (int i = 1; i <= 12; i++)
+                            {
+                                <option value="@i">@i Kişi</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Durum</label>
+                        <div class="form-check form-switch mt-1">
+                            <input asp-for="IsActive" class="form-check-input" />
+                            <label asp-for="IsActive" class="form-check-label" style="font-size:0.85rem;">Aktif</label>
+                        </div>
+                    </div>
+                </div>
+
+                <partial name="~/Views/Admin/RoomManagement/_RoomPrice.cshtml" model="Model" />
+
+                <partial name="~/Views/Admin/RoomManagement/_HeritageDetails.cshtml" model="Model" />
+                @if (Model.Options != null) { <partial name="~/Views/Admin/RoomManagement/_RoomOptions.cshtml" model="Model.Options" /> }
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-check-lg me-1"></i> Kaydet
+                    </button>
+                    <a href="/Admin/RoomManagement" class="btn btn-sm btn-admin-outline">İptal</a>
+                </div>
+            </form>
+            @if (ViewData["RoomTypeFromRoomForm"] is string typeFromRoomForm)
+            {
+                @* Fiyat bölümündeki "Bu oda için oda tipi oluştur" düğmesinin formu (ana formun içine yerleştirilemez). *@
+                <form id="@typeFromRoomForm" asp-action="CreateTypeFromRoom" asp-route-id="@Model.Id" method="post">
+                    @Html.AntiForgeryToken()
+                </form>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="table-card mb-3" style="padding: 1.5rem;">
+            <h2 class="h6">Oda kodunu değiştir</h2>
+            <p class="small text-muted">Eski takvim bağlantısı çalışmaya devam eder. Takvim bağlantıları ve rezervasyonlar aynı odada kalır.</p>
+            <form asp-action="RenameCode" asp-route-id="@Model.Id" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="expectedCode" value="@Model.RoomCode" />
+                <label for="newCode" class="form-label">Yeni oda kodu</label>
+                <input id="newCode" name="newCode" class="form-control form-control-sm" required maxlength="10"
+                       pattern="[A-Za-z0-9_-]+" aria-describedby="room-code-help" autocomplete="off" />
+                <p id="room-code-help" class="form-text">En fazla 10 karakter: İngilizce harf, rakam, tire veya alt çizgi. 'enabled_' öneki kullanılamaz.</p>
+                <button type="submit" class="btn btn-sm btn-admin-primary">Kodu değiştir</button>
+            </form>
+            @if (aliases.Count > 0)
+            {
+                <h3 class="h6 mt-4">Çalışan eski takvim bağlantıları</h3>
+                <p class="small text-muted">Kaldırmadan önce dış platformlardaki bağlantıları güncelleyin. Kaldırılan adres artık bu odanın takvimini sunmaz; kod yeniden kullanılabilir.</p>
+                @foreach (var alias in aliases)
+                {
+                    <div class="mb-3">
+                        <a href="@($"/Room/Calendar/{Uri.EscapeDataString(alias)}.ics")" class="small text-break">@($"/Room/Calendar/{alias}.ics")</a>
+                        <form asp-action="RemoveCodeAlias" asp-route-id="@Model.Id" method="post" class="mt-1">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="alias" value="@alias" />
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Eski @alias adresini kaldır</button>
+                        </form>
+                    </div>
+                }
+            }
+        </div>
+        <div class="table-card" style="padding: 1.5rem;">
+            <h6 style="font-weight:600; margin-bottom:1rem;">Mevcut Bilgiler</h6>
+            <div class="dg-row">
+                <span class="dg-label">Oda Kodu</span>
+                <span class="dg-value">@Model.RoomCode</span>
+            </div>
+            <div class="dg-row">
+                <span class="dg-label">Mevcut Fiyat</span>
+                <span class="dg-value">₺@MoneyFormat.N2(Model.BasePrice)/gece</span>
+            </div>
+            <div class="dg-row">
+                <span class="dg-label">Kapasite</span>
+                <span class="dg-value">@Model.Capacity Kişi</span>
+            </div>
+            <div class="dg-row">
+                <span class="dg-label">Standart Kişi</span>
+                <span class="dg-value">@Model.BaseGuestCount Kişi</span>
+            </div>
+            <div class="dg-row">
+                <span class="dg-label">Ekstra Kişi Ücreti</span>
+                <span class="dg-value">₺@MoneyFormat.N2(Model.ExtraGuestPrice)/gece</span>
+            </div>
+            <div class="dg-row">
+                <span class="dg-label">Durum</span>
+                <span class="dg-value">@(Model.IsActive ? "Aktif" : "Pasif")</span>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,468 @@
+/* Acente A-a (16.11.2026): tek "Acenteler" sayfası — onay bölümü, acente listesi, çekmece, ekstre.
+   Önce telefon (375 px), yatay kaydırma yok. Renkler yalnız --admin-* değişkenleri. */
+
+.agency-page-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--admin-space-3);
+}
+
+.agency-workspace { display: flex; flex-direction: column; gap: var(--admin-space-5); min-width: 0; }
+
+.agency-section { min-width: 0; }
+
+.agency-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--admin-space-3);
+    margin-bottom: var(--admin-space-3);
+}
+
+.agency-section-title {
+    margin: 0 0 var(--admin-space-3);
+    font-size: var(--admin-fs-md);
+    font-weight: 600;
+    color: var(--admin-text);
+}
+
+.agency-section-head .agency-section-title { margin: 0; }
+
+.agency-count { color: var(--admin-text-muted); font-weight: 500; }
+
+.agency-hint { margin: var(--admin-space-3) 0 0; font-size: var(--admin-fs-sm); color: var(--admin-text-light); }
+
+.agency-empty { margin: 0; padding: var(--admin-space-4); color: var(--admin-text-light); font-size: var(--admin-fs-sm); }
+
+/* ---- Çipler ---- */
+.agency-chips { display: inline-flex; flex-wrap: wrap; gap: var(--admin-space-1); }
+
+.agency-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    border-radius: var(--admin-radius-pill);
+    background: var(--admin-neutral-bg);
+    color: var(--admin-neutral);
+    font-size: var(--admin-fs-xs);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+    .agency-chip.is-on { background: var(--admin-success-bg); color: var(--admin-success); }
+    .agency-chip.is-off { background: var(--admin-neutral-bg); color: var(--admin-text-muted); }
+    .agency-chip.is-auto { background: var(--admin-info-bg); color: var(--admin-info); }
+    .agency-chip.is-warn { background: var(--admin-warning-bg); color: var(--admin-warning); }
+
+/* ---- Onay bölümü ---- */
+.agency-approvals-none {
+    margin: 0;
+    padding: var(--admin-space-2) var(--admin-space-3);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-white);
+    color: var(--admin-text-light);
+    font-size: var(--admin-fs-sm);
+}
+
+    .agency-approvals-none .bi { color: var(--admin-success); }
+
+.agency-requests {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--admin-space-3);
+}
+
+.agency-request {
+    display: flex;
+    flex-direction: column;
+    gap: var(--admin-space-2);
+    padding: var(--admin-space-4);
+    border: 1px solid var(--admin-border);
+    border-left: 3px solid var(--admin-warning);
+    border-radius: var(--admin-radius);
+    background: var(--admin-white);
+    box-shadow: var(--admin-shadow);
+    min-width: 0;
+}
+
+    .agency-request.is-highlighted {
+        outline: 2px solid var(--admin-accent);
+        outline-offset: 2px;
+    }
+
+.agency-request-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--admin-space-2); }
+.agency-request-agency { font-size: var(--admin-fs-md); overflow-wrap: anywhere; }
+.agency-request-ago { flex-shrink: 0; font-size: var(--admin-fs-xs); color: var(--admin-text-muted); }
+.agency-request-guest { margin: 0; font-size: var(--admin-fs-sm); color: var(--admin-text-light); overflow-wrap: anywhere; }
+
+.agency-request-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--admin-space-2) var(--admin-space-3);
+    margin: 0;
+    font-size: var(--admin-fs-sm);
+}
+
+    .agency-request-facts dt { font-weight: 500; font-size: var(--admin-fs-xs); color: var(--admin-text-muted); }
+    .agency-request-facts dd { margin: 0; overflow-wrap: anywhere; }
+    .agency-request-total { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.agency-request-note {
+    margin: 0;
+    padding: var(--admin-space-2) var(--admin-space-3);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-surface-muted);
+    font-size: var(--admin-fs-sm);
+    overflow-wrap: anywhere;
+}
+
+.agency-request-updated { margin: 0; font-size: var(--admin-fs-xs); color: var(--admin-warning); }
+
+.agency-request-actions { display: flex; flex-wrap: wrap; gap: var(--admin-space-2); margin-top: var(--admin-space-1); }
+    .agency-request-actions .agency-approve { flex: 1 1 100%; }
+    .agency-request-actions .agency-approve .btn { width: 100%; min-height: 44px; font-weight: 600; }
+    .agency-request-actions form:not(.agency-approve), .agency-request-actions > a { flex: 1 1 0; }
+    .agency-request-actions form:not(.agency-approve) .btn, .agency-request-actions > a { width: 100%; min-height: 40px; }
+
+/* ---- Liste süzgeci ---- */
+.agency-filter { display: flex; flex-wrap: wrap; gap: var(--admin-space-2); width: 100%; }
+    .agency-filter input[type="search"] { flex: 1 1 160px; min-width: 0; }
+
+.agency-segment {
+    display: inline-flex;
+    flex-wrap: wrap;
+    padding: 2px;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    background: var(--admin-surface-muted);
+}
+
+.agency-segment-btn {
+    border: 0;
+    padding: 4px 12px;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--admin-text-light);
+    font-size: var(--admin-fs-sm);
+    font-weight: 500;
+    text-decoration: none;
+    line-height: 1.6;
+}
+
+    .agency-segment-btn[aria-pressed="true"] { background: var(--admin-white); color: var(--admin-primary); font-weight: 600; box-shadow: var(--admin-shadow); }
+    .agency-segment-btn:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); }
+
+/* ---- Acente listesi: telefonda kart, masaüstünde satır ---- */
+.agency-list {
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-white);
+    overflow: hidden;
+}
+
+.agency-rows { list-style: none; margin: 0; padding: 0; }
+
+.agency-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--admin-space-2) var(--admin-space-3);
+    padding: var(--admin-space-3) var(--admin-space-4);
+    border-top: 1px solid var(--admin-border);
+    font-size: var(--admin-fs-sm);
+}
+
+.agency-rows .agency-row:first-child { border-top: 0; }
+.agency-row.is-selected { background: var(--admin-primary-soft); }
+.agency-row-head { display: none; }
+
+.agency-row-name {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--admin-space-2);
+    min-width: 0;
+}
+
+    .agency-row-name a { font-weight: 600; font-size: var(--admin-fs-base); color: var(--admin-primary); text-decoration: none; overflow-wrap: anywhere; }
+    .agency-row-name a:hover { text-decoration: underline; }
+
+.agency-cell { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.agency-label { display: block; font-size: var(--admin-fs-xs); color: var(--admin-text-muted); }
+.agency-pending { color: var(--admin-warning); font-weight: 600; }
+.agency-balance { font-weight: 600; }
+    .agency-balance.is-due { color: var(--admin-danger); }
+
+@media (min-width: 992px) {
+    .agency-row {
+        grid-template-columns: minmax(0, 2.2fr) minmax(0, .7fr) minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1fr);
+        align-items: center;
+    }
+
+    .agency-row-name { grid-column: auto; }
+    .agency-label { display: none; }
+    .agency-balance { text-align: right; }
+
+    .agency-row-head {
+        display: grid;
+        background: var(--admin-surface-muted);
+        color: var(--admin-text-muted);
+        font-size: var(--admin-fs-xs);
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: .03em;
+    }
+
+    .agency-requests { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .agency-request-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .agency-filter { width: auto; }
+}
+
+/* ---- Çekmece: telefonda tam ekran, masaüstünde sağdan panel ---- */
+.agency-drawer[hidden] { display: none; }
+
+.agency-drawer {
+    position: fixed;
+    inset: 0;
+    z-index: 1045;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.agency-drawer-backdrop {
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--admin-sidebar-bg) 45%, transparent);
+}
+
+.agency-drawer-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--admin-bg);
+    box-shadow: var(--admin-shadow-lg);
+}
+
+body.agency-drawer-open { overflow: hidden; }
+
+@media (min-width: 768px) {
+    .agency-drawer-panel { width: min(640px, 92vw); }
+}
+
+.agency-drawer-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--admin-space-3);
+    padding: var(--admin-space-3) var(--admin-space-4);
+    border-bottom: 1px solid var(--admin-border);
+    background: var(--admin-white);
+}
+
+.agency-drawer-heading { display: flex; flex-direction: column; gap: var(--admin-space-1); min-width: 0; }
+.agency-drawer-title { margin: 0; font-size: var(--admin-fs-lg); font-weight: 700; overflow-wrap: anywhere; }
+    .agency-drawer-title:focus { outline: none; }
+
+.agency-drawer-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--admin-radius-sm);
+    color: var(--admin-text);
+    text-decoration: none;
+    font-size: 1.1rem;
+}
+
+    .agency-drawer-close:hover { background: var(--admin-neutral-bg); color: var(--admin-text); }
+    .agency-drawer-close:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); }
+
+.agency-tabs {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px var(--admin-space-1);
+    padding: var(--admin-space-2) var(--admin-space-4) 0;
+    border-bottom: 1px solid var(--admin-border);
+    background: var(--admin-white);
+}
+
+.agency-tab {
+    padding: var(--admin-space-2) var(--admin-space-2);
+    border-bottom: 2px solid transparent;
+    color: var(--admin-text-light);
+    font-size: var(--admin-fs-sm);
+    font-weight: 500;
+    text-decoration: none;
+}
+
+    .agency-tab[aria-current="page"] { border-bottom-color: var(--admin-primary); color: var(--admin-primary); font-weight: 600; }
+    .agency-tab:focus-visible { outline: none; box-shadow: var(--admin-focus-ring); }
+
+.agency-panel { padding: var(--admin-space-4); }
+    .agency-panel[hidden] { display: none; }
+    .agency-panel > .agency-segment { margin-bottom: var(--admin-space-3); }
+
+.agency-form, .agency-drawer-panel > .agency-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--admin-space-3);
+}
+
+.agency-drawer-panel > .agency-form { padding: var(--admin-space-4); }
+
+.agency-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .agency-field .form-label { margin: 0; font-size: var(--admin-fs-sm); font-weight: 500; }
+
+.agency-fieldset { display: flex; flex-direction: column; gap: var(--admin-space-3); margin: 0; padding: 0; border: 0; }
+    .agency-fieldset legend { margin: 0 0 var(--admin-space-1); font-size: var(--admin-fs-base); font-weight: 600; }
+
+.agency-switch .form-text { margin: 2px 0 0; }
+
+.agency-form-actions { display: flex; flex-wrap: wrap; gap: var(--admin-space-2); margin-top: var(--admin-space-2); }
+
+.agency-subtitle { margin: 0; font-size: var(--admin-fs-base); font-weight: 600; }
+
+.agency-danger {
+    margin-top: var(--admin-space-5);
+    padding-top: var(--admin-space-4);
+    border-top: 1px solid var(--admin-border);
+}
+
+    .agency-danger .agency-hint { margin: 0 0 var(--admin-space-2); }
+
+.agency-facts { display: grid; gap: var(--admin-space-2); margin: 0; font-size: var(--admin-fs-sm); }
+    .agency-facts dt { font-size: var(--admin-fs-xs); color: var(--admin-text-muted); font-weight: 500; }
+    .agency-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Fiyatlar */
+.agency-prices, .agency-users, .agency-res, .agency-payments { list-style: none; margin: 0; padding: 0; }
+
+.agency-price, .agency-user {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--admin-space-2) var(--admin-space-3);
+    padding: var(--admin-space-3) 0;
+    border-bottom: 1px solid var(--admin-border);
+}
+
+.agency-price-room { flex: 1 1 100%; min-width: 0; font-size: var(--admin-fs-sm); overflow-wrap: anywhere; }
+.agency-price-form { display: flex; gap: var(--admin-space-2); flex: 1 1 200px; }
+    .agency-price-form input { flex: 1 1 auto; min-width: 0; max-width: 160px; }
+.agency-price-remove .btn { padding-left: 0; padding-right: 0; }
+
+@media (min-width: 576px) {
+    .agency-price-room { flex: 1 1 180px; }
+}
+
+/* Kullanıcılar */
+.agency-user { flex-direction: column; align-items: stretch; }
+.agency-user-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--admin-space-1) var(--admin-space-2); font-size: var(--admin-fs-sm); }
+.agency-user-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--admin-space-2); }
+.agency-user-pass { flex: 1 1 100%; }
+    .agency-user-pass > summary { list-style: none; }
+    .agency-user-pass > summary::-webkit-details-marker { display: none; }
+    .agency-user-pass[open] > summary { margin-bottom: var(--admin-space-2); }
+    .agency-user-pass form { display: flex; flex-direction: column; gap: var(--admin-space-2); max-width: 360px; }
+
+@media (min-width: 576px) {
+    .agency-user-pass { flex: 0 1 auto; }
+}
+
+.agency-add-user {
+    margin-top: var(--admin-space-4);
+    padding: var(--admin-space-4);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-white);
+}
+
+/* Rezervasyonlar */
+.agency-res { border: 1px solid var(--admin-border); border-radius: var(--admin-radius); background: var(--admin-white); overflow: hidden; }
+.agency-res li + li { border-top: 1px solid var(--admin-border); }
+
+.agency-res-item {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--admin-space-1) var(--admin-space-3);
+    padding: var(--admin-space-3);
+    color: var(--admin-text);
+    text-decoration: none;
+    font-size: var(--admin-fs-sm);
+}
+
+    .agency-res-item:hover { background: var(--admin-surface-muted); color: var(--admin-text); }
+.agency-res-main { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.agency-res-side { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; margin-left: auto; }
+.agency-res-money { font-variant-numeric: tabular-nums; color: var(--admin-text-light); }
+
+/* Ekstre */
+.agency-period { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--admin-space-2); margin-bottom: var(--admin-space-4); }
+    .agency-period .agency-field { flex: 1 1 140px; }
+
+.agency-totals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--admin-space-2);
+    margin: 0 0 var(--admin-space-3);
+}
+
+    .agency-totals > div { padding: var(--admin-space-2) var(--admin-space-3); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); background: var(--admin-white); min-width: 0; }
+    .agency-totals dt { font-size: var(--admin-fs-xs); color: var(--admin-text-muted); font-weight: 500; }
+    .agency-totals dd { margin: 0; font-size: var(--admin-fs-md); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .agency-totals .is-due dd { color: var(--admin-danger); }
+
+.agency-statement-print-head { display: none; }
+
+.agency-statement-table { width: 100%; border-collapse: collapse; font-size: var(--admin-fs-sm); background: var(--admin-white); }
+    .agency-statement-table th { font-size: var(--admin-fs-xs); color: var(--admin-text-muted); font-weight: 600; text-align: left; }
+    .agency-statement-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .agency-statement-table .is-due { color: var(--admin-danger); font-weight: 600; }
+    .agency-statement-table tr.is-cancelled td { color: var(--admin-text-light); }
+    .agency-statement-table tfoot th, .agency-statement-table tfoot td { font-weight: 700; }
+    .agency-payments li { font-size: var(--admin-fs-xs); color: var(--admin-text-light); }
+
+/* Telefonda tablo kart olur (yatay kaydırma yok). */
+@media (max-width: 767px) {
+    .agency-statement-table thead { display: none; }
+    .agency-statement-table, .agency-statement-table tbody, .agency-statement-table tfoot,
+    .agency-statement-table tr, .agency-statement-table td, .agency-statement-table th { display: block; width: 100%; }
+    .agency-statement-table tr { padding: var(--admin-space-2) var(--admin-space-3); border: 1px solid var(--admin-border); border-radius: var(--admin-radius-sm); margin-bottom: var(--admin-space-2); }
+    .agency-statement-table td, .agency-statement-table th { padding: 2px 0; }
+    .agency-statement-table td.num, .agency-statement-table tfoot td { display: flex; justify-content: space-between; gap: var(--admin-space-2); }
+    .agency-statement-table td.num::before, .agency-statement-table tfoot td::before { content: attr(data-label); color: var(--admin-text-muted); font-weight: 500; }
+    .agency-statement-table td[data-label="Tarih"] { color: var(--admin-text-light); }
+}
+
+@media (min-width: 768px) {
+    .agency-statement-table th, .agency-statement-table td { padding: var(--admin-space-2); border-bottom: 1px solid var(--admin-border); vertical-align: top; }
+}
+
+/* Yazdır: yalnız ekstre. */
+@media print {
+    .admin-sidebar, .admin-topbar, .sidebar-toggle, .agency-page-header, .agency-section,
+    .agency-drawer-backdrop, .agency-drawer-head, .agency-tabs, .agency-period, .agency-form-actions, .agency-panel:not([data-agency-panel="ekstre"]) { display: none !important; }
+    .admin-main { margin: 0 !important; padding: 0 !important; }
+    .agency-drawer, .agency-drawer-panel { position: static; display: block; width: auto; height: auto; overflow: visible; box-shadow: none; background: none; }
+    .agency-statement-print-head { display: flex; flex-direction: column; margin-bottom: var(--admin-space-3); }
+    .agency-statement-table a { color: inherit; text-decoration: none; }
+}

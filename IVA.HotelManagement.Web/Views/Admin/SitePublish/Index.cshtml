@@ -1,0 +1,56 @@
+@model IVA.HotelManagement.Core.Helpers.PublishReadinessResult
+@{
+    ViewData["Title"] = "Yayın Durumu";
+    ViewData["ActiveMenu"] = "SitePublish";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var published = ViewBag.Published is true;
+    var demoNotice = ViewBag.DemoNotice is true;
+}
+
+@* Yayınlama sayfa geneli değişir (tam sayfa); sonuçlar kısa bildirimdir (toast). Site adresi kartı 16.11.2026'da kaldırıldı:
+   adres platformda otel için tanımlanır, otel sahibi değiştirmez (docs/TENANT_PLATFORM_ONBOARDING.md "Site adresi"). *@
+
+<div class="card border-0 shadow-sm" id="publishStatus">
+    <div class="card-body p-4">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+            <div>
+                <h1 class="h4 fw-bold mb-1">Yayın Durumu</h1>
+                @if (published && Model.MissingRequired.Count > 0)
+                {
+                    @* Eski oteller (yayın anahtarı yok) eksikleri olsa da yayında sayılır; yeşil "yayında" ile kırmızı liste çelişmesin. *@
+                    <p class="mb-0 text-warning-emphasis" id="site-publish-status"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>Siteniz yayında, ama @Model.MissingRequired.Count gerekli madde eksik; aşağıdaki kırmızı maddeler misafirlerinizi etkiliyor.</p>
+                }
+                else if (published)
+                {
+                    <p class="mb-0 text-success" id="site-publish-status"><i class="bi bi-globe2 me-1" aria-hidden="true"></i>Siteniz yayında.</p>
+                }
+                else
+                {
+                    <p class="mb-0 text-muted">Siteniz henüz yayında değil; misafirler "Yakında" sayfasını görüyor. Gerekli maddeler tamamlanınca yayınlayabilirsiniz.</p>
+                }
+            </div>
+            @if (!published)
+            {
+                <form method="post" action="/Admin/SitePublish/Publish">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-dark" disabled="@(!Model.CanPublish)">
+                        <i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>Siteyi yayınla
+                    </button>
+                    @if (!Model.CanPublish)
+                    {
+                        <div class="small text-muted mt-1">@Model.MissingRequired.Count eksik madde var.</div>
+                    }
+                </form>
+            }
+        </div>
+        @if (demoNotice)
+        {
+            @* Salt okunur: şerit platform yöneticisince açılır/kapatılır (docs/GUEST_ROOM_CARDS.md §5). *@
+            <div class="alert alert-warning d-flex gap-2 align-items-start mb-4" role="status" id="demoNoticeState">
+                <i class="bi bi-megaphone mt-1" aria-hidden="true"></i>
+                <div>Sitenizde tanıtım şeridi açık (platform tarafından). Misafirler her sayfada "tanıtım sitesi" uyarısını görür. Gerçek rezervasyon almaya başlayacaksanız kapatılması için IVA destek ile iletişime geçin.</div>
+            </div>
+        }
+        <partial name="~/Views/Shared/_PublishChecklist.cshtml" model="Model" />
+    </div>
+</div>

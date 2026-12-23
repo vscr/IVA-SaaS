@@ -1,0 +1,155 @@
+@model IVA.HotelManagement.Core.DTOs.ReservationConfirmDto
+@*
+    Heritage T3c-2: Bugün ekranında onay bekleyen rezervasyonun önizlemesi (admin-dashboard-approval.js açar).
+    Onayla düğmesi yalnız bekleyen kayıtta ve düzenleme izniyle; onay Dashboard/Approve ucundan gider.
+    Misafirin yazdığı metinler (ad, not) Razor ile kodlanır.
+    26.11.2026: Doluluk Takvimi'nin gün bilgi penceresi de bu görünümü kullanır (CalendarController.ReservationSheet,
+    ViewBag.SheetContext = "calendar"): onay yok, Paket / ek hizmet / çocuk yaşları ve takvim düğmeleri eklenir.
+*@
+@{
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+    var showFinance = ViewBag.ShowFinance == true;
+    var calendar = ViewBag.SheetContext as string == "calendar";
+    var canApprove = !calendar && ViewBag.CanApprove == true && Model.StatusRaw == "Pending";
+    var guestBadge = (ViewBag.GuestBadges as IReadOnlyDictionary<int, IVA.HotelManagement.Core.DTOs.GuestBadge>)?.GetValueOrDefault(Model.ReservationId) ?? default;
+    var today = DateTime.Today;
+    var checkInPast = Model.CheckInDate.Date < today;
+    var balance = Math.Max(0, Model.TotalPrice - Model.PaidAmount);
+    var people = Model.GuestCount + " yetişkin" + (Model.ChildCount > 0 ? $" + {Model.ChildCount} çocuk" : "");
+    if (calendar && Model.ChildCount > 0 && Model.ChildAges is { Count: > 0 } childAges)
+        people += $" ({string.Join(", ", childAges)} yaş)";
+    // Ek hizmetler kısa satır: ad × adet (aynı adlı satırlar sayılır; tutar yalnız finans izniyle).
+    var extrasLine = string.Join(", ", Model.ExtraServices.GroupBy(e => e.Name).Select(g => $"{g.Key} × {g.Count()}"));
+    var createdLocal = HotelClock.Local(Context, Model.CreatedAt);
+    var phoneDigits = new string((Model.GuestPhone ?? "").Where(char.IsDigit).ToArray());
+    var waNumber = phoneDigits.StartsWith("0") ? "90" + phoneDigits[1..] : phoneDigits;
+    // Panel dili Türkçe; misafir çevirisine (enum.status.*) bağlı kalınmaz.
+    var (statusClass, statusText) = Model.StatusRaw switch
+    {
+        "Pending" => ("pending", "Onay bekliyor"), "Confirmed" => ("confirmed", "Onaylı"),
+        "CheckedIn" => ("checkedin", "Konaklıyor"), "CheckedOut" => ("checkedout", "Çıkış yaptı"),
+        _ => ("cancelled", "İptal")
+    };
+
+    // B3: Bugün ekranında tutar gizleme kaldırıldı; tutar (showFinance ise) doğrudan yazılır.
+    string Money(decimal amount) => "₺" + MoneyFormat.N2(amount);
+}
+
+<div class="rp" data-reservation-id="@Model.ReservationId" data-status="@Model.StatusRaw">
+    <div class="rp-head">
+        <span class="rp-room" title="@Model.RoomName">@Model.RoomCode</span>
+        <div class="rp-head-main">
+            <h2 class="rp-guest" id="resPreviewTitle">@Model.GuestName</h2>
+            <div class="rp-badges">
+                <span class="status-badge @statusClass">@statusText</span>
+                <partial name="_CardPaymentBadge" model="Model.CardPaymentState" />
+                @if (guestBadge.IsReturning)
+                {
+                    <span class="rp-chip" data-prior-stays="@guestBadge.PriorStays" title="Önceki konaklama sayısı"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Tekrar gelen · @guestBadge.PriorStays</span>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (!calendar && checkInPast && Model.StatusRaw == "Pending")
+    {
+        <p class="rp-warning" role="note"><i class="bi bi-exclamation-triangle"></i> Giriş tarihi geçmiş; onaylamadan önce kontrol edin.</p>
+    }
+    @if (!calendar && Model.CardPaymentState is IVA.HotelManagement.Core.Helpers.GuestCardPaymentState.Failed or IVA.HotelManagement.Core.Helpers.GuestCardPaymentState.Awaiting)
+    {
+        <p class="rp-warning" role="note"><i class="bi bi-credit-card"></i> Misafir kartla ödemeyi seçti ama ödeme alınmadı. Onaylarsanız rezervasyon ödemesiz onaylanır.</p>
+    }
+
+    <div class="rp-stay">
+        <div class="rp-date">
+            <span class="rp-date-label">Giriş</span>
+            <strong>@Model.CheckInDate.ToString("d MMM", tr)</strong>
+            <small>@Model.CheckInDate.ToString("dddd", tr)</small>
+        </div>
+        <div class="rp-nights"><span>@Model.NightCount</span> gece</div>
+        <div class="rp-date is-end">
+            <span class="rp-date-label">Çıkış</span>
+            <strong>@Model.CheckOutDate.ToString("d MMM", tr)</strong>
+            <small>@Model.CheckOutDate.ToString("dddd", tr)</small>
+        </div>
+    </div>
+
+    <dl class="rp-facts">
+        <div><dt>Oda</dt><dd>@Model.RoomName</dd></div>
+        <div><dt>Kişi</dt><dd>@people</dd></div>
+        <div><dt>Kaynak</dt><dd>@Model.Source</dd></div>
+        <div><dt>Ödeme</dt><dd>@Model.PaymentMethod</dd></div>
+        @if (calendar)
+        {
+        <div class="rp-wide" data-sheet-package>
+            <dt>@ReservationPlanText.PackageLabel</dt>
+            <dd>@ReservationPlanText.Package(Model.RatePlanName, Model.BoardType, Model.BreakfastIncluded, Model.PriceOrigin)</dd>
+        </div>
+            @if (extrasLine.Length > 0)
+            {
+        <div class="rp-wide" data-sheet-extras>
+            <dt>Ek hizmetler</dt>
+            <dd>@extrasLine@(showFinance ? " · " + Money(Model.ExtrasTotal) : "")</dd>
+        </div>
+            }
+        }
+        @if (showFinance)
+        {
+        <div><dt>@(calendar ? "Toplam" : "Tutar")</dt><dd class="rp-amount">@Money(Model.TotalPrice)</dd></div>
+        <div><dt>Ödenen</dt><dd>@Money(Model.PaidAmount)</dd></div>
+        <div>
+            <dt>Kalan</dt>
+            <dd class="@(balance > 0 ? "rp-due" : "rp-paid")">@(balance > 0 ? Money(balance) : "Ödendi")</dd>
+        </div>
+        }
+    </dl>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Notes))
+    {
+        <div class="rp-note">
+            <span class="rp-note-label"><i class="bi bi-chat-left-text"></i> Not</span>
+            <p>@Model.Notes</p>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Model.GuestPhone) || !string.IsNullOrWhiteSpace(Model.GuestEmail))
+    {
+        <div class="rp-contact">
+            @if (!string.IsNullOrWhiteSpace(Model.GuestPhone))
+            {
+                <a class="rp-contact-btn" href="tel:@Model.GuestPhone"><i class="bi bi-telephone"></i><span>Ara</span></a>
+                @if (waNumber.Length >= 10)
+                {
+                    <a class="rp-contact-btn is-wa" href="https://wa.me/@waNumber" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i><span>WhatsApp</span></a>
+                }
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.GuestEmail))
+            {
+                <a class="rp-contact-btn" href="mailto:@Model.GuestEmail"><i class="bi bi-envelope"></i><span>E-posta</span></a>
+            }
+        </div>
+        <p class="rp-contact-line" dir="ltr">@Model.GuestPhone@(string.IsNullOrWhiteSpace(Model.GuestPhone) || string.IsNullOrWhiteSpace(Model.GuestEmail) ? "" : " · ")@Model.GuestEmail</p>
+    }
+
+    <p class="rp-meta">#@Model.ReservationId · @createdLocal.ToString("d MMM HH:mm", tr) tarihinde alındı</p>
+
+    @if (calendar)
+    {
+        <partial name="~/Views/Admin/Calendar/_ReservationSheetActions.cshtml" model="(Model.ReservationId, Model.GuestName)" />
+    }
+    else
+    {
+    <div class="rp-actions">
+        <a class="btn rp-btn rp-btn-secondary" href="@Url.Action("Detail", "ReservationManagement", new { id = Model.ReservationId })">
+            <i class="bi bi-box-arrow-up-right"></i> Detay
+        </a>
+        @if (canApprove)
+        {
+            <button type="button" class="btn rp-btn rp-btn-approve" data-approve="@Model.ReservationId" data-version="@ViewBag.ApprovalVersion">
+                <span class="rp-btn-idle"><i class="bi bi-check2-circle"></i> Onayla</span>
+                <span class="rp-btn-busy"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Onaylanıyor…</span>
+            </button>
+        }
+    </div>
+    }
+</div>

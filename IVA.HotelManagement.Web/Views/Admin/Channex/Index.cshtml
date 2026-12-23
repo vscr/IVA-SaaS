@@ -1,0 +1,120 @@
+@model IVA.HotelManagement.Web.Models.ChannexOperationsViewModel
+@using IVA.HotelManagement.Infrastructure.Services.Channels
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Kanal Yönetimi";
+    ViewData["ActiveMenu"] = "Channex";
+    // Durum kartı: OwnerTone (success / warning / danger / neutral) simgesi ve gerekirse tek ana düğme
+    // (Kanal Kaynağı ya da Destek iste). Yapılacaklar varsa kart hemen altta olduğundan ayrı düğme yok.
+    var statusIcon = Model.OwnerTone switch
+    {
+        "success" => "bi-check-circle-fill",
+        "warning" => "bi-exclamation-triangle-fill",
+        "danger" => "bi-x-circle-fill",
+        _ => "bi-plug"
+    };
+    var hasTasks = Model.OwnerIssues.Count > 0;
+    string Dates(DateTime arrival, DateTime departure) => arrival.Year == departure.Year
+        ? arrival.ToString("dd.MM") + " – " + departure.ToString("dd.MM.yyyy")
+        : arrival.ToString("dd.MM.yyyy") + " – " + departure.ToString("dd.MM.yyyy");
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/channel-owner.css" asp-append-version="true" />
+}
+@{
+    // Yapılacaklar doluysa durum kartının hemen altında, boşsa rezervasyonlardan sonra sade bir cümleyle gösterilir.
+    async Task ActionsSection()
+    {
+        <section class="channel-card channel-tasks @(hasTasks ? "has-tasks" : "")" id="channel-actions" aria-labelledby="channel-actions-title">
+            <h2 id="channel-actions-title">
+                @if (hasTasks) { <i class="bi bi-exclamation-circle-fill" aria-hidden="true"></i> }
+                Yapmanız gerekenler
+                @if (hasTasks) { <span class="channel-count">@Model.OwnerIssues.Count</span> }
+            </h2>
+            @if (!hasTasks) { <p class="channel-ok"><i class="bi bi-check2-circle" aria-hidden="true"></i>Yapmanız gereken bir şey yok.</p> }
+            @foreach (var issue in Model.OwnerIssues) {
+                <div class="channel-task" id="channel-issue-@issue.Id">
+                    <p>@issue.Text</p>
+                    <div class="channel-actions">
+                        @if (issue.ReservationId is { } id) { <a class="btn btn-admin-primary" href="/Admin/ReservationManagement/Detail/@id">Rezervasyonu aç</a> }
+                        else { <span class="channel-help">Rezervasyon henüz açılamadıysa destek isteyin.</span> }
+                        <form method="post" action="/admin/ChannelManager/ResolveIssue">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@issue.Id" />
+                            <button class="btn btn-admin-outline" data-confirm="Rezervasyonu kontrol edip sorunu çözdünüz mü?" type="submit">Çözüldü</button>
+                        </form>
+                    </div>
+                </div>
+            }
+            <p class="channel-help"><a href="/Admin/Prices">Fiyatlar</a> sayfasından fiyat ve konaklama kurallarını değiştirebilirsiniz.</p>
+        </section>
+    }
+}
+<div class="channel-owner" data-channel-owner>
+    <div class="admin-page-header">
+        <h1 class="admin-page-title"><i class="bi bi-diagram-3 me-2"></i>Kanal Yönetimi</h1>
+        <p class="admin-page-subtitle">Rezervasyon sitelerinizin durumu ve gelen rezervasyonlar.</p>
+        @if (Model.Environment == ChannexEnvironment.Staging && Model.Configured) { <small>Test bağlantısı kullanılıyor.</small> }
+    </div>
+    <section class="channel-card channel-status @Model.OwnerTone" id="channel-status" aria-labelledby="channel-status-title">
+        <div class="channel-status-head">
+            <span class="channel-status-icon" aria-hidden="true"><i class="bi @statusIcon"></i></span>
+            <div class="channel-status-body">
+                <h2 id="channel-status-title">Durum</h2>
+                <p class="channel-status-text" role="status">@Model.OwnerSummary</p>
+            </div>
+        </div>
+        @if (!Model.PlatformActive) {
+            <p class="channel-help">Bağlantınız hazır olduğunda Kanal Kaynağı sayfasından açabilirsiniz.</p>
+            <a class="btn btn-admin-primary" href="/Admin/ChannelSource">Kanal Kaynağı</a>
+        } else if (Model.OwnerTone == "danger" && Model.SupportAvailable && !Model.SupportRequestedRecently) {
+            <a class="btn btn-admin-primary" href="#channel-support">Destek iste</a>
+        }
+    </section>
+    @if (hasTasks) { await ActionsSection(); }
+    <section class="channel-card" id="channel-sites" aria-labelledby="channel-sites-title">
+        <h2 id="channel-sites-title">Bağlı siteler</h2>
+        @if (!Model.Configured) { <p class="channel-empty">Henüz bağlı site yok. Kanal bağlantınız kurulduğunda siteleriniz burada görünür.</p> }
+        else if (Model.ConnectedSites.Count == 0) { <p class="channel-empty">Bağlı site henüz görünmüyor. Site eklemek için destek isteyin.</p> }
+        else {
+            <ul class="channel-sites">
+                @foreach (var site in Model.ConnectedSites) {
+                    <li class="channel-site"><span class="channel-site-mark" aria-hidden="true">@(site[..1])</span>@site</li>
+                }
+            </ul>
+        }
+    </section>
+    <section class="channel-card" id="channel-bookings" aria-labelledby="channel-bookings-title">
+        <h2 id="channel-bookings-title">Son rezervasyonlar</h2>
+        @if (Model.RecentBookings.Count == 0) { <p class="channel-empty">Henüz kanaldan gelen rezervasyon yok.</p> }
+        @foreach (var booking in Model.RecentBookings) {
+            <a class="channel-booking" href="/Admin/ReservationManagement/Detail/@booking.ReservationId">
+                <span class="channel-booking-main">
+                    <strong>@booking.Label</strong>
+                    <small><span class="channel-chip">@booking.Channel</span><span>@Dates(booking.Arrival, booking.Departure)</span></small>
+                </span>
+                <span class="channel-badge @booking.StatusTone">@booking.Status</span>
+                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            </a>
+        }
+    </section>
+    @if (!hasTasks) { await ActionsSection(); }
+    <section class="channel-card channel-support-card" id="channel-support" aria-labelledby="channel-support-title">
+        <h2 id="channel-support-title">Destek</h2>
+        @if (Model.Outage != null) {
+            <p class="channel-help">Kesinti var: bağlantı @Model.HotelTime(Model.Outage.SinceUtc).ToString("dd.MM.yyyy HH:mm") itibarıyla çalışmıyor. @IVA.HotelManagement.Web.Infrastructure.ChannelProblemNotice.Owner</p>
+        }
+        @if (Model.SupportAvailable) {
+            <details id="channel-support-form">
+                <summary class="btn btn-admin-outline">Destek iste</summary>
+                <form action="/admin/ChannelManager/RequestSupport" method="post">
+                    @Html.AntiForgeryToken()
+                    <label for="channel-support-note">Kısa not (isteğe bağlı)</label>
+                    <textarea id="channel-support-note" name="note" maxlength="500" rows="3" class="form-control"></textarea>
+                    <p class="channel-help">Şifre, anahtar veya kart bilgisi yazmayın.</p>
+                    <button class="btn btn-admin-primary" type="submit">Destek isteğini gönder</button>
+                </form>
+            </details>
+        } else { <p>Destek için IVA yöneticinizle iletişime geçin.</p> }
+    </section>
+</div>

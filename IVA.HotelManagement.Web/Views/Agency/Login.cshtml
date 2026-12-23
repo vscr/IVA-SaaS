@@ -1,0 +1,21 @@
+@{
+    ViewData["Title"] = "Acente girişi";
+    Layout = "_AgencyLayout";
+}
+<section class="agency-panel agency-login" aria-labelledby="agency-login-title">
+    <h1 id="agency-login-title">Acente girişi</h1>
+    @if (ViewBag.Error is string error)
+    {
+        <p class="agency-message" role="alert">@error</p>
+    }
+    <form class="agency-stack" action="@Url.Content("~/Agency/Login")" method="post" asp-antiforgery="true">
+        <label>Telefon numarası
+            <input type="tel" name="phone" autocomplete="username" maxlength="64" required />
+        </label>
+        <label>Şifre
+            <input type="password" name="password" autocomplete="current-password" maxlength="128" required />
+        </label>
+        <p class="agency-muted">Şifrenizi otelden isteyin.</p>
+        <button class="agency-button" type="submit">Giriş yap</button>
+    </form>
+</section>

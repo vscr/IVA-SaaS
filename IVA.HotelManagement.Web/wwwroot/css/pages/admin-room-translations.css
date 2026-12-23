@@ -1,0 +1,587 @@
+/* Oda Çevirileri — /Admin/RoomTranslation
+   16.11.2026 kullanışlı tasarım: solda oda listesi (dil başına "EN 3/4" rozeti), sağda seçili oda; her satırda
+   solda Türkçe kaynak, sağda çeviri. Kaydet oda başına.
+   ⚠️ Oda/dil değiştirme yalnız CSS ile gizler (.rt-js altında .is-active olmayanlar) — alanlar DOM'da kalır,
+   yazılmış ama kaydedilmemiş metin kaybolmaz. JS yoksa tüm odalar alt alta görünür. */
+
+/* ===== YERLEŞİM ===== */
+.rt-app {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: var(--admin-space-4);
+    align-items: start;
+    margin-bottom: var(--admin-space-5);
+}
+
+.rt-side {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+    padding: var(--admin-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--admin-space-3);
+    position: sticky;
+    top: calc(var(--admin-topbar-height) + var(--admin-space-3));
+    min-width: 0;
+}
+
+.rt-side-tools {
+    display: flex;
+    flex-direction: column;
+    gap: var(--admin-space-2);
+}
+
+    .rt-side-tools .form-check-label {
+        font-size: var(--admin-fs-sm);
+    }
+
+/* Dil başına "kaç oda hazır" */
+.rt-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: var(--admin-space-2) var(--admin-space-3);
+    background: var(--admin-surface-muted);
+    border-radius: var(--admin-radius-sm);
+    font-size: 0.78rem;
+    color: var(--admin-text-light);
+}
+
+.rt-summary-item.is-full strong {
+    color: var(--admin-success);
+}
+
+/* ===== ODA LİSTESİ ===== */
+.rt-room-select-wrap {
+    display: none;
+    margin: 0;
+}
+
+.rt-room-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: min(62vh, 640px);
+    overflow-y: auto;
+}
+
+.rt-room-li.is-hidden {
+    display: none;
+}
+
+.rt-room-btn {
+    width: 100%;
+    text-align: left;
+    border: 1px solid transparent;
+    background: transparent;
+    border-radius: var(--admin-radius-sm);
+    padding: var(--admin-space-2) var(--admin-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: var(--admin-text);
+    transition: var(--admin-transition);
+}
+
+    .rt-room-btn:hover {
+        background: var(--admin-surface-muted);
+    }
+
+    .rt-room-btn:focus-visible {
+        outline: none;
+        box-shadow: var(--admin-focus-ring);
+    }
+
+.rt-room-li.is-active .rt-room-btn {
+    background: var(--admin-primary-soft);
+    border-color: #c9d5ea;
+}
+
+.rt-room-title {
+    display: flex;
+    align-items: center;
+    gap: var(--admin-space-2);
+    min-width: 0;
+}
+
+.rt-room-code {
+    flex: 0 0 auto;
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: var(--admin-primary);
+    color: #fff;
+}
+
+    .rt-room-code.is-lg {
+        font-size: 0.8rem;
+        padding: 3px 8px;
+    }
+
+.rt-room-name {
+    font-size: var(--admin-fs-sm);
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.rt-dirty {
+    color: var(--admin-warning);
+    font-size: 0.7rem;
+    margin-left: auto;
+}
+
+    .rt-dirty[hidden] {
+        display: none;
+    }
+
+.rt-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+/* Tamamlanma rozeti: dolu yeşil, yarım amber, boş gri */
+.rt-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: var(--admin-radius-pill);
+    border: 1px solid transparent;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+    .rt-chip b {
+        font-weight: 700;
+    }
+
+    .rt-chip.is-full {
+        background: var(--admin-success-bg);
+        color: var(--admin-success);
+    }
+
+    .rt-chip.is-partial {
+        background: var(--admin-warning-bg);
+        color: var(--admin-warning);
+        border-color: #f3d9a8;
+    }
+
+    .rt-chip.is-empty {
+        background: var(--admin-neutral-bg);
+        color: var(--admin-neutral);
+    }
+
+.rt-list-empty {
+    text-align: center;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-fs-sm);
+    padding: var(--admin-space-3);
+}
+
+/* ===== DÜZENLEYİCİ ===== */
+.rt-main {
+    min-width: 0;
+}
+
+.rt-editor {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+    margin-bottom: var(--admin-space-4);
+    min-width: 0;
+}
+
+.rt-js .rt-editor:not(.is-active),
+.rt-js .rt-pane:not(.is-active) {
+    display: none;
+}
+
+.rt-editor-nav {
+    display: none;
+    gap: 4px;
+}
+
+.rt-js .rt-editor-nav {
+    display: inline-flex;
+}
+
+.rt-editor-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--admin-space-3);
+    padding: var(--admin-space-4) var(--admin-space-5) 0;
+}
+
+.rt-editor-title {
+    display: flex;
+    align-items: center;
+    gap: var(--admin-space-2);
+    min-width: 0;
+}
+
+    .rt-editor-title h2 {
+        font-size: 1.05rem;
+        font-weight: 600;
+        margin: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+/* Dil sekmeleri */
+.rt-lang-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: var(--admin-space-3) var(--admin-space-5) 0;
+    border-bottom: 1px solid var(--admin-border);
+}
+
+.rt-lang-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid transparent;
+    border-bottom: none;
+    background: transparent;
+    padding: 8px 12px;
+    border-radius: var(--admin-radius-sm) var(--admin-radius-sm) 0 0;
+    font-size: var(--admin-fs-sm);
+    font-weight: 500;
+    color: var(--admin-text-light);
+    margin-bottom: -1px;
+}
+
+    .rt-lang-tab:hover {
+        color: var(--admin-text);
+    }
+
+    .rt-lang-tab:focus-visible {
+        outline: none;
+        box-shadow: var(--admin-focus-ring);
+    }
+
+    .rt-lang-tab.is-active {
+        background: var(--admin-white);
+        border-color: var(--admin-border);
+        color: var(--admin-text);
+        font-weight: 600;
+    }
+
+/* JS yokken sekmeler anlamsız: tüm diller alt alta */
+html:not(.rt-js) .rt-lang-tabs {
+    display: none;
+}
+
+.rt-pane {
+    padding: var(--admin-space-3) var(--admin-space-5) var(--admin-space-4);
+}
+
+.rt-grid-head,
+.rt-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: var(--admin-space-4);
+}
+
+.rt-grid-head {
+    font-size: var(--admin-fs-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--admin-text-muted);
+    font-weight: 600;
+    padding-bottom: var(--admin-space-2);
+}
+
+.rt-row {
+    padding: var(--admin-space-3) 0;
+    border-top: 1px solid var(--admin-border);
+}
+
+.rt-row-label {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--admin-text-light);
+    margin-bottom: 4px;
+}
+
+.rt-src-text {
+    font-size: var(--admin-fs-sm);
+    color: var(--admin-text);
+    background: var(--admin-surface-muted);
+    border: 1px dashed var(--admin-border-strong);
+    border-radius: var(--admin-radius-sm);
+    padding: 6px 10px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+    .rt-src-text.is-multi {
+        max-height: 150px;
+        overflow-y: auto;
+    }
+
+    .rt-src-text.is-empty {
+        color: var(--admin-text-muted);
+        font-style: italic;
+        border-style: solid;
+        border-color: var(--admin-border);
+    }
+
+.rt-copy {
+    border: none;
+    background: none;
+    padding: 2px 0;
+    margin-top: 2px;
+    font-size: 0.72rem;
+    color: var(--admin-info);
+    display: inline-flex;
+    align-items: center;
+}
+
+    .rt-copy:hover {
+        text-decoration: underline;
+    }
+
+.rt-input.is-dirty {
+    border-color: #e0b25c !important;
+    background: #fffdf6;
+}
+
+.rt-input[readonly] {
+    background: var(--admin-surface-muted);
+}
+
+/* Kaydet çubuğu (oda başına) */
+.rt-savebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--admin-space-3);
+    flex-wrap: wrap;
+    padding: var(--admin-space-3) var(--admin-space-5);
+    border-top: 1px solid var(--admin-border);
+    background: var(--admin-surface-muted);
+    border-radius: 0 0 var(--admin-radius) var(--admin-radius);
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+}
+
+    .rt-savebar.is-dirty {
+        background: var(--admin-warning-bg);
+    }
+
+.rt-save-status {
+    font-size: var(--admin-fs-sm);
+    color: var(--admin-text-light);
+}
+
+    .rt-save-status.is-ok {
+        color: var(--admin-success);
+    }
+
+    .rt-save-status.is-error {
+        color: var(--admin-danger);
+    }
+
+.rt-save-actions {
+    display: flex;
+    gap: var(--admin-space-2);
+}
+
+.rt-empty-state {
+    display: flex;
+    align-items: center;
+    gap: var(--admin-space-3);
+    padding: var(--admin-space-5);
+    background: var(--admin-white);
+    border: 1px dashed var(--admin-border-strong);
+    border-radius: var(--admin-radius);
+    color: var(--admin-text-light);
+}
+
+    .rt-empty-state i {
+        font-size: 1.6rem;
+    }
+
+/* ===== DUYARLI ===== */
+@media (max-width: 991.98px) {
+    .rt-app {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .rt-side {
+        position: static;
+    }
+
+    .rt-js .rt-room-select-wrap {
+        display: block;
+    }
+
+    .rt-js .rt-room-list {
+        display: none;
+    }
+
+    .rt-summary {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+    }
+}
+
+@media (max-width: 767.98px) {
+    .rt-grid-head {
+        display: none;
+    }
+
+    .rt-row {
+        grid-template-columns: minmax(0, 1fr);
+        gap: var(--admin-space-2);
+    }
+
+    .rt-editor-head,
+    .rt-lang-tabs,
+    .rt-pane,
+    .rt-savebar {
+        padding-left: var(--admin-space-3);
+        padding-right: var(--admin-space-3);
+    }
+
+    .rt-lang-tab {
+        padding: 6px 8px;
+    }
+
+    .rt-save-actions {
+        width: 100%;
+    }
+
+        .rt-save-actions .btn {
+            flex: 1;
+        }
+}
+
+/* ===== GENEL TAMAMLANMA DURUMU (katlanır) =====
+   Aynı hesap Bugün ekranında da kullanılır (TranslationCoverageService). */
+.rt-coverage {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+    padding: var(--admin-space-3) var(--admin-space-4);
+    margin-bottom: var(--admin-space-5);
+}
+
+    .rt-coverage > summary {
+        cursor: pointer;
+        font-weight: 600;
+        font-size: var(--admin-fs-sm);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px var(--admin-space-3);
+    }
+
+    .rt-coverage[open] > summary {
+        margin-bottom: var(--admin-space-3);
+    }
+
+.rt-coverage-mini {
+    display: inline-flex;
+    gap: var(--admin-space-3);
+    font-weight: 400;
+    font-size: 0.78rem;
+}
+
+.coverage-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.75rem;
+}
+
+.coverage-card {
+    border: 1px solid #eee;
+    border-radius: 10px;
+    padding: 0.7rem 0.8rem;
+    background: #fff;
+}
+
+.coverage-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 0.4rem;
+}
+
+.coverage-percent {
+    font-weight: 700;
+    font-size: 0.95rem;
+}
+
+.rt-coverage-mini .coverage-percent {
+    font-size: 0.78rem;
+}
+
+.coverage-bar {
+    height: 6px;
+    border-radius: 999px;
+    background: #eee;
+    overflow: hidden;
+    margin-bottom: 0.5rem;
+}
+
+.coverage-bar span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: #9e9e9e;
+}
+
+.coverage-full .coverage-bar span { background: #2e7d32; }
+.coverage-full .coverage-percent { color: #2e7d32; }
+
+.coverage-partial .coverage-bar span { background: #e6a700; }
+.coverage-partial .coverage-percent { color: #a37700; }
+
+.coverage-low .coverage-bar span { background: #c62828; }
+.coverage-low .coverage-percent { color: #c62828; }
+
+.coverage-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 0.76rem;
+}
+
+.coverage-items li {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.1rem 0;
+    color: #777;
+}
+
+.coverage-items li.done {
+    color: #2e7d32;
+}
+
+.coverage-note {
+    font-size: 0.75rem;
+    color: #888;
+    line-height: 1.5;
+}

@@ -1,0 +1,128 @@
+@model IVA.HotelManagement.Web.Models.ChannexRevisionViewModel
+@using System.Globalization
+@using IVA.HotelManagement.Core.Enums
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["PlatformNav"] = "hotels";
+    var root = ViewData["ChannelSupportRoot"] as string;
+    ViewData["Title"] = "Channex Revizyon Detayı";
+    ViewData["ActiveMenu"] = "Channex";
+
+    var booking = Model.Booking;
+    var row = Model.Row;
+    string Amount(decimal? value) => value is { } amount
+        ? $"{MoneyFormat.N2(amount)} {booking.Currency}".Trim() : "—";
+    string Text(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+    string RoomType(string id) => Model.RoomTypeTitles.TryGetValue(id, out var title) ? title : id;
+    var statusText = row.Status switch
+    {
+        ChannelBookingRevisionStatus.New => "Yeni",
+        ChannelBookingRevisionStatus.Modified => "Değişiklik",
+        ChannelBookingRevisionStatus.Cancelled => "İptal",
+        _ => row.Status.ToString()
+    };
+}
+
+
+
+<div class="chx-page channel-support" id="support-revision">
+    <div class="admin-page-header">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div class="chx-min-w-0">
+                <h1 class="admin-page-title text-break"><i class="bi bi-inbox me-2"></i>OTA revizyonu · @Text(booking.OtaCode)</h1>
+                <p class="admin-page-subtitle">@Text(booking.Ota) · @statusText · alındı @Model.HotelTime(row.ReceivedAt).ToString("dd.MM.yyyy HH:mm")</p>
+            </div>
+            <a href="@root#support-feed" class="btn btn-admin-outline"><i class="bi bi-arrow-left me-1"></i>Kanal desteğine dön</a>
+        </div>
+    </div>
+
+    @if (row.RequiresReview)
+    {
+        <div class="alert alert-warning d-flex gap-2 align-items-start" role="alert">
+            <i class="bi bi-exclamation-triangle"></i>
+            <div>Bu revizyon yönetici incelemesi bekliyor. Değişikliği rezervasyon ekranında uzlaştırın, sonra Kanal desteğindeki uyarıyı "Çözüldü" olarak işaretleyin.</div>
+        </div>
+    }
+    @if (row.LastError != null)
+    {
+        <div class="alert alert-danger d-flex gap-2 align-items-start" role="alert"><i class="bi bi-exclamation-octagon"></i><div class="text-break">@row.LastError</div></div>
+    }
+
+    <div class="row g-3">
+        <div class="col-lg-7">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3">OTA'nın bildirdiği rezervasyon</h6>
+                    <div class="detail-grid">
+                        <div class="dg-row"><span class="dg-label">Kanal</span><span class="dg-value">@Text(booking.Ota)</span></div>
+                        <div class="dg-row"><span class="dg-label">OTA rezervasyon no</span><span class="dg-value text-break">@Text(booking.OtaCode)</span></div>
+                        <div class="dg-row"><span class="dg-label">Durum</span><span class="dg-value">@statusText</span></div>
+                        <div class="dg-row"><span class="dg-label">Giriş / çıkış</span><span class="dg-value">@Text(booking.Arrival) → @Text(booking.Departure)</span></div>
+                        <div class="dg-row"><span class="dg-label">Toplam</span><span class="dg-value fw-semibold">@Amount(booking.Amount)</span></div>
+                        <div class="dg-row"><span class="dg-label">Misafir</span><span class="dg-value">@Text(booking.GuestName)</span></div>
+                        <div class="dg-row"><span class="dg-label">E-posta</span><span class="dg-value text-break">@Text(booking.Email)</span></div>
+                        <div class="dg-row"><span class="dg-label">Telefon</span><span class="dg-value">@Text(booking.Phone)</span></div>
+                    </div>
+                    <p class="small text-muted mt-3 mb-0">Bu bilgiler OTA'nın bildirdiği revizyonu gösterir; kart ve garanti bilgisi saklanmaz. OTA tutarı korunur, IVA fiyatıyla yeniden hesaplanmaz.</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                    <h6 class="fw-bold mb-3">IVA'daki işlem</h6>
+                    <div class="detail-grid">
+                        <div class="dg-row"><span class="dg-label">PMS rezervasyonu</span><span class="dg-value">
+                            @if (row.ReservationId is { } reservationId)
+                            {
+                                <span>#@reservationId (otel panelindeki rezervasyon)</span>
+                            }
+                            else
+                            {
+                                <span>—</span>
+                            }
+                        </span></div>
+                        <div class="dg-row"><span class="dg-label">İşleme</span><span class="dg-value">@(row.ProcessedAt is { } processed ? $"İşlendi · {Model.HotelTime(processed):dd.MM.yyyy HH:mm}" : "İşleme bekliyor")</span></div>
+                        <div class="dg-row"><span class="dg-label">Onay (ACK)</span><span class="dg-value">@(row.AcknowledgedAt is { } acked ? $"Gönderildi · {Model.HotelTime(acked):dd.MM.yyyy HH:mm}" : "Bekliyor")</span></div>
+                        <div class="dg-row"><span class="dg-label">Deneme</span><span class="dg-value">@row.AttemptCount</span></div>
+                        <div class="dg-row"><span class="dg-label">İnceleme</span><span class="dg-value">@(row.RequiresReview ? "Gerekli" : "Gerekmiyor")</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm mt-3">
+        <div class="card-body">
+            <h6 class="fw-bold mb-2">Odalar (@booking.Rooms.Count)</h6>
+            @if (booking.Rooms.Count == 0)
+            {
+                <p class="small text-muted mb-0">Revizyonda oda bilgisi yok.</p>
+            }
+            @foreach (var room in booking.Rooms)
+            {
+                <div class="chx-revision-room">
+                    <div class="row g-2 small">
+                        <div class="col-12 col-md-4 chx-min-w-0">
+                            <div class="chx-list-label text-muted">Channex oda tipi</div>
+                            <div class="fw-semibold text-break" title="@room.RoomTypeId">@RoomType(room.RoomTypeId)</div>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <div class="text-muted">Giriş / çıkış</div>
+                            <div>@Text(room.Arrival) → @Text(room.Departure)</div>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <div class="text-muted">Yetişkin / çocuk</div>
+                            <div>@room.Adults / @room.Children</div>
+                        </div>
+                        <div class="col-12 col-md-3 text-md-end">
+                            <div class="text-muted">Tutar</div>
+                            <div class="fw-semibold">@Amount(room.Amount)</div>
+                        </div>
+                    </div>
+                </div>
+            }
+            <p class="small text-muted mt-3 mb-0">Channex yalnız yetişkin ve çocuk sayısını bildirir, çocuk yaşı gelmez. İnceleme gerektiren değişiklikleri Rezervasyonlar ekranında uzlaştırın.</p>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,140 @@
+@model IVA.HotelManagement.Web.Models.PlatformRecoveryViewModel
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = "Kurtarma provası — IVA Platform";
+}
+
+<div class="pf-head">
+    <div>
+        <div class="eyebrow">İzole prova</div>
+        <h1>Kurtarma kanıtlarını incele</h1>
+        <p class="sub">Önceden tanımlanmış prova hedefinde veri ve dosya eşleşmesini kontrol edin.</p>
+    </div>
+    <a class="btn" href="/Platform">Otellere dön</a>
+</div>
+<section class="card" style="padding:1.25rem;max-width:52rem">
+    <p>Bu inceleme veriyi veya kanıtları değiştirmez. Kurtarmayı başlatmaz, yarım işlemi tamamlamaz ve oteli etkinleştirmez.</p>
+    <form method="post" action="/Platform/Recovery/Inspect">
+        @Html.AntiForgeryToken()
+        <div style="margin-bottom:1rem">
+            <label for="CaseId">Prova hedefi</label>
+            <select id="CaseId" name="caseId" required class="form-select" style="width:100%;max-width:30rem">
+                <option value="">Hedef seçin</option>
+                @foreach (var id in Model.Cases)
+                {
+                    <option value="@id" selected="@(id == Model.CaseId)">@id</option>
+                }
+            </select>
+        </div>
+        <div style="margin-bottom:1rem">
+            <label><input type="checkbox" name="offlineCopyAcknowledged" value="true" checked="@Model.OfflineCopyAcknowledged" /> Bu izole hedefin veritabanına ve dosyalarına yazan bütün işlemler durduruldu.</label>
+        </div>
+        <button type="submit" class="btn btn-primary">Salt okunur incele</button>
+    </form>
+</section>
+@if (Model.Result is { } result)
+{
+    <section class="card" style="padding:1.25rem;margin-top:1rem;max-width:52rem" aria-live="polite">
+        @if (result.ErrorCode != null)
+        {
+            <h2>İşlem tamamlanamadı</h2>
+            <p>Kanıtları koruyun; seçimi, yazıcıların durduğunu ve sunucu yapılandırmasını kontrol edin.</p>
+            <p>Kontrol kodu: <code>@result.ErrorCode</code></p>
+        }
+        @if (result.AuditOperationId is { } operationId)
+        {
+            <p>İşlem kaydı: <a href="/Platform/Recovery/Audit/@operationId" data-check="audit-id">@operationId</a></p>
+            @if (result.Audit is { } audit)
+            {
+                <h3>Platform operatörü işlem kaydı</h3>
+                <dl>
+                    <dt>Platform sahibi kimlik özeti</dt><dd data-check="audit-owner">@audit.OwnerSha256</dd>
+                    <dt>Prova hedefi</dt><dd>@audit.CaseId</dd>
+                    <dt>İşlem</dt><dd data-check="audit-operation">@(audit.Operation == "PreparePendingRetryArchive" ? "Tekrar hazırlığının dosya ve kilit adımlarını tamamla" : audit.Operation == "CompletePendingRetryArchive" ? "Tekrar hazırlığının arşivlemesini tamamla" : "Yarım finalization arşivlemesini tamamla")</dd>
+                    <dt>İstek zamanı (UTC)</dt><dd>@audit.RequestedAtUtc.ToString("u")</dd>
+                    <dt>Sonuç zamanı (UTC)</dt><dd>@(audit.FinishedAtUtc?.ToString("u") ?? "Sonuç kaydı yok")</dd>
+                    <dt>Durum</dt><dd data-check="audit-status">@(audit.Status == "Prepared" ? "Hazırlık tamamlandı; arşivleme bekliyor" : audit.Status == "Completed" ? "Tamamlandı" : audit.Status == "PendingReview" ? "Sonuç bilinmiyor; inceleme gerekli" : "İnceleme gerekli")</dd>
+                </dl>
+                @if (audit.ErrorCode != null) { <p>İşlem kontrol kodu: <code>@audit.ErrorCode</code></p> }
+                <p>Geçmiş işlem kaydı güncel veri durumunu doğrulamaz. Yeniden işlem yapmadan önce kurtarma kanıtlarını inceleyin.</p>
+            }
+            else
+            {
+                <p>Sonuç kaydı doğrulanamadı. Kanıtları koruyun; bu yanıt başarı veya yeniden deneme izni değildir.</p>
+            }
+        }
+        @if (result.ErrorCode == null && result.RetryPreparation != null)
+        {
+            <h2 data-check="retry-preparation">Dosya ve kilit hazırlığı tamamlandı</h2>
+            <p>Özgün karar ve kanıtlar korundu. İşlem dizini arşivlenmedi; normal restore başlatılmadı ve otel etkinleştirilmedi.</p>
+            <p>Son arşiv taşıması için hedefi yeniden salt okunur inceleyip ayrı onay verin.</p>
+        }
+        @if (result.ErrorCode == null && result.Current is { } current)
+        {
+            @if (result.Completion != null)
+            {
+                <h2 data-check="completion">Yarım arşivleme tamamlandı</h2>
+                <p>Özgün karar kaydı ve kanıtlar korundu. Otel etkinleştirilmedi.</p>
+            }
+            @if (result.RetryCompletion != null)
+            {
+                <h2 data-check="retry-completion">Tekrar hazırlığının arşivlemesi tamamlandı</h2>
+                <p>Özgün karar ve kanıtlar korundu. Normal restore ayrıca başlatılmalıdır. Otel etkinleştirilmedi.</p>
+            }
+            @if (result.RetryCompletion == null) { <h2>@Model.Outcome</h2> }
+            <dl>
+                <dt>İncelenen iş tablosu sayısı</dt><dd data-check="tables">@current.BusinessTables</dd>
+                <dt>Güncel veri paketle eşleşiyor</dt><dd data-check="data-match">@(current.DataMatchesPackage ? "Evet" : "Hayır")</dd>
+                <dt>Güncel iş verisi boş</dt><dd data-check="data-empty">@(current.DataEmpty ? "Evet" : "Hayır")</dd>
+                <dt>Yayımlanmış dosyalar eşleşiyor</dt><dd>@(current.PublishedFilesMatch ? "Evet" : "Hayır")</dd>
+                <dt>Özel alandaki dosyalar eşleşiyor</dt><dd>@(current.StagedFilesMatch ? "Evet" : "Hayır")</dd>
+            </dl>
+            @if (result.Evidence is { } evidence)
+            {
+                <p>Geçmiş karar kaydı doğrulandı. Bu kayıt, bugünkü verinin boş veya kurtarmanın başarılı olduğu anlamına gelmez.</p>
+                <p>Arşiv konumu: @(evidence.CompletedArchive ? "Tamamlanmış arşiv" : "Özgün işlem dizini"). Kayıt zamanı (UTC): @evidence.RecordedAtUtc.ToString("u").</p>
+                <p>Kök lease: @(evidence.RootLeasePresent ? "Var" : "Yok"); arşivlenmiş lease: @(evidence.ArchivedLeasePresent ? "Var" : "Yok"); başka operasyon: @(evidence.OtherOperationPresent ? "Var" : "Yok").</p>
+            }
+            <p>Sonucu operatör değerlendirmelidir. Bu rapor sonraki bir yazma işlemine izin veya üretim kabulü değildir.</p>
+            @if (result.CompletionToken is { } approval)
+            {
+                <form method="post" action="/Platform/Recovery/CompletePendingFinalization" style="margin-top:1.5rem">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="caseId" value="@Model.CaseId" />
+                    <input type="hidden" name="approvalToken" value="@approval" />
+                    <h3>Yarım arşivleme kararını tamamla</h3>
+                    <p>Mevcut kanıtlar yeniden doğrulanıp arşiv konumuna taşınır. Onay 10 dakika geçerlidir; veri veya kanıt değişmişse işlem durur.</p>
+                    <p><label><input type="checkbox" name="offlineCopyAcknowledged" value="true" required /> Hedefe yazan bütün işlemler hâlâ durdurulmuş durumda.</label></p>
+                    <p><label><input type="checkbox" name="completionAcknowledged" value="true" required /> Doğrulanmış yarım arşivleme kararının tamamlanmasını istiyorum.</label></p>
+                    <button type="submit" class="btn btn-primary">Arşivlemeyi tamamla</button>
+                </form>
+            }
+            @if (result.RetryPreparationToken is { } preparationApproval)
+            {
+                <form method="post" action="/Platform/Recovery/PreparePendingRetryArchive" style="margin-top:1.5rem">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="caseId" value="@Model.CaseId" />
+                    <input type="hidden" name="retryPreparationToken" value="@preparationApproval" />
+                    <h3>Tekrar hazırlığının dosya ve kilit adımlarını tamamla</h3>
+                    <p>Boş iş verisi ve dosyalar yeniden doğrulanır; dosyalar özel alana alınır ve varsa eski kilit kanıtlarla birlikte korunur. Arşivleme ve restore ayrıca yapılır. Onay 10 dakika geçerlidir.</p>
+                    <p><label><input type="checkbox" name="offlineCopyAcknowledged" value="true" required /> Hedefe yazan bütün işlemler hâlâ durdurulmuş durumda.</label></p>
+                    <p><label><input type="checkbox" name="preparationAcknowledged" value="true" required /> Doğrulanmış tekrar hazırlığının yalnız dosya ve kilit adımlarını tamamlamak istiyorum.</label></p>
+                    <button type="submit" class="btn btn-primary">Dosya ve kilit hazırlığını tamamla</button>
+                </form>
+            }
+            @if (result.RetryCompletionToken is { } retryApproval)
+            {
+                <form method="post" action="/Platform/Recovery/CompletePendingRetryArchive" style="margin-top:1.5rem">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="caseId" value="@Model.CaseId" />
+                    <input type="hidden" name="retryApprovalToken" value="@retryApproval" />
+                    <h3>Tekrar hazırlığının arşivlemesini tamamla</h3>
+                    <p>İş verisinin boşluğu ve özel alandaki dosyalar yeniden doğrulanır. Yalnız kalan arşiv taşıması yapılır; restore başlatılmaz. Onay 10 dakika geçerlidir.</p>
+                    <p><label><input type="checkbox" name="offlineCopyAcknowledged" value="true" required /> Hedefe yazan bütün işlemler hâlâ durdurulmuş durumda.</label></p>
+                    <p><label><input type="checkbox" name="completionAcknowledged" value="true" required /> Doğrulanmış tekrar hazırlığının yalnız son arşiv taşımasını tamamlamak istiyorum.</label></p>
+                    <button type="submit" class="btn btn-primary">Tekrar hazırlığını arşivle</button>
+                </form>
+            }
+        }
+    </section>
+}

@@ -1,0 +1,155 @@
+@using IVA.HotelManagement.Web.Infrastructure
+@model IVA.HotelManagement.Web.Models.PlatformListViewModel
+@inject Microsoft.Extensions.Options.IOptions<IVA.HotelManagement.Web.Services.TenantRecoveryOperatorOptions> RecoveryOperator
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = "Oteller — IVA Platform";
+    ViewData["PlatformNav"] = "hotels";
+    var filtering = !string.IsNullOrEmpty(Model.Query) || !string.IsNullOrEmpty(Model.Status) || !string.IsNullOrEmpty(Model.Kind);
+    string ListUrl(string status, string kind)
+    {
+        var query = new List<string>();
+        if (!string.IsNullOrEmpty(status)) query.Add("status=" + status);
+        if (!string.IsNullOrEmpty(kind)) query.Add("kind=" + kind);
+        if (!string.IsNullOrEmpty(Model.Query)) query.Add("q=" + Uri.EscapeDataString(Model.Query));
+        return "/Platform" + (query.Count > 0 ? "?" + string.Join("&", query) : "");
+    }
+    string StatusUrl(string status) => ListUrl(status, Model.Kind);
+    string KindUrl(string kind) => ListUrl(Model.Status, kind);
+}
+
+<div class="pf-head">
+    <div>
+        <div class="eyebrow">Otel ağı</div>
+        <h1>Oteller</h1>
+        <p class="sub">Platformdaki otellerin adres, sahip, paket ve yayın durumunu tek yerden izleyin. Her otelin tek adresi ve tek sahibi vardır.</p>
+    </div>
+    <div class="spacer"></div>
+    @if (RecoveryOperator.Value.Enabled)
+    {
+        <a class="btn" href="/Platform/Recovery">Kurtarma provası</a>
+    }
+    <a class="btn btn-primary" href="/Platform/New"><i class="bi bi-plus-lg" aria-hidden="true"></i> Yeni otel</a>
+</div>
+
+<section class="kpis" aria-label="Özet">
+    <a class="kpi" href="@StatusUrl("")">
+        <span class="ico" aria-hidden="true"><i class="bi bi-buildings"></i></span>
+        <div><div class="label">Toplam otel</div><div class="value">@Model.Total</div></div>
+    </a>
+    <a class="kpi ok" href="@StatusUrl("active")">
+        <span class="ico" aria-hidden="true"><i class="bi bi-broadcast"></i></span>
+        <div><div class="label">Yayında</div><div class="value">@Model.Active</div></div>
+    </a>
+    <a class="kpi muted" href="@StatusUrl("draft")">
+        <span class="ico" aria-hidden="true"><i class="bi bi-pause-circle"></i></span>
+        <div><div class="label">Taslak / askıda</div><div class="value">@Model.Draft</div></div>
+    </a>
+    <div class="kpi @(Model.Unverified > 0 ? "warn" : "ok")">
+        <span class="ico" aria-hidden="true"><i class="bi @(Model.Unverified > 0 ? "bi-shield-exclamation" : "bi-shield-check")"></i></span>
+        <div><div class="label">Doğrulama bekleyen adres</div><div class="value">@Model.Unverified</div></div>
+    </div>
+</section>
+
+<div class="card">
+    <div class="toolbar">
+        <nav class="segmented" aria-label="Durum filtresi">
+            <a href="@StatusUrl("")" class="@(Model.Status == "" ? "active" : null)" aria-current="@(Model.Status == "" ? "page" : null)">Tümü <span class="n">@Model.Total</span></a>
+            <a href="@StatusUrl("active")" class="@(Model.Status == "active" ? "active" : null)" aria-current="@(Model.Status == "active" ? "page" : null)">Yayında <span class="n">@Model.Active</span></a>
+            <a href="@StatusUrl("draft")" class="@(Model.Status == "draft" ? "active" : null)" aria-current="@(Model.Status == "draft" ? "page" : null)">Taslak / askıda <span class="n">@Model.Draft</span></a>
+        </nav>
+        <nav class="segmented" aria-label="Tür filtresi">
+            <a href="@KindUrl("")" class="@(Model.Kind == "" ? "active" : null)" aria-current="@(Model.Kind == "" ? "page" : null)">Her tür</a>
+            <a href="@KindUrl("live")" class="@(Model.Kind == "live" ? "active" : null)" aria-current="@(Model.Kind == "live" ? "page" : null)">Canlı <span class="n">@Model.Live</span></a>
+            <a href="@KindUrl("demo")" class="@(Model.Kind == "demo" ? "active" : null)" aria-current="@(Model.Kind == "demo" ? "page" : null)">Demo <span class="n">@Model.Demo</span></a>
+        </nav>
+        <div class="spacer"></div>
+        <form method="get" action="/Platform" role="search" class="input-row">
+            @if (!string.IsNullOrEmpty(Model.Status)) { <input type="hidden" name="status" value="@Model.Status" /> }
+            @if (!string.IsNullOrEmpty(Model.Kind)) { <input type="hidden" name="kind" value="@Model.Kind" /> }
+            <div class="search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <label class="sr-only" for="q">Otel ara</label>
+                <input id="q" type="search" name="q" value="@Model.Query" placeholder="Otel adı, kısa ad veya adres" />
+            </div>
+            <button class="btn" type="submit">Ara</button>
+            @if (filtering) { <a class="btn btn-ghost" href="/Platform">Temizle</a> }
+        </form>
+    </div>
+
+    @if (Model.Total == 0)
+    {
+        <div class="empty">
+            <div class="ico" aria-hidden="true"><i class="bi bi-buildings"></i></div>
+            <div class="big">Henüz otel yok</div>
+            İlk oteli ve sahibinin hesabını oluşturarak başlayın.
+            <div><a class="btn btn-primary" href="/Platform/New"><i class="bi bi-plus-lg" aria-hidden="true"></i> Yeni otel</a></div>
+        </div>
+    }
+    else if (Model.Rows.Count == 0)
+    {
+        <div class="empty">
+            <div class="ico" aria-hidden="true"><i class="bi bi-search"></i></div>
+            <div class="big">Sonuç bulunamadı</div>
+            Arama veya filtreyi değiştirin.
+            <div><a class="btn" href="/Platform">Filtreyi temizle</a></div>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap"><table class="table">
+            <thead>
+                <tr><th>Otel</th><th>Adres</th><th class="col-owner">Otel sahibi</th><th class="col-pkg">Paket</th><th>Durum</th><th><span class="sr-only">İşlemler</span></th></tr>
+            </thead>
+            <tbody>
+            @foreach (var t in Model.Rows)
+            {
+                <tr>
+                    <td class="cell-main">
+                        <div class="entity">
+                            <span class="avatar @PlatformUi.ColorClass(t.Slug)" aria-hidden="true">@PlatformUi.Initials(t.Name)</span>
+                            <div>
+                                <a class="name" href="/Platform/@t.Id">@t.Name</a>
+                                <span class="meta">/@t.Slug @if (t.HotelKind == IVA.HotelManagement.Core.Entities.TenantKind.Demo) { <span class="badge warn" title="Demo otel: silinebilir"><i class="bi bi-cone-striped" aria-hidden="true"></i>Demo</span> } else { <span class="badge brand" title="Canlı otel: silinemez">Canlı</span> }</span>
+                            </div>
+                        </div>
+                    </td>
+                    <td data-label="Adres">
+                        @if (!t.HasDomain) { <span class="muted">Adres yok</span> }
+                        else
+                        {
+                            <div class="domain">
+                                <span class="sdot @(t.DomainVerified ? "ok" : "warn")" aria-hidden="true"></span>
+                                <div style="min-width:0">
+                                    <div class="host" title="@t.Domain">@t.Domain</div>
+                                    <div class="state">@(t.DomainVerified ? "Doğrulandı" : "Doğrulama bekliyor")</div>
+                                </div>
+                            </div>
+                        }
+                    </td>
+                    <td class="col-owner" data-label="Otel sahibi">@if (t.OwnerEmail != null) { <span class="owner" title="@t.OwnerEmail">@t.OwnerEmail</span> } else { <span class="badge warn"><span class="dot"></span>Tanımlı değil</span> }</td>
+                    <td class="col-pkg" data-label="Paket">@if (string.IsNullOrEmpty(t.Package)) { <span class="muted">—</span> } else { <span class="pill">@t.Package</span> }</td>
+                    <td data-label="Durum">
+                        @if (t.IsActive) { <span class="badge ok"><span class="dot"></span>Yayında</span> }
+                        else { <span class="badge muted"><span class="dot"></span>Taslak / askıda</span> }
+                        @if (t.ChannelProblem) { <a class="badge danger" href="/Platform/@t.Id/Channex">Kanal sorunu</a> }
+                        @if (t.ChannexOutage != null)
+                        { <a class="badge danger" href="/Platform/@t.Id#channex-title"><span class="dot"></span>Channex kesintisi</a> }
+                    </td>
+                    <td class="cell-actions">
+                        <div class="table-actions">
+                            @if (t.CanOpen)
+                            {
+                                <a class="btn btn-sm btn-icon" href="@t.SiteUrl" target="_blank" rel="noopener" title="Siteyi yeni sekmede aç" aria-label="@t.Name sitesini yeni sekmede aç"><i class="bi bi-globe2" aria-hidden="true"></i><span class="lbl">Site</span></a>
+                                <a class="btn btn-sm btn-icon" href="@t.PanelUrl" target="_blank" rel="noopener" title="Otel panelini yeni sekmede aç" aria-label="@t.Name yönetim panelini yeni sekmede aç"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i><span class="lbl">Panel</span></a>
+                            }
+                            <a class="btn btn-sm btn-primary" href="/Platform/@t.Id">Yönet</a>
+                        </div>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+        <div class="table-foot">@Model.Rows.Count otel gösteriliyor@(filtering ? $" (toplam {Model.Total})" : "")</div>
+    }
+</div>

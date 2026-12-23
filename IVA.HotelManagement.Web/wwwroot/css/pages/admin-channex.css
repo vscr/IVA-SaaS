@@ -1,0 +1,112 @@
+/* ===== PMS — Kanal Yönetimi (Channex) ===== */
+
+.chx-min-w-0 { min-width: 0; }
+.chx-env { font-weight: 600; }
+/* Örnek metin girilmiş değerle karışmasın */
+.chx-page .form-control::placeholder { color: #a0a7b0; opacity: 1; }
+
+/* Durum kutuları */
+.chx-tile {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    height: 100%;
+    padding: 0.85rem 1rem;
+    background: #fff;
+    border-radius: 12px;
+    border-left: 4px solid #ced4da;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+.chx-tile.ok { border-left-color: #198754; }
+.chx-tile.warn { border-left-color: #fd7e14; }
+.chx-tile-icon {
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    font-size: 1.1rem;
+    background: #f1f3f5;
+    color: #6c757d;
+}
+.chx-tile.ok .chx-tile-icon { background: #e8f5ee; color: #198754; }
+.chx-tile.warn .chx-tile-icon { background: #fff4e6; color: #fd7e14; }
+.chx-tile-label { font-size: 0.7rem; letter-spacing: 0.03em; text-transform: uppercase; color: #6c757d; }
+.chx-tile-value { font-size: 0.98rem; font-weight: 700; line-height: 1.25; color: #1B2A4A; }
+.chx-tile-sub { font-size: 0.75rem; color: #6c757d; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Kurulum adımları */
+.chx-step { border-radius: 12px; }
+.chx-step-num {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-weight: 700;
+    background: #e9ecef;
+    color: #495057;
+}
+.chx-step-done .chx-step-num { background: #198754; color: #fff; }
+.chx-step-current { box-shadow: 0 0 0 2px rgba(27, 42, 74, 0.18) !important; }
+.chx-step-current .chx-step-num { background: #1B2A4A; color: #fff; box-shadow: 0 0 0 4px rgba(27, 42, 74, 0.12); }
+.chx-step-locked { opacity: 0.7; }
+
+/* Aç/Kapat butonu: Bootstrap collapse aria-expanded'i günceller; etiket ve ok ona göre değişir */
+.chx-toggle { white-space: nowrap; }
+.chx-toggle .bi-chevron-down { display: inline-block; transition: transform 0.2s ease; }
+.chx-toggle[aria-expanded="true"] .bi-chevron-down { transform: rotate(180deg); }
+.chx-toggle[aria-expanded="true"] .chx-when-closed,
+.chx-toggle[aria-expanded="false"] .chx-when-open { display: none; }
+
+.chx-map-table th,
+.chx-map-table td { font-size: 0.85rem; }
+
+/* Oda eşleştirme listesi: geniş ekranda tablo gibi hizalı satırlar, dar ekranda alt alta (yatay kaydırma yok) */
+.chx-map-head { padding-bottom: 0.4rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: #6c757d; }
+.chx-map-row { padding: 0.85rem 0; border-top: 1px solid #eef0f2; }
+.chx-map-row:last-child { border-bottom: 1px solid #eef0f2; }
+
+.chx-switch-row + .chx-switch-row { margin-top: 0.85rem; padding-top: 0.85rem; border-top: 1px solid #eef0f2; }
+.chx-switch-help { margin-left: 2.5rem; }
+.chx-subcard { padding: 0.85rem 1rem; background: #f8f9fa; border-radius: 10px; }
+
+/* Oda bilgileri */
+.chx-room-thumb { width: 72px; height: 54px; flex-shrink: 0; border-radius: 8px; object-fit: cover; background: #f1f3f5; }
+.chx-room-thumb-empty { display: flex; align-items: center; justify-content: center; font-size: 1.3rem; color: #adb5bd; }
+.chx-diff-table th { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: #6c757d; }
+.chx-diff-table td { font-size: 0.85rem; vertical-align: top; }
+.chx-diff-table td:first-child { width: 22%; color: #6c757d; }
+.chx-diff-changed td { background: #fff8e6; }
+
+/* Gelişmiş */
+.chx-advanced .accordion-item { border-radius: 12px; overflow: hidden; }
+.chx-advanced .accordion-button:not(.collapsed) { background: #f8f9fa; color: #1B2A4A; box-shadow: none; }
+.chx-adv-section + .chx-adv-section { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid #eef0f2; }
+
+@media (max-width: 576px) {
+    .chx-tile { padding: 0.7rem; }
+    .chx-switch-help { margin-left: 0; }
+    .chx-step .card-body { padding: 1rem; }
+}
+
+/* ===== SaaS eki (T3g): Channex sihirbazının hedefe özgü bölümleri ===== */
+
+/* Gelen kutusu ve gönderim kuyruğu: geniş ekranda hizalı satırlar, dar ekranda alt alta (yatay kaydırma yok) */
+.chx-list-row { padding: 0.75rem 0; border-top: 1px solid #eef0f2; font-size: 0.85rem; }
+.chx-list-row:last-child { border-bottom: 1px solid #eef0f2; }
+.chx-list-row .chx-list-label { font-size: 0.72rem; color: #6c757d; }
+.chx-list-row.chx-row-review { background: #fff8e6; margin: 0 -0.5rem; padding-left: 0.5rem; padding-right: 0.5rem; border-radius: 8px; }
+.chx-list-error { color: #b02a37; overflow-wrap: anywhere; }
+
+/* OTA revizyon detayı */
+.chx-revision-room + .chx-revision-room { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid #eef0f2; }
+.chx-readback-table { min-width: 56rem; }
+.chx-readback-table .chx-readback-room { min-width: 13rem; }
+.chx-readback-table .chx-readback-field { min-width: 9rem; }
+.chx-readback-table .chx-readback-value { min-width: 8rem; }
+.chx-readback-table .chx-readback-result { min-width: 14rem; max-width: 24rem; }

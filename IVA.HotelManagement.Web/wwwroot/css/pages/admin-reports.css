@@ -1,0 +1,597 @@
+/* ===== RAPORLAR — /Admin/Report (16.11.2026 modern tasarım) =====
+   Yalnız sunum: dönem kısayolları, 4 ana gösterge, tahsilat şeridi, ölçü ızgarası, grafikler ve sabit başlıklı tablolar.
+   Renkler admin.css tasarım değişkenlerinden; panelin koyu modu olmadığı için ayrı koyu palet yok. */
+
+.rp {
+    display: flex;
+    flex-direction: column;
+    gap: var(--admin-space-4);
+}
+
+/* ----- Başlık ----- */
+.rp-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: var(--admin-space-3) var(--admin-space-4);
+}
+
+.rp-scope {
+    color: var(--admin-text);
+    font-weight: 600;
+}
+
+/* ----- Dönem araç çubuğu ----- */
+.rp-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--admin-space-3);
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    padding: var(--admin-space-3) var(--admin-space-4);
+    box-shadow: var(--admin-shadow);
+}
+
+.rp-presets {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    background: var(--admin-surface-muted);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-pill);
+}
+
+.rp-preset {
+    padding: 6px 14px;
+    border-radius: var(--admin-radius-pill);
+    font-size: var(--admin-fs-sm);
+    font-weight: 500;
+    color: var(--admin-text-light);
+    text-decoration: none;
+    white-space: nowrap;
+    transition: var(--admin-transition);
+}
+
+    .rp-preset:hover {
+        color: var(--admin-text);
+        background: var(--admin-white);
+    }
+
+    .rp-preset:focus-visible {
+        outline: none;
+        box-shadow: var(--admin-focus-ring);
+    }
+
+    .rp-preset.is-active {
+        background: var(--admin-primary);
+        color: #fff;
+        box-shadow: var(--admin-shadow);
+    }
+
+.rp-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--admin-space-2) var(--admin-space-3);
+    margin: 0;
+}
+
+.rp-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    min-width: 130px;
+}
+
+    .rp-field > span {
+        font-size: var(--admin-fs-xs);
+        color: var(--admin-text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+/* JS varken seçim değişince form kendiliğinden gönderilir; düğme yalnız JS yokken görünür. */
+.rp-js .rp-apply {
+    display: none;
+}
+
+/* ----- Boş dönem ----- */
+.rp-empty {
+    display: flex;
+    align-items: center;
+    gap: var(--admin-space-3);
+    padding: var(--admin-space-3) var(--admin-space-4);
+    background: var(--admin-info-bg);
+    color: var(--admin-info);
+    border-radius: var(--admin-radius);
+    font-size: var(--admin-fs-sm);
+}
+
+    .rp-empty i {
+        font-size: 1.4rem;
+    }
+
+    .rp-empty span {
+        display: block;
+        color: var(--admin-text-light);
+    }
+
+/* ----- Ana göstergeler ----- */
+.rp-kpis {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--admin-space-4);
+}
+
+.rp-kpi {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    padding: var(--admin-space-4) var(--admin-space-5);
+    box-shadow: var(--admin-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.rp-kpi-top {
+    display: flex;
+    align-items: center;
+    gap: var(--admin-space-2);
+    min-width: 0;
+}
+
+.rp-kpi-icon {
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--admin-radius-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+}
+
+    .rp-kpi-icon.is-primary { background: var(--admin-primary-soft); color: var(--admin-primary); }
+    .rp-kpi-icon.is-accent { background: #f7efdf; color: #8a6d2f; }
+    .rp-kpi-icon.is-info { background: var(--admin-info-bg); color: var(--admin-info); }
+    .rp-kpi-icon.is-success { background: var(--admin-success-bg); color: var(--admin-success); }
+
+.rp-kpi-label {
+    font-size: var(--admin-fs-xs);
+    color: var(--admin-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.rp-kpi-value {
+    font-size: 1.65rem;
+    font-weight: 700;
+    color: var(--admin-text);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.rp-kpi-sub {
+    font-size: 0.76rem;
+    color: var(--admin-text-light);
+    line-height: 1.4;
+}
+
+.is-negative {
+    color: var(--admin-danger) !important;
+}
+
+/* ----- Ölçü çubuğu ----- */
+.rp-meter {
+    height: 6px;
+    border-radius: var(--admin-radius-pill);
+    background: var(--admin-neutral-bg);
+    overflow: hidden;
+}
+
+    .rp-meter > span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--admin-accent);
+    }
+
+.rp-meter-lg {
+    height: 10px;
+}
+
+    .rp-meter-lg > span {
+        background: var(--admin-primary);
+    }
+
+.rp-inline-meter {
+    display: inline-block;
+    vertical-align: middle;
+    width: 48px;
+    height: 5px;
+    margin-right: 6px;
+    border-radius: var(--admin-radius-pill);
+    background: var(--admin-neutral-bg);
+    overflow: hidden;
+}
+
+    .rp-inline-meter > span {
+        display: block;
+        height: 100%;
+        background: var(--admin-accent);
+    }
+
+/* ----- Kart ----- */
+.rp-card {
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    padding: var(--admin-space-4) var(--admin-space-5);
+    box-shadow: var(--admin-shadow);
+    min-width: 0;
+}
+
+.rp-card-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--admin-text);
+    margin: 0 0 var(--admin-space-3);
+}
+
+.rp-section-label {
+    font-size: var(--admin-fs-xs);
+    color: var(--admin-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    font-weight: 600;
+}
+
+/* ----- Tahsilat şeridi ----- */
+.rp-collect {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr);
+    gap: var(--admin-space-3) var(--admin-space-6);
+    align-items: center;
+}
+
+.rp-collect-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 6px;
+}
+
+    .rp-collect-head strong {
+        font-size: 1.35rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+.rp-collect-figures {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--admin-space-3);
+    margin: 0;
+}
+
+/* ----- Ölçü ızgarası ----- */
+.rp-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: var(--admin-space-3) var(--admin-space-4);
+    margin: 0;
+}
+
+.rp-metrics > div,
+.rp-collect-figures > div {
+    min-width: 0;
+}
+
+.rp-metrics dt,
+.rp-collect-figures dt {
+    font-size: var(--admin-fs-xs);
+    color: var(--admin-text-muted);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.rp-metrics dd,
+.rp-collect-figures dd {
+    margin: 2px 0 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--admin-text);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+
+    .rp-metrics dd.rp-text {
+        font-size: 0.95rem;
+    }
+
+.rp-metrics small {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--admin-text-light);
+    line-height: 1.35;
+}
+
+/* ----- Not / uyarı ----- */
+.rp-note {
+    display: flex;
+    gap: var(--admin-space-2);
+    align-items: flex-start;
+    padding: var(--admin-space-3) var(--admin-space-4);
+    border-radius: var(--admin-radius);
+    border: 1px solid var(--admin-border);
+    background: var(--admin-surface-muted);
+    color: var(--admin-text-light);
+    font-size: var(--admin-fs-sm);
+}
+
+    .rp-note.is-warning {
+        background: var(--admin-warning-bg);
+        border-color: #f3d9a8;
+        color: var(--admin-warning);
+    }
+
+/* ----- Izgaralar ----- */
+.rp-grid {
+    display: grid;
+    gap: var(--admin-space-4);
+}
+
+.rp-grid-main {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.rp-grid-side {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+
+/* ----- Grafik ----- */
+.rp-chart {
+    position: relative;
+    height: 260px;
+}
+
+.rp-chart-lg {
+    height: 300px;
+}
+
+.rp-chart-empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--admin-text-muted);
+    font-size: var(--admin-fs-sm);
+    background: var(--admin-surface-muted);
+    border-radius: var(--admin-radius-sm);
+}
+
+.rp-bignum {
+    height: 300px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    text-align: center;
+}
+
+    .rp-bignum strong {
+        font-size: 2.5rem;
+        color: var(--admin-primary);
+    }
+
+    .rp-bignum span {
+        color: var(--admin-text-muted);
+        font-size: var(--admin-fs-sm);
+    }
+
+/* ----- Tablolar: kaydırılabilir kutu, sabit başlık ve toplam ----- */
+.rp-table-wrap {
+    max-height: 420px;
+    overflow: auto;
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius-sm);
+    -webkit-overflow-scrolling: touch;
+}
+
+.rp-table-tall {
+    max-height: 560px;
+}
+
+.rp-table {
+    min-width: 520px;
+}
+
+    .rp-table thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+
+    .rp-table tfoot th {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        background: var(--admin-surface-muted);
+        border-top: 1px solid var(--admin-border-strong);
+        padding: 0.6rem 0.75rem;
+        font-size: var(--admin-fs-sm);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .rp-table tbody td:first-child,
+    .rp-table thead th:first-child,
+    .rp-table tfoot th:first-child {
+        text-align: left;
+    }
+
+.rp-muted {
+    color: var(--admin-text-muted);
+    font-size: 0.78rem;
+}
+
+.rp-strong {
+    font-weight: 600;
+}
+
+.rp-empty-row {
+    text-align: center !important;
+    color: var(--admin-text-muted);
+    padding: var(--admin-space-4) !important;
+}
+
+/* ----- Duyarlı ----- */
+@media (max-width: 1199.98px) {
+    .rp-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 991.98px) {
+    .rp-grid-main,
+    .rp-grid-side,
+    .rp-collect {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 575.98px) {
+    .rp {
+        gap: var(--admin-space-3);
+    }
+
+    .rp-toolbar {
+        padding: var(--admin-space-3);
+    }
+
+    .rp-presets {
+        display: flex;
+        width: 100%;
+        border-radius: var(--admin-radius);
+    }
+
+    .rp-preset {
+        flex: 1 1 auto;
+        text-align: center;
+        padding: 6px 8px;
+        border-radius: var(--admin-radius-sm);
+    }
+
+    .rp-filters {
+        width: 100%;
+    }
+
+    .rp-field {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .rp-kpis {
+        gap: var(--admin-space-2);
+    }
+
+    .rp-kpi {
+        padding: var(--admin-space-3);
+    }
+
+    .rp-kpi-icon {
+        display: none;
+    }
+
+    .rp-kpi-value {
+        font-size: 1.15rem;
+    }
+
+    .rp-kpi-sub {
+        font-size: 0.7rem;
+    }
+
+    .rp-card {
+        padding: var(--admin-space-3);
+    }
+
+    .rp-collect-figures {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .rp-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .rp-chart,
+    .rp-chart-lg {
+        height: 240px;
+    }
+
+    .rp-bignum {
+        height: 160px;
+    }
+}
+
+/* ----- Yazdırma: araçlar gizli, tablolar tam boy, kartlar bölünmez ----- */
+@media print {
+    .rp-actions,
+    .rp-toolbar {
+        display: none !important;
+    }
+
+    .rp-kpis {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .rp-grid-main,
+    .rp-grid-side {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .rp-kpi,
+    .rp-card {
+        box-shadow: none !important;
+        break-inside: avoid;
+    }
+
+    .rp-table-wrap,
+    .rp-table-tall {
+        max-height: none;
+        overflow: visible;
+        border: none;
+    }
+
+    .rp-table {
+        min-width: 0;
+    }
+
+        .rp-table thead th,
+        .rp-table tfoot th {
+            position: static;
+        }
+
+    .rp-chart,
+    .rp-chart-lg {
+        height: 220px;
+    }
+}
+
+/* The same preference as Bugün; money stays masked until explicitly shown. */
+.rp-money-mask, .rp-hidden-note { display:none; }
+.rp:not(.rp-finance-shown) .rp-money-value, .rp:not(.rp-finance-shown) .rp-chart-financial { display:none; }
+.rp:not(.rp-finance-shown) .rp-money-mask, .rp:not(.rp-finance-shown) .rp-hidden-note { display:inline; }
+.rp [data-report-privacy] { min-height:44px; }

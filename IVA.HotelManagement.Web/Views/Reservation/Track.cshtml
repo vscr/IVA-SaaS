@@ -1,0 +1,261 @@
+@model IVA.HotelManagement.Core.DTOs.ReservationTrackingDto
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+
+@{
+    @* Heritage: metinler bilinçli olarak görünüm içinde (tr/en/ar), birebir taşındı. *@
+    var lang = T.Lang;
+
+    Func<string, string, string, string> L = (tr, en, ar) => lang == "en" ? en : (lang == "ar" ? ar : tr);
+
+    ViewData["Title"] = L("Rezervasyon Takip", "Track Reservation", "تتبع الحجز");
+
+    var trackError = TempData["TrackError"] as string;
+    var trackSuccess = TempData["TrackSuccess"] as string;
+
+    // Arapçada Miladi takvim (ar-SA varsayılanı Hicri) — bkz. DisplayCulture.
+    var culture = IVA.HotelManagement.Core.Helpers.DisplayCulture.For(lang);
+
+    // Numara onay sayfası ve e-postayla aynı tenant önekini kullanır.
+    var exampleCode = IVA.HotelManagement.Core.Helpers.ReservationCode.Format((string?)ViewBag.ReservationCodePrefix, 612);
+    var currency = T["common.currency_symbol"];
+}
+
+<section class="page-header">
+    <div class="container">
+        <nav class="page-breadcrumb">
+            <a href="@T.Url("/")">@T["nav.home"]</a>
+            <i class="bi bi-chevron-right"></i>
+            <span>@ViewData["Title"]</span>
+        </nav>
+        <h1 class="page-header-title">@ViewData["Title"]</h1>
+        @if (Model == null)
+        {
+            <p class="page-header-subtitle">
+                @L("Onay e-postanızdaki takip linkini kullanabilir veya rezervasyon numaranızla sorgulayabilirsiniz.",
+                   "Use the tracking link in your confirmation email, or look up your reservation below.",
+                   "يمكنك استخدام رابط التتبع في بريد التأكيد أو البحث برقم الحجز أدناه.")
+            </p>
+        }
+    </div>
+</section>
+
+<section class="track-section">
+    <div class="container track-container">
+
+        @if (trackError == "not_found")
+        {
+            <div class="alert alert-warning">
+                @L("Rezervasyon bulunamadı. Linkin doğru olduğundan emin olun veya aşağıdan sorgulayın.",
+                   "Reservation not found. Check your link or use the lookup form below.",
+                   "لم يتم العثور على الحجز. تحقق من الرابط أو استخدم نموذج البحث أدناه.")
+            </div>
+        }
+        else if (trackError == "lookup_failed")
+        {
+            <div class="alert alert-warning">
+                @L("Bilgiler eşleşmedi. Rezervasyon numaranızı ve rezervasyonda kullandığınız e-posta/telefonu kontrol edin.",
+                   "The details didn't match. Please check your reservation number and the email/phone used for the booking.",
+                   "المعلومات غير متطابقة. يرجى التحقق من رقم الحجز والبريد الإلكتروني/الهاتف المستخدم في الحجز.")
+            </div>
+        }
+
+        @if (Model == null)
+        {
+            <div class="track-card">
+                <div class="track-card-icon"><i class="bi bi-search"></i></div>
+                <form action="@T.Url("/Reservation/TrackLookup")" method="post">
+                    @Html.AntiForgeryToken()
+                    <div class="mb-3">
+                        <label class="form-label" for="trackReservationNo">@L("Rezervasyon No", "Reservation No", "رقم الحجز")</label>
+                        @* Metin alanı: numara e-postadaki biçimde (#ELW-00612) de yazılabilir. *@
+                        <input type="text" id="trackReservationNo" name="reservationId" class="form-control" required
+                               autocomplete="off" dir="ltr" placeholder="@L($"ör. {exampleCode}", $"e.g. {exampleCode}", $"مثال: {exampleCode}")" />
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label" for="trackContact">@L("E-posta veya Telefon", "Email or Phone", "البريد الإلكتروني أو الهاتف")</label>
+                        <input type="text" id="trackContact" name="emailOrPhone" class="form-control" required
+                               placeholder="@L("Rezervasyonda kullandığınız", "Used at booking", "المستخدم في الحجز")" />
+                    </div>
+                    <button type="submit" class="btn btn-submit-reservation">
+                        <i class="bi bi-search me-2"></i>@L("Sorgula", "Look Up", "بحث")
+                    </button>
+                </form>
+            </div>
+        }
+        else
+        {
+            var statusText = Model.StatusRaw switch
+            {
+                "Pending" => L("Onay Bekliyor", "Pending Confirmation", "في انتظار التأكيد"),
+                "Confirmed" => L("Onaylandı", "Confirmed", "مؤكد"),
+                "CheckedIn" => L("Giriş Yapıldı", "Checked In", "تم تسجيل الوصول"),
+                "CheckedOut" => L("Konaklama Tamamlandı", "Checked Out", "تم تسجيل المغادرة"),
+                "Cancelled" => L("İptal Edildi", "Cancelled", "ملغى"),
+                "NoShow" => L("Gelmedi", "No-show", "لم يحضر"),
+                _ => Model.StatusRaw
+            };
+            var statusClass = Model.StatusRaw switch
+            {
+                "Pending" => "is-pending",
+                "Confirmed" => "is-confirmed",
+                "CheckedIn" => "is-checkedin",
+                "CheckedOut" => "is-checkedout",
+                "Cancelled" => "is-cancelled",
+                "NoShow" => "is-noshow",
+                _ => ""
+            };
+            var remaining = Model.TotalPrice - Model.PaidAmount;
+            // SaaS: talep kayda yazılır; kayıtlı talep varken yeni talep düğmesi yerine "talebiniz alındı" görünür.
+            var canRequestCancel = (Model.StatusRaw is "Pending" or "Confirmed") && Model.CancellationRequestedAt == null;
+            var waNumber = new string(((string)(ViewBag.WhatsAppNumber ?? "")).Where(char.IsDigit).ToArray());
+
+            @if (trackSuccess == "cancelled_direct")
+            {
+                <div class="alert alert-success">
+                    @L("Rezervasyonunuz iptal edildi. Tekrar bekleriz!",
+                       "Your reservation has been cancelled. We hope to welcome you another time!",
+                       "تم إلغاء حجزك. نأمل أن نرحب بك في وقت آخر!")
+                </div>
+            }
+            else if (trackSuccess == "cancel_requested")
+            {
+                <div class="alert alert-success">
+                    @L("İptal talebiniz bize ulaştı. En kısa sürede sizinle iletişime geçeceğiz.",
+                       "Your cancellation request has been received. We will contact you shortly.",
+                       "تم استلام طلب الإلغاء. سنتواصل معك قريباً.")
+                </div>
+            }
+            else if (trackError == "not_cancellable")
+            {
+                <div class="alert alert-warning">
+                    @L("Bu rezervasyon için iptal talebi oluşturulamaz.",
+                       "A cancellation request cannot be created for this reservation.",
+                       "لا يمكن إنشاء طلب إلغاء لهذا الحجز.")
+                </div>
+            }
+            else if (trackError == "changed")
+            {
+                <div class="alert alert-warning">
+                    @L("Rezervasyonunuz bu sırada güncellendi. Lütfen güncel durumu kontrol edip tekrar deneyin.",
+                       "Your reservation was updated in the meantime. Please check its current status and try again.",
+                       "تم تحديث حجزك في هذه الأثناء. يرجى التحقق من حالته الحالية والمحاولة مرة أخرى.")
+                </div>
+            }
+            else if (Model.CancellationRequestedAt != null && (Model.StatusRaw is "Pending" or "Confirmed" or "CheckedIn"))
+            {
+                @* SaaS: Heritage'da "talep alındı" yalnız gönderimden sonra görünürdü; talep kayıtlı olduğu için kalıcı. *@
+                <div class="alert alert-info">
+                    @L("İptal talebiniz bize ulaştı. En kısa sürede sizinle iletişime geçeceğiz.",
+                       "Your cancellation request has been received. We will contact you shortly.",
+                       "تم استلام طلب الإلغاء. سنتواصل معك قريباً.")
+                </div>
+            }
+
+            <div class="track-card track-result @statusClass">
+                <div class="track-result-head">
+                    <div>
+                        <span class="ref-label">@L("Rezervasyon No", "Reservation No", "رقم الحجز")</span>
+                        <span class="ref-number" dir="ltr">@IVA.HotelManagement.Core.Helpers.ReservationCode.Format((string?)ViewBag.ReservationCodePrefix, Model.ReservationId)</span>
+                    </div>
+                    <span class="track-status">@statusText</span>
+                </div>
+
+                <div class="confirmation-details">
+                    <div class="detail-row">
+                        <span class="detail-label"><i class="bi bi-person me-2"></i>@L("Misafir", "Guest", "الضيف")</span>
+                        <span class="detail-value">@Model.GuestName (@Model.GuestCount @L("kişi", "guests", "أشخاص"))</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label"><i class="bi bi-house-door me-2"></i>@L("Oda", "Room", "الغرفة")</span>
+                        <div class="detail-value">
+                            <div>@Model.RoomName</div>
+                            @* Grup rezervasyonu: oda kırılımı (17.07.2026) *@
+                            @if (Model.IsGroup)
+                            {
+                                foreach (var room in Model.Rooms)
+                                {
+                                    <div class="track-room-line">@room.RoomName · @room.GuestCount @L("kişi", "guests", "أشخاص") · @currency@room.TotalPrice.ToString("N2", culture)</div>
+                                }
+                            }
+                        </div>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label"><i class="bi bi-calendar-event me-2"></i>@L("Giriş", "Check-in", "تسجيل الوصول")</span>
+                        <span class="detail-value">@Model.CheckInDate.ToString("dd MMMM yyyy, dddd", culture)</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label"><i class="bi bi-calendar-x me-2"></i>@L("Çıkış", "Check-out", "تسجيل المغادرة")</span>
+                        <span class="detail-value">@Model.CheckOutDate.ToString("dd MMMM yyyy, dddd", culture) (@Model.NightCount @L("gece", "nights", "ليالٍ"))</span>
+                    </div>
+                    <div class="detail-row total">
+                        <span class="detail-label"><i class="bi bi-cash-stack me-2"></i>@L("Toplam Tutar", "Total", "المبلغ الإجمالي")</span>
+                        <span class="detail-value">@currency@Model.TotalPrice.ToString("N2", culture)</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label"><i class="bi bi-check-circle me-2"></i>@L("Ödenen", "Paid", "المدفوع")</span>
+                        <span class="detail-value text-success">@currency@Model.PaidAmount.ToString("N2", culture)</span>
+                    </div>
+                    @if (remaining > 0)
+                    {
+                        <div class="detail-row">
+                            <span class="detail-label"><i class="bi bi-hourglass-split me-2"></i>@L("Kalan", "Remaining", "المتبقي")</span>
+                            <span class="detail-value track-remaining">@currency@remaining.ToString("N2", culture)</span>
+                        </div>
+                    }
+                    @if (Model.RefundedTotal > 0)
+                    {
+                        <div class="detail-row">
+                            <span class="detail-label"><i class="bi bi-arrow-counterclockwise me-2"></i>@L("İade Edilen", "Refunded", "المسترد")</span>
+                            <span class="detail-value">@currency@Model.RefundedTotal.ToString("N2", culture)</span>
+                        </div>
+                    }
+                </div>
+
+                <div class="track-actions">
+                    @if (!string.IsNullOrEmpty(waNumber))
+                    {
+                        <a href="https://wa.me/@waNumber" target="_blank" rel="noopener noreferrer" class="btn btn-conf-wa">
+                            <i class="bi bi-whatsapp"></i> WhatsApp
+                        </a>
+                    }
+                    @if (canRequestCancel && trackSuccess != "cancel_requested")
+                    {
+                        <button type="button" class="btn btn-track-cancel" onclick="document.getElementById('cancelRequestBox').hidden = false; this.hidden = true;">
+                            <i class="bi bi-x-circle"></i> @L("İptal Talep Et", "Request Cancellation", "طلب الإلغاء")
+                        </button>
+                    }
+                </div>
+
+                @if (canRequestCancel)
+                {
+                    <div id="cancelRequestBox" class="track-cancel-box" hidden>
+                        <p>
+                            @* SaaS: ödeme alınmış ya da ödemesi süren beklemedeki kayıt doğrudan iptal edilmez (talep olur). *@
+                            @if (Model.DirectCancel)
+                            {
+                                @L("Onay bekleyen rezervasyonunuz anında iptal edilir.",
+                                   "Your pending reservation will be cancelled immediately.",
+                                   "سيتم إلغاء حجزك المعلق على الفور.")
+                            }
+                            else
+                            {
+                                @L("İptal talebiniz otelimize iletilir; rezervasyonunuz hemen iptal edilmez, ekibimiz sizinle iletişime geçer.",
+                                   "Your request will be sent to the hotel; the reservation is not cancelled immediately — our team will contact you.",
+                                   "سيتم إرسال طلبك إلى الفندق؛ لن يُلغى الحجز فوراً — سيتواصل معك فريقنا.")
+                            }
+                        </p>
+                        <form action="@T.Url("/Reservation/TrackCancelRequest")" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="t" value="@Model.AccessToken" />
+                            <textarea name="message" class="form-control" rows="2" maxlength="500"
+                                      placeholder="@L("İsteğe bağlı mesajınız...", "Optional message...", "رسالة اختيارية...")"></textarea>
+                            <button type="submit" class="btn btn-danger mt-2">
+                                @L("Talebi Gönder", "Send Request", "إرسال الطلب")
+                            </button>
+                        </form>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</section>

@@ -1,0 +1,27 @@
+@using IVA.HotelManagement.Core.Enums
+@using IVA.HotelManagement.Infrastructure.Services.Channels
+@model IVA.HotelManagement.Core.Entities.ChannelSyncOutbox
+@{
+    var taskIds = ChannexTaskEvidence.FromPayload(Model.PayloadJson);
+}
+@if (Model.LastError != null)
+{
+    <span class="chx-list-error">@Model.LastError</span>
+}
+else if (taskIds.Count > 0)
+{
+    <span class="text-muted">Channex görev kimliği</span>
+    @foreach (var taskId in taskIds)
+    {
+        <code class="d-block text-break user-select-all">@taskId</code>
+    }
+}
+else if (Model.AggregateType != "ari_change" && Model.Status == ChannelSyncStatus.Completed
+    && Model.Operation is ChannelSyncOperation.Availability or ChannelSyncOperation.RatesAndRestrictions)
+{
+    <span class="text-muted">Görev kimliği kaydı yok; sertifikasyon kanıtı olarak kullanmayın.</span>
+}
+else
+{
+    <span class="text-muted">—</span>
+}

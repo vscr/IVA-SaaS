@@ -1,0 +1,126 @@
+@using IVA.HotelManagement.Core.Entities
+@using IVA.HotelManagement.Infrastructure.Services.Tenancy
+@using IVA.HotelManagement.Web.Controllers
+@using IVA.HotelManagement.Web.Infrastructure
+@model IVA.HotelManagement.Web.Models.PlatformLeadsViewModel
+@inject Microsoft.Extensions.Options.IOptions<IVA.HotelManagement.Web.Platform.PlatformLeadIntakeOptions> LeadOptions
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = "İletişim talepleri — IVA Platform";
+    ViewData["PlatformNav"] = "leads";
+    var zone = TenantTimeZone.Resolve(null);
+    var filtering = Model.Status != null || !string.IsNullOrEmpty(Model.Query);
+    string Url(PlatformLeadStatus? status, int page = 1)
+    {
+        var query = new List<string>();
+        if (status != null) query.Add("status=" + status);
+        if (!string.IsNullOrEmpty(Model.Query)) query.Add("q=" + Uri.EscapeDataString(Model.Query));
+        if (page > 1) query.Add("page=" + page);
+        return "/Platform/Leads" + (query.Count > 0 ? "?" + string.Join("&", query) : "");
+    }
+    string Local(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone).ToString("dd.MM.yyyy HH:mm");
+}
+
+<div class="pf-head">
+    <div>
+        <div class="eyebrow">Satış</div>
+        <h1>İletişim talepleri</h1>
+        <p class="sub">Tanıtım sitesindeki iletişim formundan gelen talepler. Yeni gelenler en üstte; saatler İstanbul saatidir.</p>
+        <p class="hint" id="leads-retention"><i class="bi bi-clock-history" aria-hidden="true"></i> Talepler @LeadOptions.Value.EffectiveRetentionMonths ay sonra otomatik silinir.</p>
+    </div>
+</div>
+
+<section class="kpis" aria-label="Özet">
+    <a class="kpi warn" href="@Url(PlatformLeadStatus.New)">
+        <span class="ico" aria-hidden="true"><i class="bi bi-inbox"></i></span>
+        <div><div class="label">Yeni</div><div class="value" id="leads-new">@Model.Count(PlatformLeadStatus.New)</div></div>
+    </a>
+    <a class="kpi" href="@Url(PlatformLeadStatus.Contacted)">
+        <span class="ico" aria-hidden="true"><i class="bi bi-telephone"></i></span>
+        <div><div class="label">Görüşüldü</div><div class="value">@Model.Count(PlatformLeadStatus.Contacted)</div></div>
+    </a>
+    <a class="kpi ok" href="@Url(PlatformLeadStatus.Closed)">
+        <span class="ico" aria-hidden="true"><i class="bi bi-check2-circle"></i></span>
+        <div><div class="label">Sonuçlandı</div><div class="value">@Model.Count(PlatformLeadStatus.Closed)</div></div>
+    </a>
+    <a class="kpi muted" href="@Url(PlatformLeadStatus.Invalid)">
+        <span class="ico" aria-hidden="true"><i class="bi bi-slash-circle"></i></span>
+        <div><div class="label">Geçersiz</div><div class="value">@Model.Count(PlatformLeadStatus.Invalid)</div></div>
+    </a>
+</section>
+
+<div class="card">
+    <div class="toolbar">
+        <nav class="segmented" aria-label="Durum filtresi">
+            <a href="@Url(null)" class="@(Model.Status == null ? "active" : null)" aria-current="@(Model.Status == null ? "page" : null)">Tümü <span class="n">@Model.All</span></a>
+            @foreach (var s in Enum.GetValues<PlatformLeadStatus>())
+            {
+                <a href="@Url(s)" class="@(Model.Status == s ? "active" : null)" aria-current="@(Model.Status == s ? "page" : null)">@PlatformLeadsController.StatusName(s) <span class="n">@Model.Count(s)</span></a>
+            }
+        </nav>
+        <div class="spacer"></div>
+        <form method="get" action="/Platform/Leads" role="search" class="input-row">
+            @if (Model.Status != null) { <input type="hidden" name="status" value="@Model.Status" /> }
+            <div class="search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <label class="sr-only" for="q">Talep ara</label>
+                <input id="q" type="search" name="q" value="@Model.Query" placeholder="Ad, otel, e-posta veya telefon" />
+            </div>
+            <button class="btn" type="submit">Ara</button>
+            @if (filtering) { <a class="btn btn-ghost" href="/Platform/Leads">Temizle</a> }
+        </form>
+    </div>
+
+    @if (Model.All == 0)
+    {
+        <div class="empty">
+            <div class="ico" aria-hidden="true"><i class="bi bi-inbox"></i></div>
+            <div class="big">Henüz iletişim talebi yok</div>
+            Tanıtım sitesindeki iletişim formundan gelen talepler burada listelenir.
+        </div>
+    }
+    else if (Model.Page.Rows.Count == 0)
+    {
+        <div class="empty">
+            <div class="ico" aria-hidden="true"><i class="bi bi-search"></i></div>
+            <div class="big">Sonuç bulunamadı</div>
+            Arama veya filtreyi değiştirin.
+            <div><a class="btn" href="/Platform/Leads">Filtreyi temizle</a></div>
+        </div>
+    }
+    else
+    {
+        <div class="table-wrap"><table class="table">
+            <thead>
+                <tr><th>Kişi / otel</th><th>İletişim</th><th>Geliş</th><th>Durum</th><th><span class="sr-only">İşlemler</span></th></tr>
+            </thead>
+            <tbody>
+            @foreach (var lead in Model.Page.Rows)
+            {
+                <tr data-lead-id="@lead.Id">
+                    <td class="cell-main">
+                        <div class="entity">
+                            <span class="avatar @PlatformUi.ColorClass(lead.HotelName)" aria-hidden="true">@PlatformUi.Initials(lead.HotelName)</span>
+                            <div style="min-width:0">
+                                <a class="name" href="/Platform/Leads/@lead.Id">@lead.HotelName</a>
+                                <span class="meta">@lead.Name@(lead.RoomCount != null ? $" · {lead.RoomCount} oda" : "")</span>
+                                <span class="lead-msg-preview" title="@lead.Message">@lead.Message</span>
+                            </div>
+                        </div>
+                    </td>
+                    <td data-label="İletişim"><span class="owner" title="@lead.Email">@lead.Email</span>@if (lead.Phone != null) { <div class="meta">@lead.Phone</div> }</td>
+                    <td data-label="Geliş">@Local(lead.ReceivedAtUtc)</td>
+                    <td data-label="Durum"><span class="badge @PlatformLeadsController.StatusClass(lead.Status)"><span class="dot"></span>@PlatformLeadsController.StatusName(lead.Status)</span></td>
+                    <td class="cell-actions"><div class="table-actions"><a class="btn btn-sm btn-primary" href="/Platform/Leads/@lead.Id">Aç</a></div></td>
+                </tr>
+            }
+            </tbody>
+        </table></div>
+        <nav class="table-foot pager" aria-label="Talep sayfaları">
+            <span>@Model.Page.Total talep · Sayfa @Model.Page.Page / @Model.Page.Pages</span>
+            <span class="spacer"></span>
+            @if (Model.Page.Page > 1) { <a class="btn btn-sm" href="@Url(Model.Status, Model.Page.Page - 1)">Önceki</a> }
+            @if (Model.Page.Page < Model.Page.Pages) { <a class="btn btn-sm" href="@Url(Model.Status, Model.Page.Page + 1)">Sonraki</a> }
+        </nav>
+    }
+</div>

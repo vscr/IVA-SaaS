@@ -1,0 +1,78 @@
+@model IEnumerable<IVA.HotelManagement.Core.DTOs.RoomListDto>
+
+@{
+    ViewData["Title"] = "Odalar";
+    ViewData["ActiveMenu"] = "Rooms";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="admin-page-title">Odalar</h1>
+            <p class="admin-page-subtitle">Oda bilgilerini ve fiyatlarını yönetin</p>
+        </div>
+        <a href="/Admin/RoomManagement/Create" class="btn btn-sm btn-admin-primary">
+            <i class="bi bi-plus-lg me-1"></i> Yeni Oda Ekle
+        </a>
+    </div>
+</div>
+
+
+<div class="row g-3">
+    @foreach (var room in Model)
+    {
+        <div class="col-lg-4">
+            <div class="room-mgmt-card">
+                <div class="room-mgmt-header">
+                    <div class="room-mgmt-image">
+                        @if (!string.IsNullOrEmpty(room.ImageUrl))
+                        {
+                            <img src="@room.ImageUrl" alt="@room.Name" />
+                        }
+                        else
+                        {
+                            <div class="room-mgmt-placeholder">
+                                <i class="bi bi-house"></i>
+                            </div>
+                        }
+                    </div>
+                    <div class="room-mgmt-status @(room.IsActive ? "active" : "inactive")">
+                        @(room.IsActive ? "Aktif" : "Pasif")
+                    </div>
+                </div>
+                <div class="room-mgmt-body">
+                    <span class="room-mgmt-code">Oda @room.RoomCode@if (!string.IsNullOrWhiteSpace(room.RoomTypeName)) { <text> · @room.RoomTypeName</text> }</span>
+                    <h5 class="room-mgmt-name">@room.Name</h5>
+                    <p class="room-mgmt-desc">@room.Description</p>
+
+                    <div class="room-mgmt-stats">
+                        <div class="rms-item">
+                            <i class="bi bi-people"></i>
+                            <span>@room.Capacity Kişi</span>
+                        </div>
+                        <div class="rms-item">
+                            <i class="bi bi-cash"></i>
+                            <span>₺@MoneyFormat.N2(room.BasePrice)/gece</span>
+                        </div>
+                    </div>
+
+                    <div class="d-flex gap-2 mb-2">
+                        <a href="/Admin/RoomManagement/Images/@room.Id"
+                           class="btn btn-sm btn-admin-outline flex-fill">
+                            <i class="bi bi-images me-1"></i> Fotoğraflar
+                        </a>
+                        <a href="/Admin/RoomFeatureAssignment/Manage/@room.Id"
+                           class="btn btn-sm btn-admin-outline flex-fill">
+                            <i class="bi bi-house-check me-1"></i> Olanaklar & Özellikler
+                        </a>
+                    </div>
+
+                    <a href="/Admin/RoomManagement/Edit/@room.Id" class="btn btn-sm btn-admin-primary w-100">
+                        <i class="bi bi-pencil me-1"></i> Düzenle
+                    </a>
+                </div>
+            </div>
+        </div>
+    }
+</div>

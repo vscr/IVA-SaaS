@@ -1,0 +1,833 @@
+@using IVA.HotelManagement.Core.Constants
+@using IVA.HotelManagement.Core.Helpers
+@using IVA.HotelManagement.Infrastructure.Services.Tenancy
+@using IVA.HotelManagement.Web.Infrastructure
+@using IVA.HotelManagement.Web.Controllers
+@model IVA.HotelManagement.Web.Models.PlatformDetailViewModel
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = $"{Model.Name} — IVA Platform";
+    ViewData["PlatformNav"] = "hotels";
+    ViewData["PlatformCrumb"] = Model.Name;
+    var allowed = Model.SelectedModulesInput ?? ModuleKeys.ReadAllowed(Model.AllowedModulesJson);
+    var tzOptions = TimeZoneCatalog.Options(Model.TimeZoneId);
+    var nowLabel = TimeZoneCatalog.CurrentTimeLabel(Model.TimeZoneId);
+    var tzLabel = tzOptions.FirstOrDefault(o => o.Id == Model.TimeZoneId)?.Label ?? Model.TimeZoneId;
+    var errSec = Model.ErrorSection;
+
+    // Yayına çıkış adımları (yalnız kayıtlı durumdan türetilir).
+    var steps = new (string Title, string Hint, bool Done, string Anchor)[]
+    {
+        ("Otel oluşturuldu", "Kayıt ve kısa ad", true, "#genel"),
+        ("Otel sahibi", Model.OwnerEmail ?? "Sahip atanmalı", Model.OwnerEmail != null, "#sahip"),
+        ("Adres eklendi", Model.Address ?? "Alan adı girilmeli", Model.HasAddress, "#adres"),
+        ("Adres doğrulandı", Model.AddressVerified ? "Trafik yönlenebilir" : "Sahiplik doğrulanmalı", Model.AddressVerified, "#adres"),
+        ("Yayında", Model.IsActive ? "Site ve panel açık" : "Otel etkinleştirilmeli", Model.IsActive, "#ozet")
+    };
+    var doneCount = steps.Count(s => s.Done);
+    var currentStep = Array.FindIndex(steps, s => !s.Done);
+    var package = errSec == "modules"
+        ? (Model.PackageName?.Trim().Equals(TenantPackages.Premium, StringComparison.OrdinalIgnoreCase) == true ? TenantPackages.Premium : TenantPackages.Standard)
+        : TenantPackages.Resolve(Model.PackageName, allowed);
+    var premiumCount = TenantPackages.PremiumModules.Count(allowed.Contains);
+    var isDemo = Model.HotelKind == IVA.HotelManagement.Core.Entities.TenantKind.Demo;
+
+    // İşlem sonuçları yalnız kısa bildirimdir (toast): kayıt sonucu TempData'dan, başarısız bölüm kaydının hatası
+    // (SectionErrorAsync, Model.ErrorMessage) buradan düzenin bildirim bloğuna gider. Bölüm içinde mesaj kutusu yok.
+    ToastMessages.Add(ViewData, ToastMessages.Error, Model.ErrorMessage);
+
+    // Kısmi kayıt (wwwroot/js/partial-submit.js): kayıttan sonra yalnız listelenen öğeler yenilenir, ilk öğenin
+    // ekrandaki yeri korunur. Sayfa geneli değişen askıya alma ve silme ekranı tam sayfa kalır.
+    const string setupTargets = "#ozet,#setupPanel";
+}
+
+<section class="entity-head" id="ozet" aria-labelledby="tenant-title">
+    <div class="entity-head-main">
+        <span class="avatar lg @PlatformUi.ColorClass(Model.Slug)" aria-hidden="true">@PlatformUi.Initials(Model.Name)</span>
+        <div class="title">
+            <h1 id="tenant-title">@Model.Name</h1>
+            <div class="meta">
+                <span class="mono">/@Model.Slug</span>
+                @if (Model.IsActive) { <span class="badge ok"><span class="dot"></span>Yayında</span> }
+                else { <span class="badge muted"><span class="dot"></span>Taslak / askıda</span> }
+                @if (isDemo) { <span class="badge warn"><i class="bi bi-cone-striped" aria-hidden="true"></i>Demo</span> }
+                else { <span class="badge brand"><i class="bi bi-patch-check" aria-hidden="true"></i>Canlı</span> }
+                @if (Model.HasAddress)
+                {
+                    @if (Model.AddressVerified) { <span class="badge ok"><i class="bi bi-shield-check" aria-hidden="true"></i>Adres doğrulandı</span> }
+                    else { <span class="badge warn"><i class="bi bi-shield-exclamation" aria-hidden="true"></i>Adres doğrulanmadı</span> }
+                }
+            </div>
+        </div>
+        <div class="actions" aria-label="Otel hızlı işlemleri">
+            @if (Model.CanOpen)
+            {
+                <a class="btn" href="@Model.HotelUrl" target="_blank" rel="noopener" aria-label="@Model.Name sitesini yeni sekmede aç"><i class="bi bi-globe2" aria-hidden="true"></i> Site</a>
+                <a class="btn" href="@Model.PanelUrl" target="_blank" rel="noopener" aria-label="@Model.Name yönetim panelini yeni sekmede aç"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Otel paneli</a>
+            }
+            @if (!Model.IsActive)
+            {
+                <form class="inline" method="post" action="/Platform/@Model.Id/Active" data-partial-submit data-partial-targets="#ozet,#setupPanel,#sectionNav,#tehlike">
+                    @Html.AntiForgeryToken()<input type="hidden" name="active" value="true" />
+                    <button class="btn btn-primary" type="submit" @(Model.AddressVerified ? null : "disabled")
+                            title="@(Model.AddressVerified ? "Oteli yayına al" : "Önce adresi doğrulayın")"><i class="bi bi-rocket-takeoff" aria-hidden="true"></i> Etkinleştir</button>
+                </form>
+            }
+        </div>
+    </div>
+    <dl class="facts">
+        <div><dt>Otel sahibi</dt><dd class="@(Model.OwnerEmail == null ? "none" : null)" title="@Model.OwnerEmail">@(Model.OwnerEmail ?? "Tanımlı değil")</dd></div>
+        <div><dt>Adres</dt><dd class="@(Model.HasAddress ? null : "none")" title="@Model.Address">@(Model.Address ?? "Tanımlı değil")</dd></div>
+        <div><dt>Paket</dt><dd>@package@(package == TenantPackages.Premium ? $" · {premiumCount} özellik" : "")</dd></div>
+        <div><dt>Saat dilimi</dt><dd title="@(nowLabel != null ? "Otelde şu an " + nowLabel : tzLabel)">@tzLabel</dd></div>
+    </dl>
+</section>
+
+<div id="setupPanel">
+@if (doneCount < steps.Length)
+{
+    <section class="card setup" aria-labelledby="setup-title">
+        <div class="setup-head">
+            <h2 id="setup-title">Yayına çıkış</h2>
+            <span class="badge brand">@doneCount / @steps.Length adım</span>
+            <div class="spacer"></div>
+            @if (!Model.IsActive && !Model.AddressVerified) { <span class="hint" style="margin:0">Kurulum tamamlanana kadar otelin ön yüzü kapalı kalır.</span> }
+        </div>
+        <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="@steps.Length" aria-valuenow="@doneCount"><span style="width:@(doneCount * 100 / steps.Length)%"></span></div>
+        <ol class="steps">
+            @for (var i = 0; i < steps.Length; i++)
+            {
+                var s = steps[i];
+                <li class="@(s.Done ? "done" : i == currentStep ? "current" : null)">
+                    <span class="n" aria-hidden="true">@if (s.Done) { <i class="bi bi-check-lg"></i> } else { @(i + 1) }</span>
+                    <div style="min-width:0"><b><a href="@s.Anchor" style="color:inherit">@s.Title</a></b><small style="overflow-wrap:anywhere">@s.Hint</small></div>
+                </li>
+            }
+        </ol>
+    </section>
+}
+</div>
+
+<div class="detail-layout" data-partial-page="platform-detail:@Model.Id">
+    <nav class="section-nav" aria-label="Bölümler" id="sectionNav">
+        <div class="label">Ayarlar</div>
+        <a href="#genel"><i class="bi bi-sliders" aria-hidden="true"></i>Genel</a>
+        <a href="#adres"><i class="bi bi-globe2" aria-hidden="true"></i>Adres</a>
+        <a href="#sahip"><i class="bi bi-person-badge" aria-hidden="true"></i>Otel sahibi</a>
+        <a href="#moduller"><i class="bi bi-grid" aria-hidden="true"></i>Paket</a>
+        <a href="#lisans"><i class="bi bi-calendar-check" aria-hidden="true"></i>Lisans</a>
+        <a href="#channex"><i class="bi bi-diagram-3" aria-hidden="true"></i>Kanal yöneticisi</a>
+        @if (Model.Vision != null) { <a href="#vision"><i class="bi bi-person-vcard" aria-hidden="true"></i>Pasaport okuma</a> }
+        @if (Model.ExchangeRate != null) { <a href="#doviz"><i class="bi bi-currency-exchange" aria-hidden="true"></i>Döviz kurları</a> }
+        <a href="#tur"><i class="bi bi-tag" aria-hidden="true"></i>Otel türü</a>
+        @if (Model.DemoNotice != null) { <a href="#tanitim"><i class="bi bi-megaphone" aria-hidden="true"></i>Tanıtım şeridi</a> }
+        @if (Model.IsActive) { <a href="#tehlike"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Askıya alma</a> }
+        @if (isDemo) { <a href="#silme"><i class="bi bi-trash3" aria-hidden="true"></i>Demo silme</a> }
+    </nav>
+
+    <div>
+        <!-- Genel -->
+        <section class="card section" id="genel">
+            <div class="card-h"><div><h2><i class="bi bi-sliders" aria-hidden="true"></i>Genel</h2><div class="sub">Otel adı ve otelin yerel saat dilimi.</div></div></div>
+            <form method="post" action="/Platform/@Model.Id/General" data-partial-submit data-partial-targets="#genel,#pfCrumbs,#ozet">
+                @Html.AntiForgeryToken()
+                <div class="card-b">
+                    <div class="grid2">
+                        <div class="field">
+                            <label class="f" for="name">Otel adı</label>
+                            <input id="name" type="text" name="name" value="@Model.Name" maxlength="200" required />
+                        </div>
+                        <div class="field">
+                            <label class="f" for="timeZoneId">Saat dilimi</label>
+                            <select id="timeZoneId" name="timeZoneId">
+                                @foreach (var o in tzOptions)
+                                {
+                                    <option value="@o.Id" selected="@(o.Id == Model.TimeZoneId)">@o.Label</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-f">
+                    <p class="hint">Check-in hatırlatmaları ve bildirimlerin iş günü hesabı otelin yerel saatine göre çalışır.@if (nowLabel != null) { <text> Bu otelde şu an <b>@nowLabel</b>.</text> }</p>
+                    <button class="btn btn-primary" type="submit">Kaydet</button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Adres (tek domain) -->
+        <section class="card section" id="adres">
+            <div class="card-h">
+                <div><h2><i class="bi bi-globe2" aria-hidden="true"></i>Otel adresi</h2><div class="sub">Otelin tek genel adresi. Değişince eski adres hemen çözülmez; yeni adres doğrulanana kadar trafiğe kapalıdır.</div></div>
+            </div>
+            <div class="card-b">
+                @if (!Model.HasAddress)
+                {
+                    <div class="alert warn"><i class="bi bi-info-circle-fill" aria-hidden="true"></i><div>Adres tanımlı değil. Otel yayına çıkmadan önce bir alan adı ekleyip doğrulayın.</div></div>
+                }
+                else
+                {
+                    <dl class="kv-list">
+                        <div>
+                            <dt>Adres</dt>
+                            <dd><code>@Model.Address</code>
+                                @if (Model.AddressVerified) { <span class="badge ok"><span class="dot"></span>Doğrulandı</span> }
+                                else { <span class="badge warn"><span class="dot"></span>Doğrulama bekliyor</span> }
+                            </dd>
+                        </div>
+                        @if (!Model.AddressVerified && Model.DomainId != null)
+                        {
+                            <div>
+                                <dt>Sahiplik</dt>
+                                <dd>
+                                    <form class="inline" method="post" action="/Platform/@Model.Id/VerifyDomain" data-partial-submit data-partial-targets="#adres,@setupTargets">
+                                        @Html.AntiForgeryToken()<input type="hidden" name="domainId" value="@Model.DomainId" />
+                                        <button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-shield-check" aria-hidden="true"></i> Sahipliği elle onayla</button>
+                                    </form>
+                                    <span class="hint" style="margin:0">Sistem DNS kontrolü yapmaz; alan adının bu otele yönlendiğini kendiniz kontrol edin.</span>
+                                </dd>
+                            </div>
+                        }
+                    </dl>
+                    <div class="divider"></div>
+                }
+                <form method="post" action="/Platform/@Model.Id/Address" data-partial-submit data-partial-targets="#adres,@setupTargets">
+                    @Html.AntiForgeryToken()
+                    <label class="f" for="host">@(Model.HasAddress ? "Adresi değiştir" : "Otel adresi")</label>
+                    <div class="input-row">
+                        <input id="host" type="text" name="host" value="@(Model.AddressInput ?? Model.Address)" placeholder="otel.example.com" required />
+                        <button class="btn" type="submit"
+                                data-confirm="@(Model.HasAddress ? "Mevcut adres kaldırılacak; yeni adres doğrulanana kadar otel erişime kapalı olur. Devam edilsin mi?" : null)"
+                                onclick="@(Model.HasAddress ? "return confirm(this.dataset.confirm)" : null)">
+                            @(Model.HasAddress ? "Adresi değiştir" : "Adresi kaydet")
+                        </button>
+                    </div>
+                    @if (Model.HasAddress) { <div class="hint">Adresi değiştirmek mevcut adresi kaldırır; yeni adres doğrulanana kadar otel erişime kapalı olur.</div> }
+                </form>
+            </div>
+        </section>
+
+        <!-- Otel sahibi (tek Owner) -->
+        <section class="card section" id="sahip">
+            <div class="card-h"><div><h2><i class="bi bi-person-badge" aria-hidden="true"></i>Otel sahibi</h2><div class="sub">Otelin tek sahibi. Personel ve diğer kullanıcılar otelin kendi panelinden yönetilir.</div></div></div>
+            <div class="card-b">
+                @if (Model.OwnerEmail == null)
+                {
+                    <div class="alert warn"><i class="bi bi-person-exclamation" aria-hidden="true"></i><div>Bu otelin sahibi tanımlı değil.</div></div>
+                }
+                else
+                {
+                    <div class="entity">
+                        <span class="avatar @PlatformUi.ColorClass(Model.OwnerEmail)" aria-hidden="true">@PlatformUi.Initials(string.IsNullOrEmpty(Model.OwnerName) ? Model.OwnerEmail : Model.OwnerName)</span>
+                        <div>
+                            <span class="name">@(string.IsNullOrEmpty(Model.OwnerName) ? Model.OwnerEmail : Model.OwnerName)</span>
+                            <span class="meta">@Model.OwnerEmail</span>
+                        </div>
+                        <div style="margin-left:auto">
+                            @if (Model.OwnerActive) { <span class="badge ok"><span class="dot"></span>Erişim açık</span> }
+                            else { <span class="badge muted"><span class="dot"></span>Pasif</span> }
+                        </div>
+                    </div>
+                }
+                <div class="divider"></div>
+                <details id="platform-owner-edit" class="disclosure" @(errSec == "owner" ? "open" : null)>
+                    <summary class="btn btn-sm"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Otel sahibini değiştir</summary>
+                    <form class="subpanel" method="post" action="/Platform/@Model.Id/Owner" data-partial-submit data-partial-targets="#sahip,@setupTargets">
+                        @Html.AntiForgeryToken()
+                        <label class="f" for="ownerEmail">Yeni sahibin e-postası (mevcut bir hesap)</label>
+                        <div class="input-row">
+                            <input id="ownerEmail" type="email" name="ownerEmail" value="@Model.OwnerEmailInput" placeholder="yeni-sahip@otel.com" required />
+                            <button class="btn btn-warn" type="submit"
+                                    data-confirm="Otel sahibi değişecek; eski sahibin bu oteldeki erişimi sonlandırılacak. Devam edilsin mi?"
+                                    onclick="return confirm(this.dataset.confirm)">Sahibi değiştir</button>
+                        </div>
+                        <div class="hint">Yeni sahibin hesabı önceden var olmalıdır; global şifresi değiştirilmez. Eski sahibin diğer otellerdeki üyelikleri etkilenmez.</div>
+                    </form>
+                </details>
+            </div>
+        </section>
+
+        <!-- Paket -->
+        <section class="card section" id="moduller">
+            <div class="card-h"><div><h2><i class="bi bi-grid" aria-hidden="true"></i>Paket</h2><div class="sub">Otelin paketi. Otel yöneticisi bu seçimi değiştiremez.</div></div></div>
+            <form method="post" action="/Platform/@Model.Id/Modules" id="packageForm" data-channex-granted="@(Model.ChannexModuleGranted ? "true" : "false")"
+                  data-partial-submit data-partial-targets="#moduller,#ozet,#odeme,#channex,#vision">
+                @Html.AntiForgeryToken()
+                <div class="card-b">
+                    <div class="pkg-grid" role="radiogroup" aria-label="Paket seçimi">
+                        <label class="pkg-option">
+                            <input type="radio" name="packageName" value="@TenantPackages.Standard" checked="@(package == TenantPackages.Standard)" />
+                            <span class="pkg-head"><b>@TenantPackages.Standard</b><span class="badge muted">Varsayılan</span><i class="bi bi-check-circle-fill pkg-tick" aria-hidden="true"></i></span>
+                            <small>Her otelde bulunan ürün. Ek seçim gerektirmez.</small>
+                            <ul class="pkg-list">
+                                @foreach (var feature in TenantPackages.StandardFeatures) { <li><i class="bi bi-check2" aria-hidden="true"></i>@feature</li> }
+                            </ul>
+                        </label>
+                        <label class="pkg-option">
+                            <input type="radio" name="packageName" value="@TenantPackages.Premium" checked="@(package == TenantPackages.Premium)" id="packagePremium" />
+                            <span class="pkg-head"><b>@TenantPackages.Premium</b><span class="badge brand">Seçilebilir</span><i class="bi bi-check-circle-fill pkg-tick" aria-hidden="true"></i></span>
+                            <small>Standart paketin tamamı ve otele göre seçilen ek özellikler.</small>
+                            <ul class="pkg-list">
+                                @foreach (var key in TenantPackages.PremiumModules) { <li><i class="bi bi-plus-lg" aria-hidden="true"></i>@ModuleKeys.Labels[key]</li> }
+                                <li><i class="bi bi-plus-lg" aria-hidden="true"></i>@TenantPackages.ComingSoonEInvoice <span class="badge muted">Yakında</span></li>
+                            </ul>
+                        </label>
+                    </div>
+                    <div class="pkg-features">
+                        <span class="f">Premium özellikleri</span>
+                        <div class="module-grid">
+                            @foreach (var key in TenantPackages.PremiumModules)
+                            {
+                                <label class="module-option">
+                                    <span class="switch"><input type="checkbox" name="modules" value="@key" checked="@(allowed.Contains(key))" /><span></span></span>
+                                    <span>@ModuleKeys.Labels[key]</span>
+                                </label>
+                            }
+                            <div class="module-option is-soon" aria-disabled="true">
+                                <span class="switch"><input type="checkbox" disabled aria-label="@TenantPackages.ComingSoonEInvoice" /><span></span></span>
+                                <span>@TenantPackages.ComingSoonEInvoice</span>
+                                <span class="badge muted">Yakında</span>
+                            </div>
+                        </div>
+                        <p class="hint">Channex açmak yalnız hakkı verir. Bağlantıyı aşağıdaki Kanal Yöneticisi bölümünden girin; otel kanal kaynağı olarak seçince çalışır.</p>
+                    </div>
+                </div>
+                <div class="card-f">
+                    <p class="hint">Kapalı özelliğin ekranları otel panelinde gizlenir ve sunucuda da engellenir.</p>
+                    <button class="btn btn-primary" type="submit">Paketi kaydet</button>
+                </div>
+            </form>
+        </section>
+
+        <partial name="~/Views/Platform/_SubscriptionSummary.cshtml" model="Model.Id" />
+
+        @if (Model.OnlinePaymentGranted && Model.PaymentProvider is { } pay)
+        {
+            @* Sanal POS tasarımı §6 (16.11.2026): POS bilgilerini yalnız platform girer; otel panelinde durum ve "duraklat / aç"
+               kalır. Bir otelde tek sağlayıcı açıktır. *@
+            <section class="card section" id="odeme">
+                <div class="card-h"><div><h2><i class="bi bi-credit-card" aria-hidden="true"></i>Online ödeme</h2><div class="sub">Bu otelin kendi sanal POS hesabı. Bilgiler şifreli saklanır, diğer otellerle paylaşılmaz; otel sahibi anahtarları görmez.</div></div></div>
+                <form method="post" action="/Platform/@Model.Id/PaymentProvider" autocomplete="off" data-partial-submit data-partial-targets="#odeme">
+                    @Html.AntiForgeryToken()
+                    <div class="card-b">
+                        @if (pay.Unreadable)
+                        {
+                            <div class="alert err" role="alert"><i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i><div>Kayıtlı bilgiler okunamadı, online ödeme kapalı. Anahtarları yeniden girin.</div></div>
+                        }
+                        else if (pay is { Configured: false, Enabled: false, ApiKeyEnding: not null })
+                        {
+                            <div class="alert warn"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div>Kartla ödeme kapalı. Açılana kadar ziyaretçilere kart seçeneği gösterilmez; alınmış ödemelerin iadesi çalışmaya devam eder.</div></div>
+                        }
+                        else if (!pay.Configured)
+                        {
+                            <div class="alert warn"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div>Ödeme sağlayıcısı ayarlı değil. Ayarlanana kadar ziyaretçilere kartla ödeme gösterilmez.</div></div>
+                        }
+                        <div class="pkg-grid pay-provider-choice" role="radiogroup" aria-label="Sanal POS sağlayıcısı">
+                            <label class="pkg-option">
+                                <input type="radio" name="provider" value="@IVA.HotelManagement.Core.Constants.PaymentProviders.Iyzico" checked="@(pay.Provider != IVA.HotelManagement.Core.Constants.PaymentProviders.NestPay)" />
+                                <span class="pkg-head"><b>iyzico</b><i class="bi bi-check-circle-fill pkg-tick" aria-hidden="true"></i></span>
+                                <small>Kart iyzico'nun formunda girilir. TRY, USD ve EUR; taksit açık.</small>
+                            </label>
+                            <label class="pkg-option">
+                                <input type="radio" name="provider" value="nestpay" checked="@(pay.Provider == IVA.HotelManagement.Core.Constants.PaymentProviders.NestPay)" />
+                                <span class="pkg-head"><b>NestPay</b><i class="bi bi-check-circle-fill pkg-tick" aria-hidden="true"></i></span>
+                                <small>Kart bankanın güvenli sayfasında girilir. TRY ve peşin ödeme.</small>
+                            </label>
+                        </div>
+                        <div class="grid2" data-pos-fields="nestpay">
+                            <div class="field">
+                                <label class="f" for="bank">Banka</label>
+                                <select id="bank" name="bank">
+                                    <option value="">Banka seçin</option>
+                                    @foreach (var bank in pay.Banks)
+                                    {
+                                        <option value="@bank.Key" selected="@(pay.Bank == bank.Key)">@bank.Value.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="field">
+                                <label class="f" for="storeNo">Mağaza no (Client ID)</label>
+                                <input id="storeNo" name="storeNo" type="password" maxlength="15" autocomplete="new-password" placeholder="@(pay.Provider == "nestpay" && pay.ApiKeyEnding != null ? "Kayıtlı, sonu " + pay.ApiKeyEnding : "Yeni hesap için girin")" />
+                            </div>
+                            <div class="field">
+                                <label class="f" for="storeKey">Mağaza anahtarı (Store Key)</label>
+                                <input id="storeKey" name="storeKey" type="password" maxlength="256" autocomplete="new-password" placeholder="Kayıtlı anahtarı korumak için boş bırakın" />
+                            </div>
+                            <div class="field">
+                                <label class="f" for="apiUser">API kullanıcı adı (testte isteğe bağlı)</label>
+                                <input id="apiUser" name="apiUser" type="password" maxlength="256" autocomplete="new-password" placeholder="@(pay.HasApiUser ? "Kayıtlı. Değiştirmek için girin" : "")" />
+                            </div>
+                            <div class="field">
+                                <label class="f" for="apiPassword">API şifresi</label>
+                                <input id="apiPassword" name="apiPassword" type="password" maxlength="256" autocomplete="new-password" placeholder="@(pay.HasApiUser ? "Kayıtlı. Değiştirmek için girin" : "")" />
+                            </div>
+                            <p class="hint">Banka adreslerini platform yapılandırması belirler. API bilgileri durum sorgusu ve karta iade için kullanılır. Canlıda doğrulanmış banka, teyit edilmiş adresler ve API bilgileri zorunludur.</p>
+                        </div>
+                        @if (pay.Provider == "nestpay")
+                        {
+                            <p class="hint" data-nestpay-live-status>@pay.LiveReadiness</p>
+                        }
+                        <div class="grid2" data-pos-fields="iyzico">
+                            <div class="field">
+                                <label class="f" for="apiKey">API anahtarı</label>
+                                <input id="apiKey" type="password" name="apiKey" maxlength="256" autocomplete="new-password" placeholder="@(pay.Provider == "iyzico" && pay.ApiKeyEnding != null ? "Kayıtlı, sonu " + pay.ApiKeyEnding + ". Değiştirmek için girin" : "")" />
+                            </div>
+                            <div class="field">
+                                <label class="f" for="secretKey">Gizli anahtar</label>
+                                <input id="secretKey" type="password" name="secretKey" maxlength="256" autocomplete="new-password" placeholder="@(pay.StoredOnPlatform && !pay.Unreadable ? "Kayıtlı. Değiştirmek için girin" : "")" />
+                            </div>
+                        </div>
+                        <div class="grid2">
+                            <div class="field">
+                                <label class="f" for="environment">Ortam</label>
+                                <select id="environment" name="environment">
+                                    <option value="sandbox" selected="@(pay.Environment == "sandbox")">Test (sandbox)</option>
+                                    <option value="live" selected="@(pay.Environment == "live")">Canlı</option>
+                                </select>
+                            </div>
+                            <div class="field">
+                                <span class="f">Durum</span>
+                                <label class="module-option">
+                                    <span class="switch"><input type="checkbox" name="enabled" value="true" checked="@pay.Enabled" /><span></span></span>
+                                    <span>Kartla ödemeyi aç</span>
+                                </label>
+                                <label class="module-option">
+                                    <span class="switch"><input type="checkbox" name="confirmLive" value="true" /><span></span></span>
+                                    <span>Canlı ortama geçişi onaylıyorum</span>
+                                </label>
+                            </div>
+                        </div>
+                        @if (pay.History.Count > 0)
+                        {
+                            <p class="hint">Son değişiklikler</p>
+                            <ul class="hint">
+                                @foreach (var change in pay.History)
+                                {
+                                    <li>@change.OccurredAt.ToString("dd.MM.yyyy HH:mm") UTC · @change.ActorEmail (@(change.Source == IVA.HotelManagement.Core.Entities.PaymentCredentialAudit.SourceOwner ? "otel sahibi" : "platform")) · @(change.Environment is "live" or "nestpay-live" ? "Canlı" : "Test") · @(change.Environment.StartsWith("nestpay-") ? "NestPay" : "iyzico") · @(change.Enabled ? "Açık" : "Kapalı")@(change.KeysChanged ? " · anahtar değişti" : "")</li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                    <div class="card-f">
+                        <p class="hint">Anahtarları yalnız platform girer; otel sahibi panelinde yalnız durumu görür ve kartla ödemeyi şifresiyle duraklatıp yeniden açabilir. Her değişiklik kaydedilir ve otel sahibine e-postayla bildirilir. iyzico anahtarları kaydedilirken para hareketi olmayan doğrulama yapılır. NestPay için ilk kontrol test ödemesidir. İlk kontrolü test ortamında deneme ödemesiyle yapın. Önceki hesap saklanır; eski ödemelerin iadesi o hesapla çalışır.</p>
+                        <button class="btn btn-primary" type="submit">Ödeme ayarlarını kaydet</button>
+                        <a class="btn" href="/Platform/@Model.Id/PaymentTest">Test ödemesi yap</a>
+                    </div>
+                </form>
+            </section>
+        }
+
+        <!-- Channex -->
+        <section class="card section" id="channex" aria-labelledby="channex-title">
+            <div class="card-b">
+                <div class="integration-head">
+                    <span class="integration-logo" aria-hidden="true"><i class="bi bi-diagram-3"></i></span>
+                    <div>
+                        <div class="eyebrow">Kanal yönetimi</div>
+                        <h3 id="channex-title">Channex Kanal Yöneticisi</h3>
+                        <p>Booking, Hotels (Expedia) ve Airbnb senkronizasyonu. API anahtarı ve otel kimliği buradan girilir. Oda eşleştirmesini ve kanal kaynağı seçimini otel kendi panelinden yapar.</p>
+                    </div>
+                    <div class="spacer"></div>
+                    @if (Model.ChannelProblem) { <a class="badge danger" href="/Platform/@Model.Id/Channex">Kanal sorunu</a> }
+                    @if (Model.ChannexOutage != null) { <span class="badge danger"><span class="dot"></span>Channex kesintisi</span> }
+                    else if (Model.ChannexActive) { <span class="badge ok"><span class="dot"></span>Aktif</span> }
+                    else if (Model.ChannexConnectionError) { <span class="badge danger"><span class="dot"></span>Bağlantı hatası</span> }
+                    else if (Model.ChannexSetupPending && Model.ChannexMissing.Count > 0) { <span class="badge warn"><span class="dot"></span>Kurulum bekliyor</span> }
+                    else if (Model.ChannexSetupPending) { <span class="badge brand"><span class="dot"></span>Hazır</span> }
+                    else { <span class="badge muted"><span class="dot"></span>Kapalı</span> }
+                </div>
+
+                @if (Model.ChannexOutage is { } outage)
+                {
+                    var since = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(outage.SinceUtc, DateTimeKind.Utc), TenantTimeZone.Resolve(Model.TimeZoneId));
+                    <div class="alert err" role="alert" style="margin:16px 0 0">
+                        <i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i>
+                        <div>Channex bağlantısı <strong>@(since.ToString("dd.MM.yyyy HH:mm"))</strong> itibarıyla çalışmıyor. @outage.Reason</div>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.ChannexLastError))
+                { <div class="alert err" role="alert" style="margin:16px 0 0"><i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i><div>@Model.ChannexLastError</div></div> }
+
+                <div class="actions-row integration-actions">
+                    @if (Model.ChannexModuleGranted)
+                    {
+                        <a class="btn btn-primary" href="/Platform/@Model.Id/Channex"><i class="bi bi-gear" aria-hidden="true"></i> Kanal desteğini aç</a>
+                        <form method="post" action="/Platform/@Model.Id/Channex/Disable" data-partial-submit data-partial-targets="#channex,#ozet,#moduller,#odeme">
+                            @Html.AntiForgeryToken()<button class="btn btn-danger" type="submit"
+                                data-confirm="Channex yetkisi kaldırılacak ve uzak webhook kapatılacak. Devam edilsin mi?"
+                                onclick="return confirm(this.dataset.confirm)">Yetkiyi kaldır</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <span class="hint" style="margin:0">Channex, Premium pakette kullanılabilir. <a href="#moduller">Paketten açın</a></span>
+                        @if (Model.ChannexRemotePresent && !string.IsNullOrWhiteSpace(Model.ChannexLastError))
+                        {
+                            <form method="post" action="/Platform/@Model.Id/Channex/Disable" data-partial-submit data-partial-targets="#channex,#ozet,#moduller,#odeme">
+                                @Html.AntiForgeryToken()<button class="btn btn-warn" type="submit">Uzak kapatmayı yeniden dene</button>
+                            </form>
+                        }
+                    }
+                </div>
+                @if (!Model.ChannexModuleGranted && Model.ChannexRemotePresent)
+                {
+                    <form method="post" action="/Platform/@Model.Id/Channex/RemoteDeleted" id="channexRemoteDeleted" style="margin-top:16px" data-partial-submit data-partial-targets="#channex">
+                        @Html.AntiForgeryToken()
+                        <div class="alert warn"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                            <div>Channex kapalı ama uzak webhook kaydı hâlâ duruyor. Uzak kapatma çalışmıyorsa (örneğin API anahtarı artık geçersizse) webhook'u Channex panelinden elle silin, sonra burada işaretleyin. Yalnız buradaki kayıt temizlenir; Channex'e istek atılmaz.</div>
+                        </div>
+                        <label class="check" style="margin-top:8px"><input type="checkbox" name="confirmRemoteDeleted" value="true" required />
+                            <span>Channex panelinde bu webhook'un silindiğini kendim doğruladım.</span></label>
+                        <div style="margin-top:8px"><button class="btn btn-warn" type="submit">Uzak kaydı Channex'te elle sildim</button></div>
+                    </form>
+                }
+            </div>
+        </section>
+
+        <!-- Google Vision (docs/PASSPORT_OCR_VISION.md): yalnız platform girer; anahtar şifreli, sayfaya geri yazılmaz. -->
+        @if (Model.Vision is { } vis)
+        {
+            var visionReady = (vis.Saved && !vis.Unreadable) || (!vis.Saved && vis.PlatformFallback);
+            <section class="card section" id="vision">
+                <div class="card-h">
+                    <div><h2><i class="bi bi-person-vcard" aria-hidden="true"></i>Google Vision (pasaport/kimlik okuma)</h2><div class="sub">Günlük KBS ekranında pasaport ve kimlik fotoğrafını okur. Anahtar bu otele özel şifreli saklanır; otel göremez.</div></div>
+                    @if (visionReady && Model.PassportOcrGranted) { <span class="badge ok"><span class="dot"></span>Hazır</span> }
+                    else if (vis.Unreadable) { <span class="badge danger"><span class="dot"></span>Okunamadı</span> }
+                    else { <span class="badge muted"><span class="dot"></span>Eksik</span> }
+                </div>
+                <form method="post" action="/Platform/@Model.Id/Vision" id="visionForm" autocomplete="off" data-test-url="/Platform/@Model.Id/Vision/Test"
+                      data-partial-submit data-partial-targets="#vision">
+                    @Html.AntiForgeryToken()
+                    <div class="card-b">
+                        @if (Model.PassportOcrGranted)
+                        {
+                            <p class="hint" style="margin-top:0" id="visionModuleState">Modül “Pasaport/kimlik okuma”: <b>açık</b>. Okuma için hem anahtar hem modül gerekir.</p>
+                        }
+                        else
+                        {
+                            <p class="hint" style="margin-top:0" id="visionModuleState">Modül “Pasaport/kimlik okuma”: <b>kapalı</b> (<a href="#moduller">Paketten açın</a>). Okuma için hem anahtar hem modül gerekir.</p>
+                        }
+                        @if (!vis.Saved && vis.PlatformFallback)
+                        {
+                            <p class="hint">Bu otelin anahtarı yok; platformun Google hesabı kullanılır.</p>
+                        }
+                        @if (vis.Unreadable)
+                        {
+                            <div class="alert err" role="alert"><i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i><div>Kayıtlı anahtar okunamadı. Anahtarı yeniden girin.</div></div>
+                        }
+                        @if (vis.Saved && !vis.Unreadable)
+                        {
+                            var saved = vis.SavedAtUtc is { } at
+                                ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(at, DateTimeKind.Utc), TenantTimeZone.Resolve(Model.TimeZoneId)).ToString("dd.MM.yyyy HH:mm")
+                                : null;
+                            <p id="visionSaved" style="margin:0 0 10px">Kayıtlı anahtar: <span class="mono">••••@vis.Ending</span>@(saved != null ? " · " + saved + " kaydedildi" : "") · Bu ay @vis.MonthUsage okuma</p>
+                            <details id="platform-vision-advanced" class="disclosure">
+                                <summary class="btn btn-sm">Değiştir</summary>
+                                <div class="field">
+                                    <label class="f" for="visionApiKey">Yeni API anahtarı</label>
+                                    <input class="input-medium" id="visionApiKey" type="password" name="apiKey" maxlength="@VisionApiKey.MaxLength" autocomplete="new-password" spellcheck="false" />
+                                </div>
+                            </details>
+                        }
+                        else
+                        {
+                            <div class="field">
+                                <label class="f" for="visionApiKey">API anahtarı</label>
+                                <input class="input-medium" id="visionApiKey" type="password" name="apiKey" maxlength="@VisionApiKey.MaxLength" autocomplete="new-password" spellcheck="false" />
+                            </div>
+                            @if (vis.MonthUsage > 0) { <p class="hint">Bu ay @vis.MonthUsage okuma</p> }
+                        }
+                    </div>
+                    <div class="card-f">
+                        <p class="hint">Test, yazılan anahtarı (boşsa kayıtlı olanı) Google'a sorar; kaydetmez. Nasıl alınır: docs/GOOGLE_VISION_API_ANAHTARI.md</p>
+                        <button class="btn" type="button" id="visionTest" data-key-test="visionForm"><i class="bi bi-check2-circle" aria-hidden="true"></i> Bağlantıyı test et</button>
+                        <button class="btn btn-primary" type="submit">Kaydet</button>
+                    </div>
+                </form>
+                @if (vis.Saved)
+                {
+                    <form method="post" action="/Platform/@Model.Id/Vision/Remove" id="visionRemove" class="card-f" style="border-top:0;padding-top:0" data-partial-submit data-partial-targets="#vision">
+                        @Html.AntiForgeryToken()
+                        <button class="btn btn-danger" type="submit" data-confirm="Google Vision anahtarı silinecek; bu otelde pasaport okuma durur. Devam edilsin mi?"
+                                onclick="return confirm(this.dataset.confirm)">Kaldır</button>
+                    </form>
+                }
+            </section>
+        }
+
+        <!-- Döviz kurları (docs/EXCHANGE_RATES_PLATFORM.md): otel bazlı ExchangeRate-API anahtarını yalnız platform girer; anahtar
+             şifreli, sayfaya geri yazılmaz. Kurlar saatte bir bu otelin anahtarıyla yenilenir; otel yalnız "Döviz gösterimi"ni açar/kapatır. -->
+        @if (Model.ExchangeRate is { } fx)
+        {
+            var fxZone = TenantTimeZone.Resolve(Model.TimeZoneId);
+            var fxUpdated = DateTimeOffset.TryParse(fx.Stored.UpdatedAt, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var fxAt)
+                ? TimeZoneInfo.ConvertTime(fxAt, fxZone).ToString("dd.MM.yyyy HH:mm")
+                : null;
+            string Rate(decimal value) => value > 0 ? value.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture) : "—";
+            <section class="card section" id="doviz">
+                <div class="card-h">
+                    <div><h2><i class="bi bi-currency-exchange" aria-hidden="true"></i>Döviz kurları (ExchangeRate-API)</h2><div class="sub">USD/EUR kartla ödeme, raporlardaki USD karşılığı ve misafir sitesindeki yaklaşık döviz gösterimi bu kurları kullanır. Anahtar bu otele özel şifreli saklanır; otel göremez.</div></div>
+                    @if (fx.Saved && !fx.Unreadable) { <span class="badge ok"><span class="dot"></span>Hazır</span> }
+                    else if (fx.Unreadable) { <span class="badge danger"><span class="dot"></span>Okunamadı</span> }
+                    else { <span class="badge muted"><span class="dot"></span>Eksik</span> }
+                </div>
+                <form method="post" action="/Platform/@Model.Id/ExchangeRate" id="exchangeRateForm" autocomplete="off" data-test-url="/Platform/@Model.Id/ExchangeRate/Test"
+                      data-partial-submit data-partial-targets="#doviz">
+                    @Html.AntiForgeryToken()
+                    <div class="card-b">
+                        <p class="hint" style="margin-top:0" id="exchangeRateValues">
+                            @if (fx.Stored.Usd > 0 || fx.Stored.Eur > 0 || fx.Stored.Sar > 0)
+                            {
+                                <span>Saklanan kurlar: 1 ₺ = <b>@Rate(fx.Stored.Usd)</b> USD · <b>@Rate(fx.Stored.Eur)</b> EUR · <b>@Rate(fx.Stored.Sar)</b> SAR@(fxUpdated != null ? " · son güncelleme " + fxUpdated : "")</span>
+                            }
+                            else
+                            {
+                                <span>Bu otelde henüz kur yok.</span>
+                            }
+                        </p>
+                        @if (fx.LegacyKeyPresent)
+                        {
+                            <p class="hint" id="exchangeRateLegacy">Otelde eski panelden girilmiş bir anahtar var; yalnız misafir sitesindeki gösterim için kullanılıyor. Buraya anahtar kaydedilince silinir.</p>
+                        }
+                        @if (fx.Unreadable)
+                        {
+                            <div class="alert err" role="alert"><i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i><div>Kayıtlı anahtar okunamadı. Anahtarı yeniden girin.</div></div>
+                        }
+                        @if (fx.Saved && !fx.Unreadable)
+                        {
+                            var fxSaved = fx.SavedAtUtc is { } savedAt
+                                ? TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(savedAt, DateTimeKind.Utc), fxZone).ToString("dd.MM.yyyy HH:mm")
+                                : null;
+                            <p id="exchangeRateSaved" style="margin:0 0 10px">Kayıtlı anahtar: <span class="mono">••••@fx.Ending</span>@(fxSaved != null ? " · " + fxSaved + " kaydedildi" : "")</p>
+                            <details id="platform-exchange-advanced" class="disclosure">
+                                <summary class="btn btn-sm">Değiştir</summary>
+                                <div class="field">
+                                    <label class="f" for="exchangeRateApiKey">Yeni API anahtarı</label>
+                                    <input class="input-medium" id="exchangeRateApiKey" type="password" name="apiKey" maxlength="@ExchangeRateApiKey.MaxLength" autocomplete="new-password" spellcheck="false" />
+                                </div>
+                            </details>
+                        }
+                        else
+                        {
+                            <div class="field">
+                                <label class="f" for="exchangeRateApiKey">API anahtarı</label>
+                                <input class="input-medium" id="exchangeRateApiKey" type="password" name="apiKey" maxlength="@ExchangeRateApiKey.MaxLength" autocomplete="new-password" spellcheck="false" />
+                            </div>
+                        }
+                    </div>
+                    <div class="card-f">
+                        <p class="hint">Test, yazılan anahtarı (boşsa kayıtlı olanı) sağlayıcıya sorar; kaydetmez. Kaydet kurları hemen bir kez günceller, sonra saatte bir.</p>
+                        <button class="btn" type="button" id="exchangeRateTest" data-key-test="exchangeRateForm"><i class="bi bi-check2-circle" aria-hidden="true"></i> Bağlantıyı test et</button>
+                        <button class="btn btn-primary" type="submit">Kaydet</button>
+                    </div>
+                </form>
+                @if (fx.Saved)
+                {
+                    <form method="post" action="/Platform/@Model.Id/ExchangeRate/Remove" id="exchangeRateRemove" class="card-f" style="border-top:0;padding-top:0" data-partial-submit data-partial-targets="#doviz">
+                        @Html.AntiForgeryToken()
+                        <button class="btn btn-danger" type="submit" data-confirm="Döviz kuru API anahtarı silinecek; bu otelin kurları artık güncellenmez (son kurlar kalır). Devam edilsin mi?"
+                                onclick="return confirm(this.dataset.confirm)">Kaldır</button>
+                    </form>
+                }
+            </section>
+        }
+
+        <!-- Otel türü -->
+        <section class="card section" id="tur">
+            <div class="card-h">
+                <div><h2><i class="bi bi-tag" aria-hidden="true"></i>Otel türü</h2><div class="sub">Demo oteller deneme içindir ve platformdan tamamen silinebilir. Canlı oteller silinemez.</div></div>
+                @if (isDemo) { <span class="badge warn"><i class="bi bi-cone-striped" aria-hidden="true"></i>Demo</span> }
+                else { <span class="badge brand"><i class="bi bi-patch-check" aria-hidden="true"></i>Canlı</span> }
+            </div>
+            <form method="post" action="/Platform/@Model.Id/Kind" data-partial-submit data-partial-targets="#tur,#ozet,#sectionNav,#silme">
+                @Html.AntiForgeryToken()
+                <div class="card-b">
+                    @if (isDemo)
+                    {
+                        <input type="hidden" name="kind" value="live" />
+                        <p class="hint" style="margin-top:0">Gerçek bir otele dönüşen deneme oteli Canlı yapılır. Canlı otel silinemez.</p>
+                        <label class="check"><input type="checkbox" name="confirmKind" value="true" required /> <span>Bu oteli <b>Canlı</b> olarak işaretlemeyi onaylıyorum.</span></label>
+                    }
+                    else
+                    {
+                        <input type="hidden" name="kind" value="demo" />
+                        <div class="alert warn"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                            <div><b>Demo yapılan otel silinebilir hale gelir.</b> Askıya alınıp Channex'i kapatıldıktan sonra bütün verisi, dosyaları ve yalnız bu otele ait hesapları kalıcı olarak silinebilir. Gerçek otelleri Demo yapmayın.</div>
+                        </div>
+                        <label class="check" style="margin-top:10px"><input type="checkbox" name="confirmKind" value="true" required /> <span>Bu oteli <b>Demo</b> yapmayı ve silinebilir hale gelmesini onaylıyorum.</span></label>
+                        <div class="field" style="margin-top:10px">
+                            <label class="f" for="confirmKindSlug">Onay için otelin kısa adını yazın: <span class="mono">@Model.Slug</span></label>
+                            <input class="input-medium" id="confirmKindSlug" type="text" name="confirmSlug" required autocomplete="off" spellcheck="false" />
+                        </div>
+                    }
+                </div>
+                <div class="card-f">
+                    @if (isDemo) { <button class="btn btn-primary" type="submit"><i class="bi bi-patch-check" aria-hidden="true"></i> Canlı yap</button> }
+                    else { <button class="btn btn-danger" type="submit"><i class="bi bi-cone-striped" aria-hidden="true"></i> Demo yap</button> }
+                </div>
+            </form>
+        </section>
+        <!-- Tanıtım şeridi (docs/GUEST_ROOM_CARDS.md §5): yalnız platform açar; otel paneli değiştiremez. -->
+        @{
+            var demo = Model.DemoNotice;
+            var demoOn = demo?.Enabled == true;
+            string DemoText(string lang) => demo?.Texts.GetValueOrDefault(lang) ?? "";
+        }
+        @if (demo != null)
+        {
+            <section class="card section" id="tanitim">
+                <div class="card-h">
+                    <div><h2><i class="bi bi-megaphone" aria-hidden="true"></i>Tanıtım (demo) şeridi</h2><div class="sub">Misafir sitesinin bütün sayfalarında (rezervasyon ve ödeme dahil) menünün üstünde ince bir uyarı. Gerçek otelde açık bırakmayın.</div></div>
+                    @if (demoOn) { <span class="badge warn"><i class="bi bi-megaphone" aria-hidden="true"></i>Açık</span> }
+                    else { <span class="badge"><i class="bi bi-dash-circle" aria-hidden="true"></i>Kapalı</span> }
+                </div>
+                <form method="post" action="/Platform/@Model.Id/DemoNotice" data-partial-submit data-partial-targets="#tanitim">
+                    @Html.AntiForgeryToken()
+                    <div class="card-b">
+                        <label class="module-option">
+                            <span class="switch"><input type="checkbox" name="enabled" value="true" checked="@demoOn" /><span></span></span>
+                            <span>Şeridi göster</span>
+                        </label>
+                        <p class="hint">Metin boş bırakılırsa varsayılan metin gösterilir: “@IVA.HotelManagement.Core.Helpers.SiteDemoNotice.DefaultText("tr")”</p>
+                        <div class="grid2">
+                            <div class="field">
+                                <label class="f" for="demoTextTr">Metin (Türkçe)</label>
+                                <textarea id="demoTextTr" name="textTr" rows="2" maxlength="@IVA.HotelManagement.Core.Helpers.SiteDemoNotice.MaxTextLength" placeholder="@IVA.HotelManagement.Core.Helpers.SiteDemoNotice.DefaultText("tr")">@DemoText("tr")</textarea>
+                            </div>
+                            <div class="field">
+                                <label class="f" for="demoTextEn">Metin (İngilizce)</label>
+                                <textarea id="demoTextEn" name="textEn" rows="2" maxlength="@IVA.HotelManagement.Core.Helpers.SiteDemoNotice.MaxTextLength" placeholder="@IVA.HotelManagement.Core.Helpers.SiteDemoNotice.DefaultText("en")">@DemoText("en")</textarea>
+                            </div>
+                            <div class="field">
+                                <label class="f" for="demoTextAr">Metin (Arapça)</label>
+                                <textarea id="demoTextAr" name="textAr" rows="2" dir="rtl" maxlength="@IVA.HotelManagement.Core.Helpers.SiteDemoNotice.MaxTextLength" placeholder="@IVA.HotelManagement.Core.Helpers.SiteDemoNotice.DefaultText("ar")">@DemoText("ar")</textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-f">
+                        <p class="hint">Otel sahibi panelinde şeridin açık olduğunu görür ama kapatamaz. Onay e-postası ve PDF'e eklenmez.</p>
+                        <button class="btn btn-primary" type="submit">Şeridi kaydet</button>
+                    </div>
+                </form>
+            </section>
+        }
+
+        @if (Model.IsActive)
+        {
+            <!-- Askıya alma -->
+            <section class="card section danger" id="tehlike">
+                <div class="card-h"><div><h2><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Oteli askıya al</h2><div class="sub">Misafir sitesi ve otel paneli kapanır; veriler silinmez. Otel daha sonra yeniden etkinleştirilebilir.</div></div></div>
+                <div class="card-f" style="border-top:0">
+                    <p class="hint">Askıya alınan otelin adresine gelen istekler yanıtlanmaz.</p>
+                    <form class="inline" method="post" action="/Platform/@Model.Id/Active">
+                        @Html.AntiForgeryToken()<input type="hidden" name="active" value="false" />
+                        <button class="btn btn-danger-solid" type="submit"
+                                data-confirm="@Model.Name askıya alınacak; misafir sitesi ve otel paneli kapanacak. Devam edilsin mi?"
+                                onclick="return confirm(this.dataset.confirm)">Oteli askıya al</button>
+                    </form>
+                </div>
+            </section>
+        }
+
+        @if (isDemo)
+        {
+            <!-- Demo silme (Canlı otelde bu bölüm hiç yoktur) -->
+            <section class="card section danger" id="silme">
+                <div class="card-h"><div><h2><i class="bi bi-trash3" aria-hidden="true"></i>Demo oteli sil</h2><div class="sub">Otelin bütün verisi, dosyaları, adresi ve yalnız bu otele ait hesaplar kalıcı olarak silinir. Silmeden önce ayrı bir onay ekranında ön koşullar ve silinecekler gösterilir.</div></div></div>
+                <div class="card-f" style="border-top:0">
+                    <p class="hint">Ön koşullar: otel askıda olmalı, Channex kapalı olmalı.</p>
+                    <a class="btn btn-danger" href="/Platform/@Model.Id/Delete"><i class="bi bi-trash3" aria-hidden="true"></i> Silme ekranına geç</a>
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/platform-payment.js" asp-append-version="true" defer></script>
+    <script>
+        // Bölüm menüsü: üst çubuğun hemen altına gelmiş son bölümü işaretler; sayfa sonunda son bölüm seçilir.
+        // Menüden seçilen bölüm, kullanıcı yeniden kaydırana kadar işaretli kalır (kısa son bölümler tepeye gelemez).
+        // Kısmi kayıttan sonra (partial:updated) menü ve bölümler yeniden okunur; bağlantılar document üzerinden dinlenir.
+        (() => {
+            let nav = null, links = [], sections = [];
+            // Mobilde menü üstte yatay bir şerittir; seçili bağlantı şeritte görünür tutulur.
+            const horizontal = () => !!nav && getComputedStyle(nav).overflowX === 'auto';
+            let current = null, queued = false, pinned = null;
+            const collect = () => {
+                nav = document.getElementById('sectionNav');
+                links = nav ? [...nav.querySelectorAll('a')] : [];
+                sections = links.map(a => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+                current = null;
+                if (pinned && !sections.some(s => s.id === pinned)) pinned = null;
+            };
+            const setActive = id => {
+                if (id === current) return;
+                current = id;
+                links.forEach(a => {
+                    const on = a.getAttribute('href') === '#' + id;
+                    a.classList.toggle('active', on);
+                    if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+                    if (on && horizontal()) nav.scrollTo({ left: Math.max(0, a.offsetLeft - 16), behavior: 'smooth' });
+                });
+            };
+            const update = () => {
+                queued = false;
+                if (sections.length === 0) return;
+                if (pinned) { setActive(pinned); return; }
+                const bar = horizontal() ? nav : document.querySelector('.pf-topbar');
+                const line = (bar ? bar.getBoundingClientRect().bottom : 0) + 24;
+                if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) { setActive(sections[sections.length - 1].id); return; }
+                // Görünür konuma göre seçilir; menü sırası sayfa sırasından bağımsızdır.
+                const passed = sections.filter(s => s.getBoundingClientRect().top <= line);
+                const best = passed.length ? passed.reduce((a, b) => a.getBoundingClientRect().top > b.getBoundingClientRect().top ? a : b) : sections[0];
+                setActive(best.id);
+            };
+            document.addEventListener('click', event => {
+                const a = event.target instanceof Element ? event.target.closest('#sectionNav a') : null;
+                if (a) { pinned = a.getAttribute('href').slice(1); update(); }
+            });
+            ['wheel', 'touchmove', 'keydown', 'mousedown'].forEach(name => addEventListener(name, event => {
+                if (!(event.target instanceof Element && event.target.closest('#sectionNav'))) pinned = null;
+            }, { passive: true }));
+            addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+            addEventListener('resize', update);
+            collect();
+            if (sections.some(s => '#' + s.id === location.hash)) pinned = location.hash.slice(1);
+            update();
+            document.addEventListener('partial:updated', () => { collect(); update(); });
+
+            // Anahtar testleri (Google Vision, döviz kurları): anahtar formun gövdesinde gider (adreste değil); sonuç kısa bildirimdir.
+            // Kısmi kayıtta düğme yenilendiği için document üzerinden dinlenir.
+            document.addEventListener('click', async event => {
+                const button = event.target instanceof Element ? event.target.closest('[data-key-test]') : null;
+                if (!button) return;
+                const form = document.getElementById(button.dataset.keyTest);
+                if (!form) return;
+                const show = (type, text) => window.Toast?.show({ type, text });
+                button.disabled = true;
+                try {
+                    const response = await fetch(form.dataset.testUrl, { method: 'POST', body: new FormData(form) });
+                    if (!response.ok) throw new Error();
+                    const data = await response.json();
+                    show(data.ok ? 'success' : 'error', data.message);
+                } catch {
+                    show('error', 'Bağlantı testi yapılamadı. Sayfayı yenileyip tekrar deneyin.');
+                } finally {
+                    button.disabled = false;
+                }
+            });
+
+            // Channex'i kapatan paket kaydı uzak webhook'u da kaldırır; onay ister. document üzerinde dinlenir: form kısmi
+            // kayıtta yenilense de geçerlidir ve kısmi gönderimden (window) önce çalışır, iptal edilirse istek gitmez.
+            document.addEventListener('submit', event => {
+                const form = event.target;
+                if (!(form instanceof HTMLFormElement) || form.id !== 'packageForm' || form.dataset.channexGranted !== 'true') return;
+                const premium = form.querySelector('#packagePremium').checked;
+                const channexOn = form.querySelector('input[name=modules][value=channel_channex]').checked;
+                if ((!premium || !channexOn) && !confirm('Channex Kanal Yöneticisi kapatılacak ve uzak webhook kaldırılacak. Devam edilsin mi?')) event.preventDefault();
+            });
+        })();
+    </script>
+}

@@ -1,0 +1,48 @@
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\IVA.HotelManagement.Application\IVA.HotelManagement.Application.csproj" />
+    <ProjectReference Include="..\IVA.HotelManagement.Infrastructure\IVA.HotelManagement.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="QuestPDF" Version="2026.6.0" />
+    <PackageReference Include="QRCoder" Version="1.8.1" />
+  </ItemGroup>
+
+
+  <ItemGroup>
+    <Compile Remove="Controllers\Admin\ExcelImportController.cs" />
+    <Content Remove="Views\Admin\ExcelImport\**" />
+    <None Remove="Views\Admin\ExcelImport\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="ThirdPartyNotices/QRCoder.txt" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Runtime data and machine-specific settings never belong in a replaceable release package. -->
+    <Content Update="wwwroot\uploads\**;App_Data\**;appsettings.Development.json;appsettings.Production.json;appsettings.*.local.json"
+             CopyToPublishDirectory="Never" />
+    <None Update="wwwroot\uploads\**;App_Data\**;appsettings.Production.json;appsettings.*.local.json"
+          CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Folder Include="wwwroot\images\pwa\" />
+    <Folder Include="wwwroot\images\rooms\" />
+    <Folder Include="wwwroot\uploads\rooms\1\" />
+    <Folder Include="wwwroot\uploads\rooms\2\" />
+    <Folder Include="wwwroot\uploads\rooms\3\" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>6d55482f-860c-4c56-a503-53282414e573</UserSecretsId>
+  </PropertyGroup>
+
+</Project>

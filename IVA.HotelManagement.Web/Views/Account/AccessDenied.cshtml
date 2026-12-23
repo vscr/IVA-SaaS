@@ -1,0 +1,19 @@
+@{
+    ViewData["Title"] = "Erişim Reddedildi";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="admin-page-header">
+    <h1 class="admin-page-title">
+        <i class="bi bi-shield-x me-2 text-danger"></i>Erişim Reddedildi
+    </h1>
+</div>
+
+<div class="table-card text-center" style="padding:3rem;">
+    <i class="bi bi-lock-fill" style="font-size:3rem;color:#c62828;"></i>
+    <h4 class="mt-3">Bu sayfaya erişim yetkiniz yok</h4>
+    <p class="text-muted mt-2">Bu işlemi gerçekleştirmek için gerekli yetkiye sahip değilsiniz.</p>
+    <a href="/Admin/Dashboard" class="btn btn-sm btn-admin-primary mt-3">
+        <i class="bi bi-house me-1"></i> Dashboard'a Dön
+    </a>
+</div>

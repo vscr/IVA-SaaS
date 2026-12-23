@@ -1,0 +1,14 @@
+.reservation-reprice {
+    margin-top: var(--admin-space-2);
+    padding: var(--admin-space-3);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    background: var(--admin-bg);
+    color: var(--admin-text);
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+}
+.reservation-reprice p { margin: var(--admin-space-2) 0; }
+.reservation-reprice-warning { color: var(--admin-warning); }
+.reservation-reprice [data-reprice-applied] { color: var(--admin-success); }
+.reservation-reprice .btn { min-height: 44px; margin-top: var(--admin-space-2); }

@@ -1,0 +1,376 @@
+@model IVA.HotelManagement.Core.DTOs.ReportDto
+@using Microsoft.AspNetCore.Mvc.Rendering
+
+@*
+    Raporlar (16.11.2026 modern tasarım): yalnız sunum değişti; tüm sayılar ReportService'ten aynen gelir.
+    Üstte dönem kısayolları (Bu yıl / Geçen yıl / Tüm yıllar) + yıl ve oda seçimi; ardından 4 ana gösterge,
+    kısa ölçü şeridi, grafikler ve sabit başlıklı tablolar. Yazdır/PDF düğmesi 21.11.2026'da kaldırıldı.
+    data-kpi öznitelikleri HTTP testlerinin değerleri bulması içindir; kaldırmayın.
+*@
+@{
+    ViewData["PanelLists"] = true;
+    ViewData["Title"] = "Raporlar";
+    ViewData["ActiveMenu"] = "Reports";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    var rooms = ViewBag.Rooms as List<SelectListItem> ?? new List<SelectListItem>();
+    var hotelYear = ViewBag.HotelYear as int? ?? DateTime.Today.Year;
+    var selectedRoom = rooms.FirstOrDefault(r => r.Value == Model.RoomId?.ToString());
+    var yearLabel = Model.Year.HasValue ? Model.Year.ToString() : "Tüm yıllar";
+    var scopeLabel = selectedRoom != null ? $"{yearLabel} · {selectedRoom.Text}" : $"{yearLabel} · Tüm odalar";
+
+    Func<decimal, Microsoft.AspNetCore.Html.IHtmlContent> money = v => new Microsoft.AspNetCore.Html.HtmlString(
+        "<span class=\"rp-money-value\">₺" + MoneyFormat.N2(v) + "</span><span class=\"rp-money-mask\" aria-label=\"Tutar gizli\">•••</span>");
+    Func<double, string> pct = v => "%" + v;
+    Func<double, string> bar = v => Math.Clamp(v, 0, 100).ToString(System.Globalization.CultureInfo.InvariantCulture);
+    string Tone(decimal v) => v >= 0 ? "" : "is-negative";
+
+    var yearOptions = Model.AvailableYears.ToList();
+    if (Model.Year.HasValue && !yearOptions.Contains(Model.Year.Value)) yearOptions.Add(Model.Year.Value);
+    yearOptions = yearOptions.OrderByDescending(y => y).ToList();
+
+    var presets = new (string Key, string Label, int? Year)[]
+    {
+        ("this", $"Bu yıl · {hotelYear}", hotelYear),
+        ("last", $"Geçen yıl · {hotelYear - 1}", hotelYear - 1),
+        ("all", "Tüm yıllar", null)
+    };
+
+    var hasActivity = Model.YearlyReservationCount > 0 || Model.YearlyNightCount > 0 || Model.YearlyRevenue != 0
+        || Model.YearlyPaidAmount != 0 || Model.YearlyExpense != 0 || Model.YearlyNoShowCount > 0 || Model.YearlyCancelledCount > 0;
+    var periodWord = Model.Year.HasValue ? "Ay" : "Yıl";
+
+    var jsonOptions = new System.Text.Json.JsonSerializerOptions
+    {
+        PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-reports.css" asp-append-version="true" />
+}
+
+<div class="rp" data-report-config="@System.Text.Json.JsonSerializer.Serialize(new {
+    monthlyData = Model.MonthlyData, occupancyData = Model.OccupancyData, sourceData = Model.SourceData,
+    expenseCategoryData = Model.ExpenseCategoryData, isYearSelected = Model.Year.HasValue }, jsonOptions)">
+    <header class="rp-head">
+        <div>
+            <h1 class="admin-page-title">Raporlar</h1>
+            <p class="admin-page-subtitle mb-0">Gelir, tahsilat, gider, doluluk ve kanal performansı — <strong class="rp-scope">@scopeLabel</strong></p>
+        </div>
+        <div class="rp-actions">
+            <button type="button" class="btn btn-sm btn-admin-outline" data-report-privacy aria-pressed="false">Tutarları göster</button>
+        </div>
+    </header>
+
+    @* ===== DÖNEM ===== *@
+    <section class="rp-toolbar" aria-label="Dönem ve oda seçimi">
+        <nav class="rp-presets" aria-label="Dönem kısayolları">
+            @foreach (var p in presets)
+            {
+                var active = Model.Year == p.Year;
+                <a class="rp-preset @(active ? "is-active" : "")" data-preset="@p.Key" href="@Url.Action("Index", new { year = p.Year, roomId = Model.RoomId })"
+                   aria-current="@(active ? "page" : null)">@p.Label</a>
+            }
+        </nav>
+        <form method="get" asp-action="Index" class="rp-filters" data-rp-filters>
+            <label class="rp-field">
+                <span>Yıl</span>
+                <select name="year" class="form-select form-select-sm" data-rp-autosubmit>
+                    <option value="" selected="@(!Model.Year.HasValue)">Tüm yıllar</option>
+                    @foreach (var y in yearOptions)
+                    {
+                        <option value="@y" selected="@(Model.Year == y)">@y</option>
+                    }
+                </select>
+            </label>
+            <label class="rp-field">
+                <span>Oda</span>
+                <select name="roomId" class="form-select form-select-sm" data-rp-autosubmit>
+                    <option value="">Tüm odalar</option>
+                    @foreach (var room in rooms)
+                    {
+                        <option value="@room.Value" selected="@(Model.RoomId?.ToString() == room.Value)">@room.Text</option>
+                    }
+                </select>
+            </label>
+            <button type="submit" class="btn btn-sm btn-admin-primary rp-apply"><i class="bi bi-funnel me-1" aria-hidden="true"></i> Göster</button>
+        </form>
+    </section>
+
+    @if (!hasActivity)
+    {
+        <div class="rp-empty" role="status">
+            <i class="bi bi-inbox" aria-hidden="true"></i>
+            <div>
+                <strong>Bu dönemde kayıt yok.</strong>
+                <span>Başka bir yıl seçin ya da “Tüm yıllar”a bakın.</span>
+            </div>
+        </div>
+    }
+
+    @* ===== ANA GÖSTERGELER ===== *@
+    <section class="rp-kpis" aria-label="Ana göstergeler">
+        <article class="rp-kpi">
+            <div class="rp-kpi-top"><span class="rp-kpi-icon is-primary"><i class="bi bi-cash-stack" aria-hidden="true"></i></span><span class="rp-kpi-label">Toplam Gelir</span></div>
+            <div class="rp-kpi-value" data-kpi="revenue">@money(Model.YearlyRevenue)</div>
+            <div class="rp-kpi-sub">Konaklama payı + iptal/gelmedi tutulan tutar</div>
+        </article>
+        <article class="rp-kpi">
+            <div class="rp-kpi-top"><span class="rp-kpi-icon is-accent"><i class="bi bi-moon-stars" aria-hidden="true"></i></span><span class="rp-kpi-label">Genel Doluluk</span></div>
+            <div class="rp-kpi-value" data-kpi="occupancy">@pct(Model.YearlyOccupancyRate)</div>
+            <div class="rp-meter" aria-hidden="true"><span style="width:@bar(Model.YearlyOccupancyRate)%"></span></div>
+            <div class="rp-kpi-sub">Yaz doluluğu <strong data-kpi="summer-occupancy">@pct(Model.SummerOccupancyRate)</strong></div>
+        </article>
+        <article class="rp-kpi">
+            <div class="rp-kpi-top"><span class="rp-kpi-icon is-info"><i class="bi bi-tag" aria-hidden="true"></i></span><span class="rp-kpi-label">ADR — Ortalama Gecelik Fiyat</span></div>
+            <div class="rp-kpi-value" data-kpi="adr">@money(Model.Adr)</div>
+            <div class="rp-kpi-sub">Aktif odalardaki TL konaklama geliri / TL konaklama gecesi</div>
+        </article>
+        <article class="rp-kpi">
+            <div class="rp-kpi-top"><span class="rp-kpi-icon is-success"><i class="bi bi-wallet2" aria-hidden="true"></i></span><span class="rp-kpi-label">Net Tahsilat</span></div>
+            <div class="rp-kpi-value @Tone(Model.YearlyNet)" data-kpi="net">@money(Model.YearlyNet)</div>
+            <div class="rp-kpi-sub">Tahsilat − gider · Beklenen net <strong class="@Tone(Model.YearlyNetExpected)" data-kpi="net-expected">@money(Model.YearlyNetExpected)</strong></div>
+        </article>
+    </section>
+
+    @* ===== TAHSİLAT ===== *@
+    <section class="rp-card rp-collect" aria-label="Tahsilat">
+        <div class="rp-collect-main">
+            <div class="rp-collect-head">
+                <span class="rp-section-label">Tahsilat oranı</span>
+                <strong data-kpi="collection-rate">@pct(Model.CollectionRate)</strong>
+            </div>
+            <div class="rp-meter rp-meter-lg" aria-hidden="true"><span style="width:@bar(Model.CollectionRate)%"></span></div>
+        </div>
+        <dl class="rp-collect-figures">
+            <div><dt>Tahsil edilen</dt><dd data-kpi="paid">@money(Model.YearlyPaidAmount)</dd></div>
+            <div><dt>Kalan tahsilat</dt><dd class="is-negative" data-kpi="outstanding">@money(Model.OutstandingAmount)</dd></div>
+            <div><dt>Gider</dt><dd data-kpi="expense">@money(Model.YearlyExpense)</dd></div>
+        </dl>
+    </section>
+
+    @* ===== KONAKLAMA ÖLÇÜLERİ ===== *@
+    <section class="rp-card" aria-label="Konaklama ölçüleri">
+        <dl class="rp-metrics">
+            <div>
+                <dt>Rezervasyon</dt>
+                <dd data-kpi="reservations">@Model.YearlyReservationCount</dd>
+                @if (Model.YearlyNoShowCount > 0)
+                {
+                    <small>+@Model.YearlyNoShowCount gelmedi (alınan @money(Model.YearlyNoShowAmount))</small>
+                }
+                @if (Model.YearlyCancelledCount > 0)
+                {
+                    <small>@Model.YearlyCancelledCount iptal (tutulan @money(Model.YearlyCancelledAmount))</small>
+                }
+            </div>
+            <div><dt>Toplam gece</dt><dd data-kpi="nights">@Model.YearlyNightCount</dd></div>
+            <div><dt>Ort. konaklama</dt><dd data-kpi="avg-stay">@Model.AverageStayLength gece</dd></div>
+            <div><dt>Ort. rezervasyon</dt><dd data-kpi="avg-reservation">@money(Model.AverageReservationValue)</dd></div>
+            <div><dt>Ort. gece geliri</dt><dd data-kpi="avg-night">@money(Model.AverageNightlyRevenue)</dd></div>
+            <div><dt>Direkt rez. oranı</dt><dd data-kpi="direct-rate">@pct(Model.DirectReservationRate)</dd></div>
+            <div>
+                <dt>Kesilen fatura</dt>
+                <dd data-kpi="invoiced">@money(Model.YearlyInvoicedAmount)</dd>
+                <small>@Model.YearlyInvoicedCount adet · giriş günü dönemde, iptal olmayan</small>
+            </div>
+            <div><dt>En iyi oda</dt><dd class="rp-text" data-kpi="best-room">@Model.BestRoomName</dd></div>
+            <div><dt>En güçlü kanal</dt><dd class="rp-text" data-kpi="best-source">@Model.BestSourceName</dd></div>
+        </dl>
+    </section>
+
+    @if (Model.RoomId.HasValue)
+    {
+        <div class="rp-note" role="note">
+            <i class="bi bi-info-circle" aria-hidden="true"></i> Giderler otel genelindedir; oda bazında gider paylaştırılmaz.
+        </div>
+    }
+    @if (Model.ForeignCurrencyReservationCount > 0)
+    {
+        <div class="rp-note is-warning" role="alert">
+            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+            <span>@Model.ForeignCurrencyReservationCount dövizli rezervasyonun konaklama fiyatları TL gelirine dahil edilmedi.
+            Bu kayıtların gece ve doluluk bilgileri dahildir; otomatik kur dönüşümü yapılmaz.</span>
+        </div>
+    }
+
+    @* ===== GRAFİKLER ===== *@
+    <section class="rp-grid rp-grid-main">
+        <article class="rp-card">
+            <h2 class="rp-card-title">@(Model.Year.HasValue ? $"Aylık finans — {Model.Year}" : "Yıllık finans — tüm yıllar")</h2>
+            <p class="rp-hidden-note">Tutarlar gizli.</p><div class="rp-chart rp-chart-lg rp-chart-financial"><canvas id="monthlyChart" aria-label="Gelir, tahsilat ve gider grafiği" role="img"></canvas></div>
+        </article>
+        <article class="rp-card">
+            <h2 class="rp-card-title">@(Model.Year.HasValue ? "Aylık doluluk" : "Genel doluluk")</h2>
+            @if (Model.OccupancyData.Any())
+            {
+                <div class="rp-chart rp-chart-lg"><canvas id="occupancyChart" aria-label="Aylık doluluk grafiği" role="img"></canvas></div>
+            }
+            else
+            {
+                <div class="rp-bignum">
+                    <strong>@pct(Model.YearlyOccupancyRate)</strong>
+                    <span>Aylık doluluk için bir yıl seçin.</span>
+                </div>
+            }
+        </article>
+    </section>
+
+    @* ===== ODALAR ===== *@
+    <section class="rp-card">
+        <h2 class="rp-card-title"><i class="bi bi-house me-1" aria-hidden="true"></i> Oda bazlı performans</h2>
+        <div class="rp-table-wrap">
+            <table class="admin-table rp-table" data-list-metric>
+                <thead>
+                    <tr><th>Oda</th><th class="num">Rez.</th><th class="num">Gece</th><th class="num">Gelir</th><th class="num">Ort./Gece</th><th class="num">Doluluk</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var room in Model.RoomData)
+                    {
+                        <tr>
+                            <td><strong>@room.RoomCode</strong> <span class="rp-muted">@room.RoomName</span>
+                                @if (!room.IsActive) { <span class="badge bg-secondary">Pasif</span> }
+                            </td>
+                            <td class="num">@room.ReservationCount</td>
+                            <td class="num">@room.NightCount</td>
+                            <td class="num">@money(room.Revenue)</td>
+                            <td class="num">@money(room.AvgPerNight)</td>
+                            <td class="num">
+                                @if (room.IsActive)
+                                {
+                                    <span class="rp-inline-meter"><span style="width:@bar(room.OccupancyRate)%"></span></span>
+                                    @pct(room.OccupancyRate)
+                                }
+                                else { <text>—</text> }
+                            </td>
+                        </tr>
+                    }
+                    @if (!Model.RoomData.Any())
+                    {
+                        <tr><td colspan="6" class="rp-empty-row">Oda verisi yok.</td></tr>
+                    }
+                </tbody>
+                <tfoot><tr><th>Toplam</th><th class="num">@Model.RoomData.Sum(r => r.ReservationCount)</th>
+                    <th class="num">@Model.RoomData.Sum(r => r.NightCount)</th><th class="num">@money(Model.RoomData.Sum(r => r.Revenue))</th>
+                    <th class="num">—</th><th class="num">—</th></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    @* ===== KANALLAR ===== *@
+    <section class="rp-grid rp-grid-side">
+        <article class="rp-card">
+            <h2 class="rp-card-title">Kaynak bazlı rezervasyon</h2>
+            <div class="rp-chart"><canvas id="sourceChart" aria-label="Kaynak dağılımı grafiği" role="img"></canvas></div>
+        </article>
+        <article class="rp-card">
+            <h2 class="rp-card-title"><i class="bi bi-signpost-2 me-1" aria-hidden="true"></i> Kaynak bazlı analiz</h2>
+            <div class="rp-table-wrap">
+                <table class="admin-table rp-table" data-list-metric>
+                    <thead>
+                        <tr><th>Kaynak</th><th class="num">Adet</th><th class="num">Oran</th><th class="num">Gelir</th><th class="num">Ort. TL Gelir</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var source in Model.SourceData)
+                        {
+                            <tr>
+                                <td><strong>@source.Source</strong></td>
+                                <td class="num">@source.Count</td>
+                                <td class="num">%@source.Percentage</td>
+                                <td class="num">@money(source.Revenue)</td>
+                                <td class="num">@money(source.AvgRevenue)</td>
+                            </tr>
+                        }
+                        @if (!Model.SourceData.Any())
+                        {
+                            <tr><td colspan="5" class="rp-empty-row">Bu dönemde rezervasyon yok.</td></tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><th>Toplam</th><th class="num">@Model.SourceData.Sum(r => r.Count)</th><th class="num">—</th>
+                        <th class="num">@money(Model.SourceData.Sum(r => r.Revenue))</th><th class="num">—</th></tr></tfoot>
+                </table>
+            </div>
+        </article>
+    </section>
+
+    @* ===== DÖNEM DETAYI ===== *@
+    <section class="rp-card">
+        <h2 class="rp-card-title"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i> @(Model.Year.HasValue ? $"Aylık detay — {Model.Year}" : "Yıllık detay — tüm yıllar")</h2>
+        <div class="rp-table-wrap rp-table-tall">
+            <table class="admin-table rp-table" data-list-metric>
+                <thead>
+                    <tr>
+                        <th>@periodWord</th>
+                        <th class="num">Rez.</th>
+                        <th class="num">Gece</th>
+                        <th class="num">Gelir</th>
+                        <th class="num">Tahsilat</th>
+                        <th class="num">Gider</th>
+                        <th class="num">Tahsilat − Gider</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.MonthlyData)
+                    {
+                        var displayName = Model.Year.HasValue && !string.IsNullOrWhiteSpace(row.MonthName)
+                            ? char.ToUpper(row.MonthName[0]) + row.MonthName.Substring(1)
+                            : row.MonthName;
+                        <tr>
+                            <td><strong>@displayName</strong></td>
+                            <td class="num">@row.ReservationCount</td>
+                            <td class="num">@row.NightCount</td>
+                            <td class="num">@money(row.Revenue)</td>
+                            <td class="num">@money(row.PaidAmount)</td>
+                            <td class="num">@money(row.Expense)</td>
+                            <td class="num rp-strong @Tone(row.Net)">@money(row.Net)</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot><tr><th>Toplam</th><th class="num">@Model.MonthlyData.Sum(r => r.ReservationCount)</th>
+                    <th class="num">@Model.MonthlyData.Sum(r => r.NightCount)</th><th class="num">@money(Model.MonthlyData.Sum(r => r.Revenue))</th>
+                    <th class="num">@money(Model.MonthlyData.Sum(r => r.PaidAmount))</th><th class="num">@money(Model.MonthlyData.Sum(r => r.Expense))</th>
+                    <th class="num">@money(Model.MonthlyData.Sum(r => r.Net))</th></tr></tfoot>
+            </table>
+        </div>
+    </section>
+
+    @* ===== GİDERLER ===== *@
+    <section class="rp-grid rp-grid-side">
+        <article class="rp-card">
+            <h2 class="rp-card-title">Gider kategorileri</h2>
+            <p class="rp-hidden-note">Tutarlar gizli.</p><div class="rp-chart rp-chart-financial"><canvas id="expenseCatChart" aria-label="Gider kategorileri grafiği" role="img"></canvas></div>
+        </article>
+        <article class="rp-card">
+            <h2 class="rp-card-title"><i class="bi bi-cash-stack me-1" aria-hidden="true"></i> Gider kategori detayı — @yearLabel</h2>
+            <div class="rp-table-wrap">
+                <table class="admin-table rp-table" data-list-metric>
+                    <thead>
+                        <tr><th>Kategori</th><th class="num">Kayıt</th><th class="num">Tutar</th><th class="num">Oran</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var expense in Model.ExpenseCategoryData)
+                        {
+                            <tr>
+                                <td><strong>@expense.Category</strong></td>
+                                <td class="num">@expense.Count</td>
+                                <td class="num">@money(expense.Amount)</td>
+                                <td class="num">%@expense.Percentage</td>
+                            </tr>
+                        }
+                        @if (!Model.ExpenseCategoryData.Any())
+                        {
+                            <tr><td colspan="4" class="rp-empty-row">Gider verisi bulunmuyor.</td></tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><th>Toplam</th><th class="num">@Model.ExpenseCategoryData.Sum(r => r.Count)</th>
+                        <th class="num">@money(Model.ExpenseCategoryData.Sum(r => r.Amount))</th><th class="num">—</th></tr></tfoot>
+                </table>
+            </div>
+        </article>
+    </section>
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/admin-reports.js" asp-append-version="true"></script>
+}

@@ -1,0 +1,82 @@
+@using IVA.HotelManagement.Infrastructure.Services.GoogleSheets
+@using IVA.HotelManagement.Infrastructure.Services.Tenancy
+@inject IVA.HotelManagement.Core.Interfaces.ITenantContext Tenant
+@{
+    ViewData["Title"] = "Google Sheets";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var settings = ViewBag.Settings as Dictionary<string, string?> ?? new();
+    var info = (GoogleSheetsCredentialInfo)ViewBag.CredentialInfo;
+    var reason = (string?)ViewBag.DisabledReason;
+    var status = GoogleSheetsSyncStatus.Parse(settings.GetValueOrDefault(GoogleSheetsSettingKeys.LastRun));
+    var minYear = DateTime.TryParse(settings.GetValueOrDefault(GoogleSheetsSettingKeys.ExpensesMinDate), out var min) ? min.Year : 2026;
+    var interval = int.TryParse(settings.GetValueOrDefault(GoogleSheetsSettingKeys.SyncIntervalMinutes), out var minutes) && minutes >= 5 ? minutes : 15;
+    var lastSuccess = DateTime.TryParse(settings.GetValueOrDefault(GoogleSheetsSettingKeys.LastSuccessUtc),
+        System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var last) ? (DateTime?)last.ToUniversalTime() : null;
+    var stale = settings.GetValueOrDefault(GoogleSheetsSettingKeys.SyncEnabled) == "true"
+        && GoogleSheetsSyncStatus.IsStale(lastSuccess, interval, DateTime.UtcNow);
+}
+<div class="admin-page-header">
+    <h1 class="admin-page-title">Google Sheets</h1>
+    <p class="admin-page-subtitle">Oda doluluğunu, ödemeleri ve giderleri e-tablonuza aktarın.</p>
+</div>
+@if (TempData["SuccessMessage"] is string success) { <div class="alert alert-success">@success</div> }
+@if (TempData["ErrorMessage"] is string error) { <div class="alert alert-warning">@error</div> }
+@if (reason != null) { <div class="alert alert-info" data-sheets-disabled>@reason Google'a istek gönderilmiyor.</div> }
+<section class="table-card p-3 mb-3" id="sheetsConfig">
+    <h2 class="h5">Bağlantı ve çalışma aralığı</h2>
+    <form asp-action="Save" method="post">
+        <div class="form-check form-switch mb-3">
+            <input class="form-check-input" type="checkbox" name="enabled" value="true" id="sheetsEnabled" checked="@(settings.GetValueOrDefault(GoogleSheetsSettingKeys.SyncEnabled) == "true")" />
+            <label class="form-check-label" for="sheetsEnabled">Senkron açık</label>
+        </div>
+        <div class="row g-3">
+            <div class="col-12 col-md-8"><label for="spreadsheetId" class="form-label">Tablo Id'si</label><input class="form-control" id="spreadsheetId" name="spreadsheetId" maxlength="200" value="@settings.GetValueOrDefault(GoogleSheetsSettingKeys.SpreadsheetId)" /></div>
+            <div class="col-12 col-md-4"><label for="expensesTabName" class="form-label">Gider sekmesi</label><input class="form-control" id="expensesTabName" name="expensesTabName" maxlength="200" value="@(settings.GetValueOrDefault(GoogleSheetsSettingKeys.ExpensesTabName) ?? GoogleSheetsSettingKeys.DefaultExpensesTabName)" /></div>
+            <div class="col-12 col-md-3"><label for="intervalMinutes" class="form-label">Sıklık (dakika)</label><input class="form-control" type="number" id="intervalMinutes" name="intervalMinutes" min="5" max="1440" value="@(settings.GetValueOrDefault(GoogleSheetsSettingKeys.SyncIntervalMinutes) ?? "15")" /></div>
+            <div class="col-12 col-md-3"><label for="pastMonthsToSync" class="form-label">Geçmiş ay</label><input class="form-control" type="number" id="pastMonthsToSync" name="pastMonthsToSync" min="0" max="24" value="@(settings.GetValueOrDefault(GoogleSheetsSettingKeys.PastMonthsToSync) ?? "1")" /></div>
+            <div class="col-12 col-md-3"><label for="futureMonthsToSync" class="form-label">Gelecek ay</label><input class="form-control" type="number" id="futureMonthsToSync" name="futureMonthsToSync" min="1" max="24" value="@(settings.GetValueOrDefault(GoogleSheetsSettingKeys.FutureMonthsToSync) ?? "6")" /></div>
+            <div class="col-12 col-md-3"><label for="expensesMinYear" class="form-label">Gider başlangıç yılı</label><input class="form-control" type="number" id="expensesMinYear" name="expensesMinYear" min="2000" max="2100" value="@minYear" /></div>
+        </div>
+        <button class="btn btn-admin-primary mt-3" type="submit">Kaydet</button>
+    </form>
+</section>
+<section class="table-card p-3 mb-3" id="sheetsCredentials">
+    <h2 class="h5">Servis hesabı</h2>
+    <p class="text-break">@(info.Saved ? "Kayıtlı" : "Kayıtlı değil") @info.Email</p>
+    <p class="small text-muted">Tabloyu bu servis hesabı e-postasıyla paylaşın. JSON kaydedildikten sonra tekrar gösterilmez.</p>
+    <form asp-action="SaveCredentials" method="post" enctype="multipart/form-data">
+        <label class="form-label" for="credentialFile">JSON dosyası</label>
+        <input class="form-control mb-3" type="file" name="file" id="credentialFile" accept=".json,application/json" />
+        <label class="form-label" for="credentialJson">Ya da JSON'u yapıştırın</label>
+        <textarea class="form-control mb-3" id="credentialJson" name="credentialJson" rows="4" maxlength="51200" autocomplete="off" spellcheck="false"></textarea>
+        <button class="btn btn-admin-primary" type="submit">Servis hesabını kaydet</button>
+    </form>
+    @if (info.Saved)
+    {
+        <form asp-action="DeleteCredentials" method="post" class="mt-3"><button class="btn btn-admin-outline" type="submit">Servis hesabını sil</button></form>
+    }
+</section>
+<section class="table-card p-3 mb-3" id="sheetsStatus">
+    <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+        <h2 class="h5">Son senkron</h2>
+        <form asp-action="SyncNow" method="post"><button class="btn btn-admin-primary" type="submit" disabled="@(reason != null)">Şimdi senkronla</button></form>
+    </div>
+    @if (status == null) { <p>Henüz kayıtlı bir senkron yok.</p> }
+    else
+    {
+        var outcome = status.Outcome switch { GoogleSheetsSyncOutcome.Succeeded => "Başarılı", GoogleSheetsSyncOutcome.Partial => "Kısmen", _ => "Başarısız" };
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(status.AtUtc, DateTimeKind.Utc), TenantTimeZone.Resolve(Tenant.Tenant.TimeZoneId));
+        <p data-sync-outcome="@status.Outcome">@outcome — @local.ToString("dd.MM.yyyy HH:mm") (@(status.Manual ? "elle" : "otomatik"))</p>
+        @if (status.Error != null) { <p>Senkron başlayamadı.</p> }
+        <ul class="text-break">
+        @foreach (var line in status.Lines)
+        {
+            <li>@(line.Kind == GoogleSheetsLineKind.Error ? "Google bağlantısı başarısız." : line.Text)</li>
+        }
+        </ul>
+    }
+    @if (stale)
+    {
+        <p class="text-muted" data-sync-stale>Son başarılı senkron kaydı yok veya iki çalışma aralığından eski.</p>
+    }
+</section>

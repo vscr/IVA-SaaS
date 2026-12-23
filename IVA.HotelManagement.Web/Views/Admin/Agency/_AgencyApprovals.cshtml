@@ -1,0 +1,81 @@
+@model AgencyPageModel
+@*
+    Onay bekleyenler (tasarım §2.2-1): yalnız AgencyId dolu ve beklemedeki talepler. Onayla Bugün ekranının sürüm
+    kontrollü servisinden geçer (kart sayfa açıldığındaki sürümü taşır); Reddet onay penceresinden sonra talebi iptal eder.
+    E-postadaki bağlantı (?highlight=) ilgili kartı vurgular.
+*@
+@{
+    string Money(decimal amount) => "₺" + MoneyFormat.N2(amount);
+    const string targets = "#agencyApprovals,#agencyList,#agencyDrawer";
+}
+<section id="agencyApprovals" class="agency-section agency-approvals" aria-labelledby="agencyApprovalsTitle"
+         data-count="@Model.Requests.Count">
+    @if (Model.Requests.Count == 0)
+    {
+        <p class="agency-approvals-none" id="agencyApprovalsTitle"><i class="bi bi-check2-circle" aria-hidden="true"></i> Bekleyen acente talebi yok.</p>
+    }
+    else
+    {
+        <h2 class="agency-section-title" id="agencyApprovalsTitle">Onay bekleyenler <span class="agency-count">(@Model.Requests.Count)</span></h2>
+        <ul class="agency-requests">
+            @foreach (var r in Model.Requests)
+            {
+                var highlighted = Model.Highlight == r.Id;
+                var version = Model.Versions.GetValueOrDefault(r.Id);
+                <li class="agency-request @(highlighted ? "is-highlighted" : null)" id="request-@r.Id"
+                    data-agency-highlight="@(highlighted ? "true" : null)">
+                    <div class="agency-request-head">
+                        <strong class="agency-request-agency">@r.AgencyName</strong>
+                        <time class="agency-request-ago" datetime="@DateTime.SpecifyKind(r.CreatedAt, DateTimeKind.Utc).ToString("O")"
+                              title="@Model.Local(r.CreatedAt).ToString("dd.MM.yyyy HH:mm")">@AgencyPageModel.Ago(r.CreatedAt, Model.NowUtc)</time>
+                    </div>
+                    <p class="agency-request-guest">#@r.Id · @r.GuestName</p>
+                    <dl class="agency-request-facts">
+                        <div><dt>Oda</dt><dd>@r.RoomCode — @r.RoomName</dd></div>
+                        <div><dt>Tarih</dt><dd>@r.CheckInDate.ToString("dd.MM.yyyy") – @r.CheckOutDate.ToString("dd.MM.yyyy") · @r.Nights gece</dd></div>
+                        <div>
+                            <dt>Kişi</dt>
+                            <dd>
+                                @r.GuestCount yetişkin@(r.ChildCount > 0 ? $", {r.ChildCount} çocuk" : "")
+                                @if (r.ChildCount > 0 && !string.IsNullOrWhiteSpace(r.ChildAges))
+                                {
+                                    <span class="text-muted">(yaş: @r.ChildAges)</span>
+                                }
+                            </dd>
+                        </div>
+                        <div><dt>Kahvaltı</dt><dd>@(r.BreakfastIncluded ? "Dahil" : "Yok")</dd></div>
+                        <div><dt>Tutar</dt><dd class="agency-request-total">@Money(r.TotalPrice)</dd></div>
+                        <div><dt>Talebi yapan</dt><dd>@(r.AgentName ?? "—")</dd></div>
+                    </dl>
+                    @if (!string.IsNullOrWhiteSpace(r.AgencyNote))
+                    {
+                        <p class="agency-request-note"><i class="bi bi-sticky" aria-hidden="true"></i> @r.AgencyNote</p>
+                    }
+                    @if (r.UpdatedAt != null)
+                    {
+                        <p class="agency-request-updated">Acente @AgencyPageModel.Ago(r.UpdatedAt.Value, Model.NowUtc) düzenledi.</p>
+                    }
+                    <div class="agency-request-actions">
+                        <form method="post" action="/Admin/Agency/Approve" class="agency-approve" data-partial-submit data-partial-targets="@targets">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@r.Id" />
+                            <input type="hidden" name="version" value="@version" />
+                            <button type="submit" class="btn btn-admin-primary" disabled="@(version == null)">
+                                <i class="bi bi-check-lg" aria-hidden="true"></i> Onayla
+                            </button>
+                        </form>
+                        <form method="post" action="/Admin/Agency/Reject" data-partial-submit data-partial-targets="@targets"
+                              data-confirm="Bu talep iptal edilecek. Acente durumu portalda “İptal” olarak görür."
+                              data-confirm-title="Talebi reddet" data-confirm-ok="Reddet" data-confirm-danger="true">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@r.Id" />
+                            <input type="hidden" name="version" value="@version" />
+                            <button type="submit" class="btn btn-outline-danger" disabled="@(version == null)">Reddet</button>
+                        </form>
+                        <a href="/Admin/ReservationManagement/Detail/@r.Id" class="btn btn-admin-outline">Ayrıntı</a>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>

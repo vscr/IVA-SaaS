@@ -1,0 +1,16 @@
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SettingService
+@{
+    ViewData["Title"] = "Gizlilik Politikası";
+    var privacyPolicy = await SettingService.GetValueAsync("privacy_policy");
+}
+
+<h1>@ViewData["Title"]</h1>
+
+@if (string.IsNullOrWhiteSpace(privacyPolicy))
+{
+    <p>Gizlilik politikası henüz yayınlanmadı.</p>
+}
+else
+{
+    <div style="white-space:pre-wrap">@privacyPolicy</div>
+}

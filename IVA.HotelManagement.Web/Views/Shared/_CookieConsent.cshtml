@@ -1,0 +1,33 @@
+@model string
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@*
+    Heritage çerez onay bandı (KVKK). Model = Google Analytics ölçüm kimliği; boşsa hiçbir şey basılmaz.
+    Ölçüm kodu sunucudan basılmaz: js/cookie-consent.js yalnız "Kabul et" seçilmişse yükler. Tercih
+    "cookie_consent" çerezinde (granted/denied) 180 gün durur; altbilgideki "Çerez Tercihleri" bandı yeniden açar.
+    Gizlilik bağlantısı otelin yayındaki CMS gizlilik sayfasıdır (ViewData["CookiePrivacyUrl"]); yoksa basılmaz.
+*@
+@{
+    var privacyUrl = ViewData["CookiePrivacyUrl"] as string;
+}
+@if (!string.IsNullOrWhiteSpace(Model))
+{
+    <link rel="stylesheet" href="~/css/cookie-consent.css" asp-append-version="true" />
+    <div class="cookie-consent" id="cookieConsent" role="region" aria-labelledby="cookieConsentTitle"
+         data-ga-id="@Model.Trim()" hidden>
+        <div class="cookie-consent-body">
+            <p class="cookie-consent-title" id="cookieConsentTitle">@T["cookie.banner.title"]</p>
+            <p class="cookie-consent-text">
+                @T["cookie.banner.text"]
+                @if (!string.IsNullOrWhiteSpace(privacyUrl))
+                {
+                    <a href="@privacyUrl">@T["cookie.banner.privacy"]</a>
+                }
+            </p>
+        </div>
+        <div class="cookie-consent-actions">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-cookie-choice="denied">@T["cookie.banner.reject"]</button>
+            <button type="button" class="btn btn-primary btn-sm" data-cookie-choice="granted">@T["cookie.banner.accept"]</button>
+        </div>
+    </div>
+    <script src="~/js/cookie-consent.js" asp-append-version="true"></script>
+}

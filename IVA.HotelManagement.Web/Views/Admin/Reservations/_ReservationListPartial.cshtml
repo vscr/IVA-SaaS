@@ -1,0 +1,614 @@
+@model IVA.HotelManagement.Core.DTOs.PagedResult<IVA.HotelManagement.Core.DTOs.ReservationListDto>
+@using IVA.HotelManagement.Core.DTOs
+@using IVA.HotelManagement.Core.Enums
+@{
+    // Heritage _ReservationListPartial (T3b). Sıralama ve sayfalama tam sayfa yenilemeden, AJAX ile bu partial'ı
+    // yeniden çekip #reservation-list-container içine basarak çalışır (wwwroot/js/pages/admin-reservations.js).
+    // Adresler ReservationListQuery'den (değerler kodlanır; SearchTerm'deki & bozmaz).
+    var filter = ViewBag.Filter as ReservationFilterDto;
+    var q = new IVA.HotelManagement.Web.Infrastructure.ReservationListQuery(filter);
+    var canEdit = ViewBag.CanEdit == true;
+    var canSeeGuestProfile = !StaffAccess.IsStaffOnly(User);
+    var canCreate = ViewBag.CanCreate == true;
+    // Ön büro (Staff) yalnız giriş/çıkış yapar; sunucu UpdateStatus'ta yine denetler.
+    var canChangeStatus = ViewBag.CanChangeStatus == true;
+    var isAdmin = User.IsInRole("Admin");
+    var tr = new System.Globalization.CultureInfo("tr-TR");
+
+    // Detay/Düzenle'ye taşınan dönüş adresi: filtreler + sıralama + bulunulan sayfa ("Listeye Dön").
+    var returnParam = "?returnUrl=" + Uri.EscapeDataString(q.ReturnUrl(Model.Page));
+
+    string AriaSort(string col) => q.SortBy != col ? "none" : q.SortDir == "asc" ? "ascending" : "descending";
+    string SortIcon(string col) => q.SortBy != col ? "bi-arrow-down-up is-idle" : q.SortDir == "asc" ? "bi-arrow-up" : "bi-arrow-down";
+
+    string StatusClass(string raw) => raw switch
+    {
+        "Pending" => "pending",
+        "Confirmed" => "confirmed",
+        "CheckedIn" => "checkedin",
+        "CheckedOut" => "checkedout",
+        "Cancelled" => "cancelled",
+        "NoShow" => "noshow",
+        _ => "pending"
+    };
+
+    // Grup rezervasyonları: aynı grubun satırları aynı renk tonunu ve sol şeridi alır; renk sayfada ilk görünme
+    // sırasına göre (bitişik iki grup aynı renge düşmesin), 6 tonda döner. Grubun bütün odalarını listeleyen
+    // bağlantı açılır detayın "Rezervasyon" kartında.
+    var groupSlots = new Dictionary<string, int>(StringComparer.Ordinal);
+    foreach (var gid in Model.Items.Where(r => r.GroupId != null).Select(r => r.GroupId!))
+        if (!groupSlots.ContainsKey(gid)) groupSlots[gid] = groupSlots.Count % 6 + 1;
+    string GroupClass(ReservationListDto r) => r.GroupId != null ? $" res-group res-group-{groupSlots[r.GroupId]}" : "";
+
+    void GroupBadge(ReservationListDto r)
+    {
+        if (r.GroupId == null) return;
+        <a href="@q.GroupUrl(r.GroupId)" class="res-group-badge" data-res-group="@r.GroupId"
+           title="Grup rezervasyonu @r.GroupId — grubun bütün odalarını listele">
+            <i class="bi bi-collection" aria-hidden="true"></i> @r.GroupSize oda · grubu listele
+        </a>
+    }
+
+    // Ödeme durumu rezervasyon durumundan ayrı gösterilir (metin + ikon, yalnız renk değil).
+    (string Css, string Icon, string Text)? PaymentState(ReservationListDto r)
+    {
+        if (r.StatusRaw is ("Cancelled" or "NoShow") || r.TotalPrice <= 0) return null;
+        if (r.RemainingBalance <= 0) return ("paid", "bi-check-circle", "Ödendi");
+        if (r.PaidAmount <= 0) return ("unpaid", "bi-exclamation-circle", "Ödenmedi");
+        return ("partial", "bi-pie-chart", "Kısmi");
+    }
+
+    string Money(ReservationListDto r, decimal v) => CurrencyDisplay.Symbol(r.Currency) + MoneyFormat.N2(v);
+
+    bool IsOta(ReservationListDto r) => r.SourceRaw is "Airbnb" or "Booking";
+    // SaaS farkı: Heritage listede onay/giriş yok (Bugün ve Onaylar ekranında). Hedefte Onay Bekleyenler ekranı Acente
+    // modülüne bağlı olduğundan bu iki işlem menüde kalır; koşullar detaydaki hızlı işlemlerle aynı.
+    bool CanConfirm(ReservationListDto r) => canEdit && r.StatusRaw == "Pending";
+    bool CanCheckIn(ReservationListDto r) => canChangeStatus && (r.StatusRaw == "Confirmed" || (canEdit && r.StatusRaw == "Pending"));
+    bool CanCheckOut(ReservationListDto r) => canChangeStatus && r.StatusRaw == "CheckedIn" && r.CheckInDate.Date <= DateTime.Today;
+    bool CanCollect(ReservationListDto r) => canEdit && r.RemainingBalance > 0 && r.StatusRaw is not ("Cancelled" or "NoShow");
+    bool CanCancel(ReservationListDto r) => canEdit && r.StatusRaw is not ("Cancelled" or "CheckedOut" or "NoShow") && !IsOta(r);
+    bool CanNoShow(ReservationListDto r) => canEdit && r.StatusRaw is ("Pending" or "Confirmed")
+        && r.CheckInDate.Date <= DateTime.Today;
+    bool CanDelete(ReservationListDto r) => isAdmin && r.StatusRaw == "Cancelled" && !IsOta(r);
+    bool HasMenu(ReservationListDto r) => CanConfirm(r) || CanCheckIn(r) || CanCheckOut(r) || CanCollect(r) || CanCancel(r) || CanNoShow(r) || CanDelete(r);
+
+    // Sayfalama: ilk, son ve bulunulan sayfanın iki yanı; aradakiler "…".
+    var pages = new List<int>();
+    for (var i = 1; i <= Model.TotalPages; i++)
+        if (i == 1 || i == Model.TotalPages || Math.Abs(i - Model.Page) <= 2) pages.Add(i);
+}
+
+@{
+    // Satırın "Diğer işlemler" menüsü — masaüstü ve mobilde aynı içerik.
+    // Tahsilat ve iptal kararları rezervasyon detayında: grup ve kart iadesi seçenekleri burada tek bağlamdan açılır.
+    async Task ActionMenuItems(ReservationListDto res)
+    {
+        var any = false;
+        if (CanConfirm(res))
+        {
+            any = true;
+            <li>
+                <form action="/Admin/ReservationManagement/UpdateStatus" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@res.Id" />
+                    <input type="hidden" name="newStatus" value="@((int)ReservationStatus.Confirmed)" />
+                    <button type="submit" class="dropdown-item text-success"><i class="bi bi-check-circle" aria-hidden="true"></i>Onayla</button>
+                </form>
+            </li>
+        }
+        if (CanCheckIn(res))
+        {
+            any = true;
+            <li>
+                <form action="/Admin/ReservationManagement/UpdateStatus" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@res.Id" />
+                    <input type="hidden" name="newStatus" value="@((int)ReservationStatus.CheckedIn)" />
+                    <button type="submit" class="dropdown-item"><i class="bi bi-door-open" aria-hidden="true"></i>Giriş Yap</button>
+                </form>
+            </li>
+        }
+        if (CanCheckOut(res))
+        {
+            any = true;
+            <li>
+                <form action="/Admin/ReservationManagement/UpdateStatus" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@res.Id" />
+                    <input type="hidden" name="newStatus" value="@((int)ReservationStatus.CheckedOut)" />
+                    <button type="submit" class="dropdown-item"><i class="bi bi-door-closed" aria-hidden="true"></i>Çıkış Yap</button>
+                </form>
+            </li>
+        }
+        if (CanCollect(res))
+        {
+            if (any) { <li><hr class="dropdown-divider" /></li> }
+            any = true;
+            <li>
+                <a class="dropdown-item text-success" href="/Admin/ReservationManagement/Detail/@res.Id@returnParam#paymentLedger">
+                    <i class="bi bi-cash-coin" aria-hidden="true"></i>Tahsilat Al
+                </a>
+            </li>
+        }
+        if (CanCancel(res))
+        {
+            if (any) { <li><hr class="dropdown-divider" /></li> }
+            any = true;
+            <li>
+                <a class="dropdown-item text-danger" href="/Admin/ReservationManagement/Detail/@res.Id@returnParam#paymentLedger">
+                    <i class="bi bi-x-circle" aria-hidden="true"></i>İptal Seçenekleri
+                </a>
+            </li>
+        }
+        if (CanNoShow(res))
+        {
+            if (any) { <li><hr class="dropdown-divider" /></li> }
+            any = true;
+            <li>
+                <form action="/Admin/ReservationManagement/UpdateStatus" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@res.Id" />
+                    <input type="hidden" name="newStatus" value="@((int)ReservationStatus.NoShow)" />
+                    <button type="submit" class="dropdown-item"
+                            data-confirm="Misafir Gelmedi olarak işaretlenecek; geceler satışa açılacak. Alınan tutar korunur. Devam edilsin mi?">Gelmedi</button>
+                </form>
+            </li>
+        }
+        @* İptal edilmiş kaydı kalıcı sil — yalnız Admin (takvimdeki QuickDelete ile aynı kurallar). *@
+        if (CanDelete(res))
+        {
+            if (any) { <li><hr class="dropdown-divider" /></li> }
+            <li>
+                <form action="/Admin/ReservationManagement/Delete" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@res.Id" />
+                    <button type="submit" class="dropdown-item text-danger"
+                            data-confirm="Bu iptal edilmiş rezervasyon KALICI olarak silinecek. Bu işlem GERİ ALINAMAZ. Devam edilsin mi?">
+                        <i class="bi bi-trash" aria-hidden="true"></i>Kalıcı Sil
+                    </button>
+                </form>
+            </li>
+        }
+    }
+
+    void PaymentCell(ReservationListDto res)
+    {
+        var state = PaymentState(res);
+        if (res.RemainingBalance > 0 && res.StatusRaw is not ("Cancelled" or "NoShow"))
+        {
+            <span class="res-due">@Money(res, res.RemainingBalance)</span>
+        }
+        else
+        {
+            <span class="res-muted">@Money(res, res.StatusRaw == "NoShow" ? 0 : Math.Max(0, res.RemainingBalance))</span>
+        }
+        if (state is { } s)
+        {
+            <span class="pay-badge @s.Css"><i class="bi @s.Icon" aria-hidden="true"></i>@s.Text</span>
+        }
+    }
+
+    // Satır altı açılır detay (masaüstü) ve kartın "Detaylar" bölümü (mobil) — aynı içerik.
+    void ExtraFlag(ReservationListDto res)
+    {
+        if (res.ExtraServices.Count == 0) return;
+        <span class="res-extra-flag" title="Ek hizmet: @string.Join(", ", res.ExtraServices.Select(x => x.Name))">
+            <i class="bi bi-bag-plus" aria-hidden="true"></i><span class="visually-hidden">Ek hizmet:</span> @res.ExtraServices.Count
+        </span>
+    }
+
+    // Dört kart (Rezervasyon · Misafir · Konaklama · Ödeme), altında ek hizmet ve not.
+    // Eski misafir / kara liste rozetleri ve misafir profili bağlantısı (Heritage Faz 6.8b). SaaS: profil bağlantısı yalnız
+    // yönetici/müdürde (ön büro misafir geçmişini ve notları görmez); rozetler herkese.
+    void DetailPanel(ReservationListDto res)
+    {
+        var remaining = Math.Max(0, res.RemainingBalance);
+        var paidPercent = res.TotalPrice > 0 ? (int)Math.Round(Math.Clamp(res.PaidAmount / res.TotalPrice, 0m, 1m) * 100) : 0;
+        var childText = res.ChildCount > 0
+            ? $" + {res.ChildCount} çocuk" + (ChildPolicyText.Ages(res.ChildAges) is { } listAges ? $" ({listAges} yaş)" : "")
+            : "";
+        <div class="res-detail-wrap">
+        <div class="res-detail">
+            <section class="rd-card rd-card-booking">
+                <h3 class="rd-title"><i class="bi bi-bookmark" aria-hidden="true"></i>Rezervasyon</h3>
+                <div class="rd-id">#@res.Id</div>
+                <dl class="rd-list">
+                    <div><dt>Oluşturma</dt><dd>@HotelClock.Local(Context, res.CreatedAt).ToString("dd MMM yyyy", tr)</dd></div>
+                    <div><dt>Kaynak</dt><dd>@res.Source</dd></div>
+                    @* Dondurulan fiyat planı + pansiyon (ReservationPlanText; detay sayfasındaki "Fiyat planı" satırıyla aynı). *@
+                    <div class="rd-rate-plan">
+                        <dt>@ReservationPlanText.Label</dt>
+                        <dd>
+                            <span title="@ReservationPlanText.BoardDescription(res.BoardType)">@ReservationPlanText.Line(res.RatePlanName, res.BoardType, res.BreakfastIncluded, res.PriceOrigin)</span>
+                            @if (res.NonRefundable)
+                            {
+                                <span class="badge rate-plan-nonrefundable" style="background:var(--admin-danger-bg); color:var(--admin-danger);">İade edilmez</span>
+                            }
+                        </dd>
+                    </div>
+                    @if (res.GroupId != null)
+                    {
+                        <div><dt>Grup</dt><dd>@{ GroupBadge(res); }</dd></div>
+                    }
+                </dl>
+            </section>
+
+            <section class="rd-card">
+                <h3 class="rd-title"><i class="bi bi-person" aria-hidden="true"></i>Misafir</h3>
+                <div class="rd-lead">@res.GuestName</div>
+                @if (res.IsReturningGuest)
+                {
+                    <div class="rd-hint"><i class="bi bi-star-fill" aria-hidden="true"></i> @res.PreviousStayCount önceki konaklama</div>
+                }
+                @if (res.IsBlacklistedGuest)
+                {
+                    <div><span class="guest-blacklist-badge"><i class="bi bi-slash-circle" aria-hidden="true"></i> Kara liste</span></div>
+                }
+                <ul class="rd-contact">
+                    <li>
+                        <i class="bi bi-telephone" aria-hidden="true"></i><span class="visually-hidden">Telefon:</span>
+                        @if (!string.IsNullOrEmpty(res.GuestPhone)) { <a href="tel:@res.GuestPhone" dir="ltr">@res.GuestPhone</a> } else { <span class="res-muted">Telefon yok</span> }
+                    </li>
+                    <li>
+                        <i class="bi bi-envelope" aria-hidden="true"></i><span class="visually-hidden">E-posta:</span>
+                        @if (!string.IsNullOrEmpty(res.GuestEmail)) { <a href="mailto:@res.GuestEmail">@res.GuestEmail</a> } else { <span class="res-muted">E-posta yok</span> }
+                    </li>
+                    @if (canSeeGuestProfile && (!string.IsNullOrEmpty(res.GuestPhone) || !string.IsNullOrEmpty(res.GuestEmail)))
+                    {
+                        <li><i class="bi bi-person-lines-fill" aria-hidden="true"></i><a href="/Admin/Guest/@res.Id">Misafir profili</a></li>
+                    }
+                </ul>
+            </section>
+
+            <section class="rd-card">
+                <h3 class="rd-title"><i class="bi bi-door-open" aria-hidden="true"></i>Konaklama</h3>
+                <div class="rd-lead">@res.RoomName <span class="res-room">@res.RoomCode</span></div>
+                <div class="rd-dates">
+                    <div>
+                        <span class="rd-label">Giriş</span>
+                        <strong>@res.CheckInDate.ToString("dd MMM yyyy", tr)</strong>
+                        <small>@res.CheckInDate.ToString("dddd", tr)</small>
+                    </div>
+                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    <div>
+                        <span class="rd-label">Çıkış</span>
+                        <strong>@res.CheckOutDate.ToString("dd MMM yyyy", tr)</strong>
+                        <small>@res.CheckOutDate.ToString("dddd", tr)</small>
+                    </div>
+                </div>
+                <div class="rd-hint rd-hint-plain">
+                    <span class="rd-nights">@res.NightCount gece</span>
+                    <span><i class="bi bi-people" aria-hidden="true"></i> @res.GuestCount yetişkin@(childText)</span>
+                </div>
+            </section>
+
+            <section class="rd-card">
+                <h3 class="rd-title"><i class="bi bi-wallet2" aria-hidden="true"></i>Ödeme</h3>
+                <div class="rd-amount">@Money(res, res.TotalPrice)</div>
+                @if (res.ExtraServicesTotal > 0)
+                {
+                    <div class="rd-hint rd-hint-plain">Konaklama @Money(res, res.TotalPrice - res.ExtraServicesTotal) + ek hizmet @Money(res, res.ExtraServicesTotal)</div>
+                }
+                @if (res.TotalPrice > 0)
+                {
+                    <div class="rd-progress" role="progressbar" aria-label="Ödenen oran" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@paidPercent">
+                        <span style="width:@(paidPercent)%"></span>
+                    </div>
+                }
+                <dl class="rd-split">
+                    <div><dt>Ödenen</dt><dd>@Money(res, res.PaidAmount)</dd></div>
+                    <div class="@(remaining > 0 && res.StatusRaw is not ("Cancelled" or "NoShow") ? "is-due" : "")"><dt>Kalan</dt><dd>@Money(res, res.StatusRaw == "NoShow" ? 0 : remaining)</dd></div>
+                </dl>
+                <dl class="rd-list">
+                    <div><dt>Yöntem</dt><dd>@(string.IsNullOrEmpty(res.PaymentMethod) ? "—" : res.PaymentMethod)</dd></div>
+                </dl>
+            </section>
+
+            @if (res.ExtraServices.Count > 0)
+            {
+                <section class="rd-card rd-wide res-detail-extras">
+                    <h3 class="rd-title"><i class="bi bi-bag-plus" aria-hidden="true"></i>Ek Hizmetler</h3>
+                    <ul class="res-extras">
+                        @foreach (var extra in res.ExtraServices)
+                        {
+                            <li>
+                                <span><strong>@extra.Name</strong> <small class="res-muted">· @extra.PricingText</small></span>
+                                <span class="res-extras-amount">@Money(res, extra.TotalAmount)</span>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+            @if (!string.IsNullOrWhiteSpace(res.Notes))
+            {
+                <section class="rd-card rd-wide rd-note res-detail-notes">
+                    <h3 class="rd-title"><i class="bi bi-sticky" aria-hidden="true"></i>Not</h3>
+                    <p class="mb-0">@res.Notes</p>
+                </section>
+            }
+            <div class="res-detail-footer">
+                <a href="/Admin/ReservationManagement/Detail/@res.Id@returnParam" target="_blank" class="btn btn-sm btn-admin-outline">
+                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Tüm detaylar
+                </a>
+            </div>
+        </div>
+        </div>
+    }
+
+    void Pagination(bool compact)
+    {
+        if (Model.TotalPages <= 1) return;
+        <nav class="admin-pagination" aria-label="Sayfalama">
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item @(Model.HasPreviousPage ? "" : "disabled")">
+                    @if (Model.HasPreviousPage)
+                    {
+                        <a class="page-link" href="@q.PageUrl(Model.Page - 1)" aria-label="Önceki sayfa"><i class="bi bi-chevron-left" aria-hidden="true"></i></a>
+                    }
+                    else
+                    {
+                        <span class="page-link" aria-hidden="true"><i class="bi bi-chevron-left"></i></span>
+                    }
+                </li>
+                @if (compact)
+                {
+                    <li class="page-item disabled"><span class="page-link">@Model.Page / @Model.TotalPages</span></li>
+                }
+                else
+                {
+                    var prev = 0;
+                    foreach (var p in pages)
+                    {
+                        if (p - prev > 1)
+                        {
+                            <li class="page-item disabled"><span class="page-link">…</span></li>
+                        }
+                        <li class="page-item @(p == Model.Page ? "active" : "")">
+                            <a class="page-link" href="@q.PageUrl(p)" aria-current="@(p == Model.Page ? "page" : null)">@p</a>
+                        </li>
+                        prev = p;
+                    }
+                }
+                <li class="page-item @(Model.HasNextPage ? "" : "disabled")">
+                    @if (Model.HasNextPage)
+                    {
+                        <a class="page-link" href="@q.PageUrl(Model.Page + 1)" aria-label="Sonraki sayfa"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+                    }
+                    else
+                    {
+                        <span class="page-link" aria-hidden="true"><i class="bi bi-chevron-right"></i></span>
+                    }
+                </li>
+            </ul>
+        </nav>
+    }
+}
+
+@if (!Model.Items.Any())
+{
+    @* Hiç kayıt yok ile filtre sonucu boş ayrı anlatılır. *@
+    <div class="table-card res-empty" data-empty="@(q.HasAnyFilter ? "filtered" : "none")">
+        @if (q.HasAnyFilter)
+        {
+            <i class="bi bi-funnel" aria-hidden="true"></i>
+            <h2>Bu filtrelere uygun rezervasyon bulunamadı</h2>
+            <p>Filtrelerden birini kaldırın ya da hepsini temizleyin.</p>
+            <a href="@q.ClearUrl" class="btn btn-sm btn-admin-outline"><i class="bi bi-x-circle" aria-hidden="true"></i> Filtreleri temizle</a>
+        }
+        else
+        {
+            <i class="bi bi-calendar-plus" aria-hidden="true"></i>
+            <h2>Henüz rezervasyon yok</h2>
+            <p>Siteden, kanallardan ya da panelden gelen rezervasyonlar burada listelenir.</p>
+            @if (canCreate)
+            {
+                <a href="/Admin/ReservationManagement/Create@returnParam" class="btn btn-sm btn-admin-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Yeni Rezervasyon</a>
+            }
+        }
+    </div>
+    return;
+}
+
+<!-- Tablo — masaüstü/tablet (md ve üzeri) -->
+<div class="table-card res-table-card d-none d-md-block">
+    <div class="table-responsive">
+        <table class="admin-table res-table">
+            <thead>
+                <tr>
+                    <th scope="col" class="res-expand-col"><span class="visually-hidden">Detay</span></th>
+                    <th scope="col" aria-sort="@AriaSort("GuestName")"><a href="@q.SortUrl("GuestName")" class="sort-link">Misafir <i class="bi @SortIcon("GuestName")" aria-hidden="true"></i></a></th>
+                    <th scope="col">Oda</th>
+                    <th scope="col" aria-sort="@AriaSort("CheckInDate")"><a href="@q.SortUrl("CheckInDate")" class="sort-link">Giriş <i class="bi @SortIcon("CheckInDate")" aria-hidden="true"></i></a></th>
+                    <th scope="col" aria-sort="@AriaSort("CheckOutDate")"><a href="@q.SortUrl("CheckOutDate")" class="sort-link">Çıkış <i class="bi @SortIcon("CheckOutDate")" aria-hidden="true"></i></a></th>
+                    <th scope="col" class="text-center">Gece</th>
+                    <th scope="col">Durum</th>
+                    <th scope="col">Kaynak</th>
+                    <th scope="col" aria-sort="@AriaSort("CreatedAt")"><a href="@q.SortUrl("CreatedAt")" class="sort-link">Rez. Tarihi <i class="bi @SortIcon("CreatedAt")" aria-hidden="true"></i></a></th>
+                    <th scope="col" class="num" aria-sort="@AriaSort("TotalPrice")"><a href="@q.SortUrl("TotalPrice")" class="sort-link">Tutar <i class="bi @SortIcon("TotalPrice")" aria-hidden="true"></i></a></th>
+                    <th scope="col" class="num">Ödenen</th>
+                    <th scope="col" class="num">Kalan</th>
+                    <th scope="col" class="res-actions-col"><span class="visually-hidden">İşlemler</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var res in Model.Items)
+                {
+                    <tr class="res-row@(res.StatusRaw == "Cancelled" ? " is-cancelled" : "")@GroupClass(res)" data-res-row="@res.Id" id="res-@res.Id">
+                        <td class="res-expand-col">
+                            <button type="button" class="res-expand" data-res-expand aria-expanded="false" aria-controls="res-detail-@res.Id"
+                                    title="Detayları göster" aria-label="Detayları göster: #@res.Id @res.GuestName">
+                                <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                            </button>
+                        </td>
+                        <td class="res-guest-cell">
+                            <div class="res-guest">
+                                <span class="res-guest-name">@res.GuestName</span>
+                                @if (res.IsReturningGuest)
+                                {
+                                    <span class="returning-guest-badge" title="@res.PreviousStayCount önceki konaklama">
+                                        <i class="bi bi-star-fill" aria-hidden="true"></i> Eski Misafir
+                                    </span>
+                                }
+                                @if (res.IsBlacklistedGuest)
+                                {
+                                    <span class="guest-blacklist-badge" title="Misafir kara listede"><i class="bi bi-slash-circle" aria-hidden="true"></i> Kara liste</span>
+                                }
+                            </div>
+                        </td>
+                        <td><span class="res-room" title="@res.RoomName">@res.RoomCode</span> @{ ExtraFlag(res); }</td>
+                        <td class="res-date">@res.CheckInDate.ToString("dd.MM.yy")<small>@res.CheckInDate.ToString("ddd", tr)</small></td>
+                        <td class="res-date">@res.CheckOutDate.ToString("dd.MM.yy")<small>@res.CheckOutDate.ToString("ddd", tr)</small></td>
+                        <td class="text-center res-nights">@res.NightCount</td>
+                        <td><span class="status-badge @StatusClass(res.StatusRaw)">@res.Status</span><partial name="_CardPaymentBadge" model="res.CardPaymentState" /></td>
+                        <td class="res-source"><span>@res.Source</span></td>
+                        <td class="res-muted">@HotelClock.Local(Context, res.CreatedAt).ToString("dd.MM.yy")</td>
+                        <td class="num res-total">@Money(res, res.TotalPrice)</td>
+                        <td class="num">@Money(res, res.PaidAmount)</td>
+                        <td class="num res-balance">@{ PaymentCell(res); }</td>
+                        <td class="res-actions-col">
+                            <div class="action-buttons">
+                                <a href="/Admin/ReservationManagement/Detail/@res.Id@returnParam" target="_blank" class="btn-action" title="Detay (yeni sekme)" aria-label="Detay: #@res.Id @res.GuestName (yeni sekmede açılır)">
+                                    <i class="bi bi-eye" aria-hidden="true"></i>
+                                </a>
+                                @if (canEdit)
+                                {
+                                    <a href="/Admin/ReservationManagement/Edit/@res.Id@returnParam" target="_blank" class="btn-action" title="Düzenle (yeni sekme)" aria-label="Düzenle: #@res.Id @res.GuestName (yeni sekmede açılır)">
+                                        <i class="bi bi-pencil" aria-hidden="true"></i>
+                                    </a>
+                                }
+                                @if (HasMenu(res))
+                                {
+                                    <div class="dropdown">
+                                        <button type="button" class="btn-action" data-bs-toggle="dropdown" aria-expanded="false"
+                                                data-bs-popper-config='{"strategy":"fixed"}'
+                                                title="Diğer işlemler" aria-label="Diğer işlemler: #@res.Id">
+                                            <i class="bi bi-three-dots" aria-hidden="true"></i>
+                                        </button>
+                                        <ul class="dropdown-menu dropdown-menu-end res-menu">
+                                            @{ await ActionMenuItems(res); }
+                                        </ul>
+                                    </div>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                    <tr class="res-detail-row@(GroupClass(res))" id="res-detail-@res.Id" hidden>
+                        <td colspan="13">@{ DetailPanel(res); }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @{ Pagination(false); }
+</div>
+
+<!-- Kart görünümü — mobil (md altı) -->
+<div class="d-md-none res-cards">
+    <div class="res-mobile-sort">
+        <label for="mobile-sort-select"><i class="bi bi-arrow-down-up" aria-hidden="true"></i> Sırala</label>
+        <select id="mobile-sort-select" class="form-select form-select-sm">
+            <optgroup label="Giriş Tarihi">
+                <option value="@q.Url(sortBy: "CheckInDate", sortDir: "asc")" selected="@(q.SortBy == "CheckInDate" && q.SortDir == "asc")">Giriş: eskiden yeniye</option>
+                <option value="@q.Url(sortBy: "CheckInDate", sortDir: "desc")" selected="@(q.SortBy == "CheckInDate" && q.SortDir == "desc")">Giriş: yeniden eskiye</option>
+            </optgroup>
+            <optgroup label="Çıkış Tarihi">
+                <option value="@q.Url(sortBy: "CheckOutDate", sortDir: "asc")" selected="@(q.SortBy == "CheckOutDate" && q.SortDir == "asc")">Çıkış: eskiden yeniye</option>
+                <option value="@q.Url(sortBy: "CheckOutDate", sortDir: "desc")" selected="@(q.SortBy == "CheckOutDate" && q.SortDir == "desc")">Çıkış: yeniden eskiye</option>
+            </optgroup>
+            <optgroup label="Rezervasyon Tarihi">
+                <option value="@q.Url(sortBy: "CreatedAt", sortDir: "asc")" selected="@(q.SortBy == "CreatedAt" && q.SortDir == "asc")">Rez. tarihi: eskiden yeniye</option>
+                <option value="@q.Url(sortBy: "CreatedAt", sortDir: "desc")" selected="@(q.SortBy == "CreatedAt" && q.SortDir == "desc")">Rez. tarihi: yeniden eskiye</option>
+            </optgroup>
+            <optgroup label="Misafir Adı">
+                <option value="@q.Url(sortBy: "GuestName", sortDir: "asc")" selected="@(q.SortBy == "GuestName" && q.SortDir == "asc")">Misafir: A → Z</option>
+                <option value="@q.Url(sortBy: "GuestName", sortDir: "desc")" selected="@(q.SortBy == "GuestName" && q.SortDir == "desc")">Misafir: Z → A</option>
+            </optgroup>
+            <optgroup label="Tutar">
+                <option value="@q.Url(sortBy: "TotalPrice", sortDir: "asc")" selected="@(q.SortBy == "TotalPrice" && q.SortDir == "asc")">Tutar: düşükten yükseğe</option>
+                <option value="@q.Url(sortBy: "TotalPrice", sortDir: "desc")" selected="@(q.SortBy == "TotalPrice" && q.SortDir == "desc")">Tutar: yüksekten düşüğe</option>
+            </optgroup>
+        </select>
+    </div>
+
+    @foreach (var res in Model.Items)
+    {
+        <article class="reservation-card@(res.StatusRaw == "Cancelled" ? " is-cancelled" : "")@GroupClass(res)" aria-label="Rezervasyon #@res.Id, @res.GuestName">
+            <div class="reservation-card-top">
+                <div class="res-card-guest">
+                    <div class="res-guest">
+                        <span class="res-guest-name">@res.GuestName</span>
+                        @if (res.IsReturningGuest)
+                        {
+                            <span class="returning-guest-badge" title="@res.PreviousStayCount önceki konaklama">
+                                <i class="bi bi-star-fill" aria-hidden="true"></i> Eski Misafir
+                            </span>
+                        }
+                        @if (res.IsBlacklistedGuest)
+                        {
+                            <span class="guest-blacklist-badge" title="Misafir kara listede"><i class="bi bi-slash-circle" aria-hidden="true"></i> Kara liste</span>
+                        }
+                    </div>
+                </div>
+                <div class="res-card-badges">
+                    <span class="status-badge @StatusClass(res.StatusRaw)">@res.Status</span>
+                    <partial name="_CardPaymentBadge" model="res.CardPaymentState" />
+                </div>
+            </div>
+
+            <div class="res-card-stay">
+                <span class="res-room" title="@res.RoomName">@res.RoomCode</span>
+                @{ ExtraFlag(res); }
+                <span class="res-card-dates">
+                    <span><small>Giriş</small>@res.CheckInDate.ToString("dd.MM.yy")</span>
+                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    <span><small>Çıkış</small>@res.CheckOutDate.ToString("dd.MM.yy")</span>
+                </span>
+                <span class="res-card-nights">@res.NightCount gece</span>
+            </div>
+
+            <div class="reservation-card-grid">
+                <div><span class="rc-label">Kaynak</span><span class="rc-value">@res.Source</span></div>
+                <div><span class="rc-label">Rez. Tarihi</span><span class="rc-value">@HotelClock.Local(Context, res.CreatedAt).ToString("dd.MM.yy")</span></div>
+            </div>
+
+            <div class="reservation-card-money">
+                <div><span class="rc-label">Tutar</span><span class="rc-value">@Money(res, res.TotalPrice)</span></div>
+                <div><span class="rc-label">Ödenen</span><span class="rc-value">@Money(res, res.PaidAmount)</span></div>
+                <div class="res-balance"><span class="rc-label">Kalan</span><span class="rc-value">@{ PaymentCell(res); }</span></div>
+            </div>
+
+            <details class="res-card-more" id="reservation-more-@res.Id">
+                <summary>Detaylar</summary>
+                @{ DetailPanel(res); }
+            </details>
+
+            <div class="reservation-card-actions">
+                <a href="/Admin/ReservationManagement/Detail/@res.Id@returnParam" target="_blank" class="btn btn-sm btn-admin-outline">
+                    <i class="bi bi-eye" aria-hidden="true"></i>Detay
+                </a>
+                @if (canEdit)
+                {
+                    <a href="/Admin/ReservationManagement/Edit/@res.Id@returnParam" target="_blank" class="btn btn-sm btn-admin-outline">
+                        <i class="bi bi-pencil" aria-hidden="true"></i>Düzenle
+                    </a>
+                }
+                @if (HasMenu(res))
+                {
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-sm btn-admin-outline w-100" data-bs-toggle="dropdown" aria-expanded="false"
+                                aria-label="Diğer işlemler: #@res.Id">
+                            <i class="bi bi-three-dots" aria-hidden="true"></i>İşlemler
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end res-menu">
+                            @{ await ActionMenuItems(res); }
+                        </ul>
+                    </div>
+                }
+            </div>
+        </article>
+    }
+
+    @{ Pagination(true); }
+</div>

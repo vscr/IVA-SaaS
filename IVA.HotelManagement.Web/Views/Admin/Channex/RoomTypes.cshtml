@@ -1,0 +1,438 @@
+@model IVA.HotelManagement.Web.Models.ChannexRoomTypesViewModel
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["PlatformNav"] = "hotels";
+    var root = ViewData["ChannelSupportRoot"] as string;
+    ViewData["Title"] = "Channex Oda Tipleri";
+    ViewData["ActiveMenu"] = "Channex";
+
+    // Heritage "Oda bilgileri" (ChannelManagement/Rooms) düzeni (T3g-2). Hedefte oda tipleri fiziksel odaları gruplar;
+    // içerik gönderimi Kanal desteği bakım bölümünden yapılır. Ekrandaki sayılar yalnız ipucudur, kararlar sunucuda.
+    var syncedCount = Model.Types.Count(t => t.Synced);
+    var groupedRoomIds = Model.Types.SelectMany(t => t.Members.Select(m => m.RoomId)).ToHashSet();
+    var activeRoomCount = Model.AssignableRooms.Count;
+    // Uzak durum okunamadıysa "0 / N Channex'te" eşleme kaybı gibi görünür; okunmayan durum sayılmaz.
+    var attentionCount = Model.Types.Count(t => Model.RemoteChecked && !t.Synced || !t.Homogeneous);
+    var typeOfRoom = Model.Types.SelectMany(t => t.Members.Select(m => (m.RoomId, t.Id, t.Title)))
+        .GroupBy(x => x.RoomId).ToDictionary(g => g.Key, g => (TypeId: g.First().Id, Title: g.First().Title));
+
+    (string Text, string Badge) Status(IVA.HotelManagement.Web.Models.ChannexRoomTypesViewModel.RoomTypeRow t) =>
+        t.LegacyMigrationPending ? ("Fiyat planı geçişi bekliyor", "text-bg-warning")
+        : t.Synced ? ("Channex'te", "text-bg-success")
+        : t.RepairKind == "reconcile" ? ("Uzlaştırma bekliyor", "text-bg-warning")
+        : t.RepairKind != null ? ("Uzak kayıt eksik", "text-bg-danger")
+        : t.RemoteMismatch ? ("Uzak yapı uyuşmuyor", "text-bg-danger")
+        : !t.RemoteStatusKnown && Model.RemoteCheckBusy ? ("Kontrol bekliyor", "text-bg-secondary")
+        : !t.RemoteStatusKnown ? ("Durum doğrulanamadı", "text-bg-warning")
+        : ("Henüz gönderilmedi", "text-bg-secondary");
+}
+
+
+
+<div class="chx-page channel-support" id="support-room-types">
+    <div class="admin-page-header">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+            <div>
+                <h1 class="admin-page-title"><i class="bi bi-grid-3x3-gap me-2"></i>Oda tipleri</h1>
+                <p class="admin-page-subtitle">Aynı özellikteki fiziksel odaları tek bir Channex oda tipinde gruplayın. Kanallar tipi ve boş oda sayısını görür; gelen rezervasyon boş fiziksel odaya otomatik atanır.</p>
+            </div>
+            <a class="btn btn-sm btn-admin-outline" href="@root"><i class="bi bi-arrow-left me-1"></i>Kanal desteği</a>
+        </div>
+    </div>
+
+    @* İşlem sonucu (TempData ChannexMessage/ChannexError) yalnız kısa bildirimdir (_Toasts.cshtml). Burada yalnız
+       sayfanın durumunu anlatan hata kalır (ör. Channex envanteri okunamadı). *@
+    @{ var channexStateError = IVA.HotelManagement.Web.Infrastructure.ToastMessages.Remainder(Model.Error, TempData.Peek("ChannexError") as string); }
+    @if (channexStateError != null)
+    {
+        <div class="alert alert-danger d-flex gap-2 align-items-start" role="alert"><i class="bi bi-exclamation-octagon"></i><div>@channexStateError</div></div>
+    }
+    @if (Model.RemoteCheckBusy)
+    {
+        <div class="alert alert-info d-flex gap-2 align-items-start" role="status"><i class="bi bi-hourglass-split"></i><div>Şu an başka bir Channex işlemi (rezervasyon çekimi veya gönderim) çalışıyor, bu yüzden Channex'teki durum okunmadı. Eşlemeler yerinde, hiçbir şey silinmedi. Birkaç saniye sonra <a href="@root/RoomTypes">sayfayı yenileyin</a>.</div></div>
+    }
+
+    @if (!Model.Configured)
+    {
+        <div class="alert alert-warning d-flex gap-2 align-items-start"><i class="bi bi-plug"></i><div>Önce <a href="@root">Kanal desteği</a> sayfasında bağlantı bilgilerini girin. Ardından oda tiplerini buradan yönetebilirsiniz.</div></div>
+    }
+    else if (!Model.Initialized)
+    {
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body">
+                <h6 class="fw-bold mb-1">Oda tiplerini hazırla</h6>
+                <p class="small text-muted mb-3">Bağlantı bilgileri kayıtlı. Yerel Channex kaydı oluşturulur ve her aktif oda kendi (tek odalı) tipini alır. Channex'e henüz bir şey gönderilmez.</p>
+                <form method="post" action="@root/RoomTypes/Initialize">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-admin-primary"><i class="bi bi-magic me-1"></i>Oda tiplerini hazırla</button>
+                </form>
+            </div>
+        </div>
+    }
+    else
+    {
+        @* ===== Durum ===== *@
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-xl-4">
+                @if (!Model.RemoteChecked && Model.Types.Count > 0)
+                {
+                    <div class="chx-tile">
+                        <div class="chx-tile-icon"><i class="bi bi-grid-3x3-gap"></i></div>
+                        <div class="chx-min-w-0">
+                            <div class="chx-tile-label">Oda tipleri</div>
+                            <div class="chx-tile-value">@Model.Types.Count tip, Channex durumu okunmadı</div>
+                            <div class="chx-tile-sub">@(Model.RemoteCheckBusy ? "Başka bir Channex işlemi sürüyor" : "Channex'e erişilemedi")</div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="chx-tile @(Model.Types.Count > 0 && syncedCount == Model.Types.Count ? "ok" : syncedCount < Model.Types.Count ? "warn" : "")">
+                        <div class="chx-tile-icon"><i class="bi bi-grid-3x3-gap"></i></div>
+                        <div class="chx-min-w-0">
+                            <div class="chx-tile-label">Oda tipleri</div>
+                            <div class="chx-tile-value">@syncedCount / @Model.Types.Count Channex'te</div>
+                            <div class="chx-tile-sub">@(Model.Types.Count == 0 ? "Henüz tip yok" : syncedCount == Model.Types.Count ? "Hepsi eşleşmiş" : "İçerik senkronu bekleyen tip var")</div>
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="col-6 col-xl-4">
+                <div class="chx-tile @(activeRoomCount > 0 && groupedRoomIds.Count >= activeRoomCount ? "ok" : "warn")">
+                    <div class="chx-tile-icon"><i class="bi bi-door-open"></i></div>
+                    <div class="chx-min-w-0">
+                        <div class="chx-tile-label">Odalar</div>
+                        <div class="chx-tile-value">@groupedRoomIds.Count / @activeRoomCount bir tipte</div>
+                        <div class="chx-tile-sub">@(groupedRoomIds.Count >= activeRoomCount ? "Tüm aktif odalar gruplu" : "Tipsiz oda ilk senkronda kendi tipini alır")</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-xl-4">
+                <div class="chx-tile @(attentionCount == 0 ? "ok" : "warn")">
+                    <div class="chx-tile-icon"><i class="bi @(attentionCount == 0 ? "bi-check2-circle" : "bi-exclamation-triangle")"></i></div>
+                    <div class="chx-min-w-0">
+                        <div class="chx-tile-label">Dikkat</div>
+                        <div class="chx-tile-value">@(attentionCount > 0 ? $"{attentionCount} tip" : Model.RemoteChecked ? "Sorun yok" : "Yerelde sorun yok")</div>
+                        <div class="chx-tile-sub">@(attentionCount > 0 ? "Aşağıdaki işaretli tiplere bakın" : Model.RemoteChecked ? "Gönderilmeye hazır" : "Channex durumu okununca kesinleşir")</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="alert alert-info d-flex gap-2 align-items-start">
+            <i class="bi bi-info-circle"></i>
+            <div>
+                Bir tipteki bütün odaların <strong>kapasitesi, standart kişi sayısı ve ek kişi ücreti aynı</strong> olmalıdır (kanalda tek fiyat).
+                Değişiklikten sonra <a href="@root#support-maintenance">Kanal desteği → Bakım</a> bölümünden <strong>İçerik gönder</strong> işlemini çalıştırın;
+                boşalan, daha önce gönderilmiş tip otomatik kapatılır (müsaitlik 0).
+            </div>
+        </div>
+
+        @* ===== Yeni tip ===== *@
+        <div class="card border-0 shadow-sm mb-3">
+            <div class="card-body">
+                <form method="post" action="@root/RoomTypes/Create" class="row g-2 align-items-end">
+                    @Html.AntiForgeryToken()
+                    <div class="col-sm-8 col-lg-6">
+                        <label class="form-label" for="new-type-title">Yeni oda tipi</label>
+                        <input id="new-type-title" name="title" class="form-control" maxlength="200" placeholder="Örn. Standart Oda, Deluxe Oda" required />
+                    </div>
+                    <div class="col-sm-4 col-lg-6">
+                        <button type="submit" class="btn btn-admin-primary"><i class="bi bi-plus-lg me-1"></i>Oluştur</button>
+                    </div>
+                    <div class="col-12 form-text">Boş tip Channex'e gönderilmez; oda ekledikten sonra içerik senkronuyla oluşturulur.</div>
+                </form>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-end mt-4 mb-2">
+            <h5 class="fw-bold mb-0">Tipler</h5>
+            <span class="small text-muted">@Model.Types.Count tip · @groupedRoomIds.Count oda</span>
+        </div>
+
+        @if (Model.Types.Count == 0)
+        {
+            <p class="small text-muted">Henüz oda tipi yok. Aktif odalar ilk içerik senkronunda kendi (tek odalı) tiplerini alır.</p>
+        }
+
+        @foreach (var t in Model.Types)
+        {
+            var status = Status(t);
+            var rulesOpen = t.Restrictions.Count > 0;
+            <div class="card border-0 shadow-sm mb-3" id="type-@t.Id">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                        <div class="chx-min-w-0">
+                            <h6 class="fw-bold mb-1">@t.Title</h6>
+                            <div class="small text-muted">@t.MemberCount oda · kod <code>@t.Code</code></div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1">
+                            <span class="badge @status.Badge">@status.Text</span>
+                            @if (!t.Homogeneous)
+                            {
+                                <span class="badge text-bg-danger">Odalar farklı özellikte</span>
+                            }
+                        </div>
+                    </div>
+
+                    @if (!t.Homogeneous)
+                    {
+                        <div class="alert alert-warning small py-2 mt-3 mb-0">Bu tipteki odaların kapasitesi, standart kişi sayısı veya ek kişi ücreti farklı. İçerik senkronu bu tipi reddeder; farklı odaları ayrı bir tipe taşıyın.</div>
+                    }
+
+                    @if (t.Plans.Count > 0)
+                    {
+                        @* OTA'da satılan IVA planları (docs/RATE_PLAN_BOARD_TYPES.md §9): Standart + "Kanal yöneticisinde (OTA) sat" işaretli planlar. *@
+                        <div class="mt-3" data-sold-plans="@t.Id">
+                            <div class="small fw-semibold mb-1">Channex fiyat planları</div>
+                            <ul class="list-unstyled small mb-0">
+                                @foreach (var p in t.Plans)
+                                {
+                                    <li class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom">
+                                        <span class="fw-semibold">@p.Name</span>
+                                        <span class="badge @p.Badge">@p.Status</span>
+                                        @if (!string.IsNullOrWhiteSpace(p.MealType))
+                                        {
+                                            <span class="text-muted">meal_type: <code>@p.MealType</code></span>
+                                        }
+                                        <code class="text-break chx-min-w-0">@(p.ExternalRatePlanId ?? "—")</code>
+                                    </li>
+                                }
+                            </ul>
+                            <div class="form-text">Standart her zaman gönderilir. Diğer planlar otelin Fiyatlar ekranında (Seçenekler)
+                                "Kanal yöneticisinde (OTA) sat" ile açılır; işaret kalkınca Channex'te silinmez, satışa kapatılır.
+                                Yeni plan OTA'da ayrıca eşlenmelidir (Channex → kanal ayarları).</div>
+                        </div>
+                    }
+
+                    @if ((t.Synced || t.LegacyMigrationPending) && t.Homogeneous && t.Members.Count > 0)
+                    {
+                        <form method="post" action="@root/MigrateLegacyRatePlan" class="mt-3"
+                              data-confirm="Bu işlem yalnız Channex otelinde bağlı OTA kanalı yokken eski oda başı planı yeni kişi başı plana taşır. Devam edilsin mi?">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="roomTypeId" value="@t.Id" />
+                            <button type="submit" class="btn btn-sm btn-admin-outline">Eski fiyat planını kişi başına geçir</button>
+                        </form>
+                    }
+
+                    @if (t.Synced && t.Homogeneous && t.Members.Count > 0)
+                    {
+                        @* Karar 9 (docs/RATE_PLAN_BOARD_TYPES.md): Standart plana pansiyon tipi; bağlı OTA kanalı varken sunucu reddeder. *@
+                        <form method="post" action="@root/SetMealType" class="mt-2"
+                              data-confirm="Standart fiyat planına pansiyon tipi (Sadece Oda / Oda + Kahvaltı, odaların kahvaltı ayarına göre) yazılacak. Bağlı OTA kanalı varken işlem yapılmaz. Devam edilsin mi?">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="roomTypeId" value="@t.Id" />
+                            <button type="submit" class="btn btn-sm btn-admin-outline" data-set-meal-type="@t.Id">Pansiyon tipini Channex'e yaz</button>
+                        </form>
+                    }
+
+                    @if (t.RepairKind != null)
+                    {
+                        <div class="chx-subcard mt-3">
+                            <div class="fw-semibold mb-1"><i class="bi bi-wrench-adjustable me-1"></i>Channex kaydını onar</div>
+                            <p class="small text-muted mb-2">
+                                @(t.RepairKind == "room"
+                                    ? "Kayıtlı Channex oda tipi bulunamadı. Oda tipi ve bağlı standart fiyat planı yeniden oluşturulabilir."
+                                    : t.RepairKind == "rate"
+                                        ? "Kayıtlı Channex fiyat planı bulunamadı. Sağlam oda tipi korunarak yalnız standart fiyat planı yeniden oluşturulabilir."
+                                        : "Önceki oluşturma isteğinin sonucu belirsiz. Yeni kayıt göndermeden Channex envanteriyle kontrollü uzlaştırma yapılabilir.")
+                            </p>
+                            <form method="post" action="@root/RoomTypes/Repair">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@t.Id" />
+                                <button type="submit" class="btn btn-sm btn-warning"><i class="bi bi-arrow-repeat me-1"></i>Yeniden oluştur</button>
+                            </form>
+
+                            @if (t.RepairKind == "reconcile" && (t.NeedsRoomBinding || t.NeedsRateBinding))
+                            {
+                                <div class="border-top mt-3 pt-3">
+                                    <div class="fw-semibold mb-1">Kontrollü elle eşleştirme</div>
+                                    <p class="small text-muted mb-2">
+                                        Önce “Yeniden oluştur” ile otomatik uzlaştırmayı deneyin. Otomatik eşleşme güvenli değilse aşağıdaki adayları veya
+                                        Channex ekranını inceleyip <strong>doğru</strong> uzak kimliği elle girin. Yanlış, başka tipe ait ya da uyuşmayan kimlik sunucuda reddedilir.
+                                    </p>
+                                    @if (t.ReconcileCandidates.Count > 0)
+                                    {
+                                        <div class="small text-muted">Olası adaylar (kanıtla eşleşen, sahiplenilmemiş):</div>
+                                        <ul class="small mb-2">
+                                            @foreach (var c in t.ReconcileCandidates)
+                                            {
+                                                <li><code class="text-break">@c.RemoteId</code> — <span class="text-muted">@(c.Kind == "room" ? "oda tipi" : c.Kind == "rate" ? "fiyat planı" : c.Kind)</span> · @c.Summary</li>
+                                            }
+                                        </ul>
+                                    }
+                                    else
+                                    {
+                                        <p class="small text-muted mb-2">Kanıtla kesin eşleşen aday bulunamadı; kimliği Channex ekranından doğrulayın.</p>
+                                    }
+                                    <form method="post" action="@root/RoomTypes/BindPending" class="row g-2 align-items-end"
+                                          data-confirm="Girilen uzak kimlik(ler) bu tipe kalıcı olarak eşleştirilecek. Devam edilsin mi?">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@t.Id" />
+                                        @if (t.NeedsRoomBinding)
+                                        {
+                                            <div class="col-md-6">
+                                                <label class="form-label small mb-1" for="bind-room-@t.Id">Uzak oda tipi kimliği (UUID)</label>
+                                                <input id="bind-room-@t.Id" name="remoteRoomTypeId" class="form-control form-control-sm" placeholder="00000000-0000-0000-0000-000000000000" required />
+                                            </div>
+                                        }
+                                        @if (t.NeedsRateBinding)
+                                        {
+                                            <div class="col-md-6">
+                                                <label class="form-label small mb-1" for="bind-rate-@t.Id">Uzak fiyat planı kimliği (UUID)</label>
+                                                <input id="bind-rate-@t.Id" name="remoteRatePlanId" class="form-control form-control-sm" placeholder="00000000-0000-0000-0000-000000000000" required />
+                                            </div>
+                                        }
+                                        <div class="col-12">
+                                            <button type="submit" class="btn btn-sm btn-outline-warning">Elle eşleştir</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @* ===== Odalar ===== *@
+                    <div class="mt-3">
+                        <div class="chx-map-head d-none d-lg-block">
+                            <div class="row g-2"><div class="col-lg-5">Oda</div><div class="col-lg-2">Kapasite</div><div class="col-lg-2">Std. kişi</div><div class="col-lg-2">Temel fiyat</div><div class="col-lg-1"></div></div>
+                        </div>
+                        @if (t.Members.Count == 0)
+                        {
+                            <div class="chx-map-row small text-muted">Bu tipte oda yok.</div>
+                        }
+                        @foreach (var m in t.Members)
+                        {
+                            <div class="chx-map-row">
+                                <div class="row g-2 align-items-center">
+                                    <div class="col-lg-5 chx-min-w-0"><span class="fw-semibold">@m.RoomCode</span> — @m.RoomName</div>
+                                    <div class="col-4 col-lg-2 small"><span class="text-muted d-lg-none">Kapasite </span>@m.Capacity</div>
+                                    <div class="col-4 col-lg-2 small"><span class="text-muted d-lg-none">Std. kişi </span>@m.BaseGuestCount</div>
+                                    <div class="col-4 col-lg-2 small">@MoneyFormat.N2(m.BasePrice) ₺</div>
+                                    <div class="col-lg-1 text-lg-end">
+                                        <form method="post" action="@root/RoomTypes/RemoveMember">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="memberId" value="@m.MemberId" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Odayı bu tipten çıkar">Çıkar</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
+                    <form method="post" action="@root/RoomTypes/AddMember" class="row g-2 align-items-end mt-2">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="typeId" value="@t.Id" />
+                        <div class="col-sm-8 col-lg-6">
+                            <label class="form-label small mb-1" for="add-room-@t.Id">Odayı bu tipe ekle</label>
+                            <select id="add-room-@t.Id" name="roomId" class="form-select form-select-sm" required>
+                                <option value="">Oda seçin…</option>
+                                @foreach (var r in Model.AssignableRooms)
+                                {
+                                    var current = typeOfRoom.TryGetValue(r.RoomId, out var owner) ? owner : default;
+                                    if (current.TypeId == t.Id) { continue; }
+                                    <option value="@r.RoomId">@r.Label@(current.Title != null ? $" · şu an: {current.Title}" : "")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-sm-4 col-lg-6">
+                            <button type="submit" class="btn btn-sm btn-admin-primary"><i class="bi bi-plus-lg me-1"></i>Ekle</button>
+                        </div>
+                        <div class="col-12 form-text">Oda başka bir tipteyse buraya taşınır.</div>
+                    </form>
+
+                    @* ===== Ad / silme ===== *@
+                    <div class="d-flex justify-content-between align-items-end flex-wrap gap-2 mt-3 pt-3 border-top">
+                        <form method="post" action="@root/RoomTypes/Rename" class="d-flex align-items-end gap-2 chx-min-w-0">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@t.Id" />
+                            <div class="chx-min-w-0">
+                                <label class="form-label small mb-1" for="rename-@t.Id">Tip adı</label>
+                                <input id="rename-@t.Id" name="title" class="form-control form-control-sm" value="@t.Title" maxlength="200" required />
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-admin-outline flex-shrink-0">Yeniden adlandır</button>
+                        </form>
+                        @if (!t.Synced && t.RepairKind == null && t.RemoteStatusKnown && t.CanDelete)
+                        {
+                            <form method="post" action="@root/RoomTypes/Delete" data-confirm="Bu oda tipi silinsin mi?">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@t.Id" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash me-1"></i>Tipi sil</button>
+                            </form>
+                        }
+                    </div>
+
+                    @* ===== OTA konaklama kısıtları ===== *@
+                    @if (t.Synced)
+                    {
+                        <div class="chx-subcard mt-3">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                                <div>
+                                    <div class="fw-semibold">OTA konaklama kısıtları</div>
+                                    <div class="small text-muted">@(t.Restrictions.Count == 0 ? "Kural yok" : $"{t.Restrictions.Count} kural") · yalnız kanallara gider</div>
+                                </div>
+
+                            </div>
+                            <details id="rules-@t.Id" open="@rulesOpen"><summary>Kuralları düzenle</summary>
+                                <div class="pt-3">
+                                    <p class="small text-muted mb-2">
+                                        Tarihler dahildir; çakışan aralıklar kabul edilmez. Kuralı silmek Channex'e 1 gece ve açık giriş/çıkış gönderir.
+                                        otelin Fiyatlar ekranındaki oda kuralları (site ve acentede de geçerli)
+                                        bunlarla birleştirilerek gönderilir: en büyük en az gece, kapalı gün herhangi birinde varsa kapalı.
+                                    </p>
+                                    @foreach (var rule in t.Restrictions)
+                                    {
+                                        <div class="chx-map-row">
+                                            <form method="post" action="@root/RoomTypes/SaveRestriction" class="row g-2 align-items-end">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="typeId" value="@t.Id" />
+                                                <input type="hidden" name="id" value="@rule.Id" />
+                                                <div class="col-6 col-md-3 col-xl-2"><label class="form-label small mb-1">Başlangıç</label><input type="date" name="startDate" value="@rule.StartDate.ToString("yyyy-MM-dd")" class="form-control form-control-sm" required /></div>
+                                                <div class="col-6 col-md-3 col-xl-2"><label class="form-label small mb-1">Bitiş</label><input type="date" name="endDate" value="@rule.EndDate.ToString("yyyy-MM-dd")" class="form-control form-control-sm" required /></div>
+                                                <div class="col-6 col-md-2"><label class="form-label small mb-1">En az gece</label><input type="number" name="minStayArrival" value="@rule.MinStayArrival" min="1" max="365" class="form-control form-control-sm" required /></div>
+                                                <div class="col-6 col-md-4 col-xl-3 small">
+                                                    <div class="form-check"><input class="form-check-input" type="checkbox" id="cta-@rule.Id" name="closedToArrival" value="true" checked="@rule.ClosedToArrival" /><label class="form-check-label" for="cta-@rule.Id">Girişe kapalı</label></div>
+                                                    <div class="form-check"><input class="form-check-input" type="checkbox" id="ctd-@rule.Id" name="closedToDeparture" value="true" checked="@rule.ClosedToDeparture" /><label class="form-check-label" for="ctd-@rule.Id">Çıkışa kapalı</label></div>
+                                                </div>
+                                                <div class="col-12 col-xl-3 d-flex gap-2 justify-content-xl-end">
+                                                    <button type="submit" class="btn btn-sm btn-admin-outline">Kaydet</button>
+                                                    <button type="submit" form="delete-rule-@rule.Id" class="btn btn-sm btn-outline-danger">Sil ve sıfırla</button>
+                                                </div>
+                                            </form>
+                                            <form method="post" action="@root/RoomTypes/DeleteRestriction" id="delete-rule-@rule.Id" data-confirm="Kural kaldırılsın ve Channex varsayılan değerlere sıfırlansın mı?">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="typeId" value="@t.Id" /><input type="hidden" name="id" value="@rule.Id" />
+                                            </form>
+                                        </div>
+                                    }
+                                    <div class="chx-map-row">
+                                        <div class="small fw-semibold mb-1">Yeni kural</div>
+                                        <form method="post" action="@root/RoomTypes/SaveRestriction" class="row g-2 align-items-end">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="typeId" value="@t.Id" />
+                                            <div class="col-6 col-md-3 col-xl-2"><label class="form-label small mb-1">Başlangıç</label><input type="date" name="startDate" class="form-control form-control-sm" required /></div>
+                                            <div class="col-6 col-md-3 col-xl-2"><label class="form-label small mb-1">Bitiş</label><input type="date" name="endDate" class="form-control form-control-sm" required /></div>
+                                            <div class="col-6 col-md-2"><label class="form-label small mb-1">En az gece</label><input type="number" name="minStayArrival" value="1" min="1" max="365" class="form-control form-control-sm" required /></div>
+                                            <div class="col-6 col-md-4 col-xl-3 small">
+                                                <div class="form-check"><input class="form-check-input" type="checkbox" id="cta-new-@t.Id" name="closedToArrival" value="true" /><label class="form-check-label" for="cta-new-@t.Id">Girişe kapalı</label></div>
+                                                <div class="form-check"><input class="form-check-input" type="checkbox" id="ctd-new-@t.Id" name="closedToDeparture" value="true" /><label class="form-check-label" for="ctd-new-@t.Id">Çıkışa kapalı</label></div>
+                                            </div>
+                                            <div class="col-12 col-xl-3 d-flex justify-content-xl-end">
+                                                <button type="submit" class="btn btn-sm btn-admin-primary"><i class="bi bi-plus-lg me-1"></i>Kural ekle</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </details>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/platform-channex.js" asp-append-version="true"></script>
+}

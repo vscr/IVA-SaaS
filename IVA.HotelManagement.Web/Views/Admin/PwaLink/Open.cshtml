@@ -1,0 +1,15 @@
+@model string
+@{ Layout = null; }
+<!doctype html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" />
+    <title>Panel açılıyor</title>
+</head>
+<body>
+    <p>Panel açılıyor. <a id="panelDestination" href="@Model" rel="noopener">Panele devam et</a></p>
+    <script src="~/js/admin-pwa.js" asp-append-version="true" defer></script>
+</body>
+</html>

@@ -1,0 +1,237 @@
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+
+@{
+    ViewData["Title"] = T["nav.contact"];
+    var settings = ViewBag.SiteSettings as Dictionary<string, string?> ?? new Dictionary<string, string?>();
+    // 16.11.2026 (docs/GUEST_CONTACT_ABOUT.md §1): yalnız panelde girilmiş bilgi; boş alanın kartı/bloğu basılmaz.
+    var info = IVA.HotelManagement.Core.Helpers.GuestContactInfo.FromSettings(settings, T.Lang);
+    string G(string key) => GuestInfoText.Get(T, key);
+    var hasStayInfo = info.StayTimes != null || info.Hours != null || info.Directions != null;
+    var locationHeading = GuestInfoText.LocationHeading(T);
+}
+
+<section class="page-header">
+    <div class="container">
+        <nav class="page-breadcrumb">
+            <a href="@T.Url("/")">@T["nav.home"]</a>
+            <i class="bi bi-chevron-right"></i>
+            <span>@T["nav.contact"]</span>
+        </nav>
+        <h1 class="page-header-title">@T["home.contact.title"]</h1>
+        <p class="page-header-subtitle">@G("contact.page_intro")</p>
+    </div>
+</section>
+
+<section class="contact-section">
+    <div class="container">
+        @* Ayarlanmamış iletişim bilgisi için boş kart gösterilmez. Adres kartı haritaya (sayfanın en altı) götürür. *@
+        @if (info.Address != null || info.Phone != null || info.WhatsAppDigits != null || info.Email != null)
+        {
+            <div class="contact-cards">
+                @if (info.Address != null)
+                {
+                    @if (info.Map != null)
+                    {
+                        <a href="#location" class="contact-card contact-card-link" data-contact-card="address">
+                            <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                            <h6>@T["footer.address"]</h6>
+                            <p>@info.Address</p>
+                        </a>
+                    }
+                    else
+                    {
+                        <div class="contact-card" data-contact-card="address">
+                            <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                            <h6>@T["footer.address"]</h6>
+                            <p>@info.Address</p>
+                        </div>
+                    }
+                }
+                @if (info.Phone != null)
+                {
+                    <a href="tel:@info.PhoneDial" class="contact-card contact-card-link" data-contact-card="phone">
+                        <i class="bi bi-telephone" aria-hidden="true"></i>
+                        <h6>@T["footer.phone"]</h6>
+                        <p dir="ltr">@info.Phone</p>
+                    </a>
+                }
+                @if (info.WhatsAppDigits != null)
+                {
+                    <a href="https://wa.me/@info.WhatsAppDigits" target="_blank" rel="noopener noreferrer"
+                       class="contact-card contact-card-link" data-contact-card="whatsapp">
+                        <i class="bi bi-whatsapp" aria-hidden="true"></i>
+                        <h6>@G("contact.whatsapp")</h6>
+                        <p dir="ltr">@info.WhatsAppDisplay</p>
+                    </a>
+                }
+                @if (info.Email != null)
+                {
+                    <a href="mailto:@info.Email" class="contact-card contact-card-link" data-contact-card="email">
+                        <i class="bi bi-envelope" aria-hidden="true"></i>
+                        <h6>@T["footer.email"]</h6>
+                        <p dir="ltr">@info.Email</p>
+                    </a>
+                }
+            </div>
+        }
+
+        @* Sosyal bağlantılar: panelde İletişim ve Sosyal Bağlantılar → yalnız girilmiş (http/https) olanlar. *@
+        @if (info.Social.Count > 0)
+        {
+            <div class="contact-social" data-contact-social>
+                <span class="contact-social-label">@T["footer.follow"]</span>
+                <ul class="contact-social-list">
+                    @foreach (var link in info.Social)
+                    {
+                        <li>
+                            <a href="@link.Url" target="_blank" rel="noopener noreferrer" class="contact-social-link" data-social="@link.Kind">
+                                <i class="bi @link.Icon" aria-hidden="true"></i><span>@link.Label</span>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+
+        @* contact.js arka planda gönderir; JS yoksa sunucu bu sayfaya döner.
+           "website" alanı bot tuzağıdır (görünmez). *@
+        @{
+            var contactSuccess = TempData["ContactSuccess"] as string;
+            var contactError = TempData["ContactError"] as string;
+            var echo = TempData["ContactForm"] is string echoJson
+                ? System.Text.Json.JsonSerializer.Deserialize<ContactFormEcho>(echoJson)
+                : null;
+            // Gizlilik bağlantısı yalnız otelin yayındaki Gizlilik sayfası varsa (Sayfalar → yasal taslak).
+            var privacySlug = ViewBag.PrivacySlug as string;
+        }
+        <div class="contact-main">
+        <div class="contact-form-wrap">
+            <form class="contact-form" id="contactForm" method="post" action="@T.Url("/Home/Contact")" novalidate>
+                @Html.AntiForgeryToken()
+                <h3 class="contact-form-title">@T["contact.form_title"]</h3>
+                <p class="contact-form-intro">@T["contact.form_intro"]</p>
+
+                <div class="contact-form-alert is-success" data-contact-success @(contactSuccess == null ? "hidden" : "")>@contactSuccess</div>
+                <div class="contact-form-alert is-error" data-contact-error @(contactError == null ? "hidden" : "")>@contactError</div>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="contactName">@T["contact.name"] *</label>
+                        <input class="form-control" id="contactName" name="Name" maxlength="100" required autocomplete="name" value="@echo?.Name" />
+                        <div class="contact-field-error" data-error-for="Name"></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="contactEmail">@T["contact.email"] *</label>
+                        <input class="form-control" id="contactEmail" name="Email" type="email" maxlength="150" required autocomplete="email" value="@echo?.Email" />
+                        <div class="contact-field-error" data-error-for="Email"></div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="contactPhone">@T["contact.phone"]</label>
+                        <input class="form-control" id="contactPhone" name="Phone" type="tel" maxlength="30" autocomplete="tel" dir="ltr" value="@echo?.Phone" />
+                        <div class="contact-field-error" data-error-for="Phone"></div>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label" for="contactMessage">@T["contact.message"] *</label>
+                        <textarea class="form-control" id="contactMessage" name="Message" rows="5" maxlength="2000" required>@echo?.Message</textarea>
+                        <div class="contact-field-error" data-error-for="Message"></div>
+                    </div>
+                    <div class="contact-hp" aria-hidden="true">
+                        <label for="contactWebsite">Website</label>
+                        <input id="contactWebsite" name="Website" type="text" tabindex="-1" autocomplete="off" />
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="contactPrivacy" name="AcceptPrivacy" value="true" required checked="@(echo?.AcceptPrivacy == true)" />
+                            <label class="form-check-label" for="contactPrivacy">
+                                @T["contact.privacy_accept"]
+                                @if (privacySlug != null)
+                                {
+                                    <text>(</text><a href="@T.Url($"/{privacySlug}")" target="_blank" rel="noopener">@T["legal.privacy_title"]</a><text>)</text>
+                                }
+                            </label>
+                        </div>
+                        <div class="contact-field-error" data-error-for="AcceptPrivacy"></div>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-pill-icon contact-form-submit" data-sending="@T["contact.sending"]" data-failed="@T["contact.error"]">
+                    <span>@T["contact.send"]</span>
+                    <span class="btn-pill-icon-circle"><i class="bi bi-send"></i></span>
+                </button>
+            </form>
+        </div>
+
+        @* Yan sütun (telefonda formun altında): konaklama bilgileri yalnız girilmişse; rezervasyon kutusu her zaman. *@
+        <aside class="contact-aside">
+            @if (hasStayInfo)
+            {
+                <div class="contact-info-box" data-contact-stay-info>
+                    <h3 class="contact-info-title">@G("contact.stay_info")</h3>
+                    <dl class="contact-info-list">
+                        @if (info.StayTimes?.CheckIn != null)
+                        {
+                            <div class="contact-info-item">
+                                <dt><i class="bi bi-box-arrow-in-right icon-flip-rtl" aria-hidden="true"></i>@T["rooms.checkin_time"]</dt>
+                                <dd dir="ltr">@info.StayTimes.CheckIn</dd>
+                            </div>
+                        }
+                        @if (info.StayTimes?.CheckOut != null)
+                        {
+                            <div class="contact-info-item">
+                                <dt><i class="bi bi-box-arrow-right icon-flip-rtl" aria-hidden="true"></i>@T["rooms.checkout_time"]</dt>
+                                <dd dir="ltr">@info.StayTimes.CheckOut</dd>
+                            </div>
+                        }
+                        @if (info.Hours != null)
+                        {
+                            <div class="contact-info-item" data-contact-hours>
+                                <dt><i class="bi bi-clock" aria-hidden="true"></i>@G("contact.hours")</dt>
+                                <dd lang="@info.Hours.FallbackLanguage" dir="@(info.Hours.FallbackLanguage != null ? "ltr" : null)">@info.Hours.Text</dd>
+                            </div>
+                        }
+                        @if (info.Directions != null)
+                        {
+                            <div class="contact-info-item is-block" data-contact-directions>
+                                <dt><i class="bi bi-signpost-split" aria-hidden="true"></i>@G("contact.directions")</dt>
+                                <dd lang="@info.Directions.FallbackLanguage" dir="@(info.Directions.FallbackLanguage != null ? "ltr" : null)">
+                                    @foreach (var line in info.Directions.Lines)
+                                    {
+                                        <p>@line</p>
+                                    }
+                                </dd>
+                            </div>
+                        }
+                    </dl>
+                </div>
+            }
+            <div class="contact-info-box contact-book-box" data-contact-book>
+                <h3 class="contact-info-title">@G("contact.book_title")</h3>
+                <p class="contact-book-text">@G("contact.book_text")</p>
+                <a href="@T.Url("/Reservation/Create")" class="btn btn-pill-icon">
+                    <span class="btn-pill-text"><span>@T["nav.book_now"]</span></span>
+                    <span class="btn-pill-icon-circle"><i class="bi bi-arrow-right icon-flip-rtl" aria-hidden="true"></i></span>
+                </a>
+                <p class="contact-track">
+                    @G("contact.track_text")
+                    <a href="@T.Url("/Reservation/Track")">@G("contact.track_link")</a>
+                </p>
+            </div>
+        </aside>
+        </div>
+    </div>
+</section>
+
+@* Harita sayfanın en sonunda, kap genişliğinde (Views/Shared/_LocationMap). Adres de harita kodu da yoksa ya da otel
+   kapattıysa basılmaz. *@
+@if (info.Map != null)
+{
+    <partial name="_LocationMap" model="new LocationMapModel(info.Map, info.Address, locationHeading)" />
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/guest-info.css" asp-append-version="true" />
+}
+
+@section Scripts {
+    <script src="~/js/pages/contact.js" asp-append-version="true"></script>
+}

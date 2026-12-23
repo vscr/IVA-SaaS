@@ -1,0 +1,178 @@
+@model AboutPageModel
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SiteSettings
+@*
+    Hakkımızda sayfası (docs/GUEST_CONTACT_ABOUT.md §3). Otelin CMS metni ana içerik; altında veriden otomatik bölümler:
+    bir bakışta (birim sayısı, giriş/çıkış, evcil hayvan) → öne çıkan olanaklar → galeri → konum → rezervasyon/iletişim.
+    Her otomatik bölüm verisi yoksa basılmaz; metin uydurulmaz. Başlık oda sayfası (P2) gibi düz zeminde; kapak görseli
+    başlık bandının arkasında değil, metnin yanında.
+*@
+@{
+    var cms = Model.Page;
+    var info = Model.Contact;
+    string G(string key) => GuestInfoText.Get(T, key);
+    var lodging = await LodgingText.ForRequestAsync(Context, SiteSettings);
+    var fallbackLanguage = cms.FallbackLanguageCode;
+    var hasText = !string.IsNullOrWhiteSpace(cms.Content) || fallbackLanguage != null;
+    var cover = string.IsNullOrWhiteSpace(cms.CoverImagePath) ? null : cms.CoverImagePath;
+
+    // Birim sayısı LodgingText birimiyle ("6 bungalov", "6 bungalows"); tekilde birim adı olduğu gibi.
+    var unitsText = Model.UnitCount == 1
+        ? $"1 {lodging.Unit}"
+        : string.Format(lodging.Label("wizard.rooms_count", T["wizard.rooms_count"]), Model.UnitCount);
+
+    var breadcrumbLabel = T["common.breadcrumb"] is var b && b != "[common.breadcrumb]" ? b
+        : T.Lang switch { "en" => "Breadcrumb", "ar" => "مسار التنقل", _ => "Sayfa konumu" };
+}
+
+<section class="info-title-block">
+    <div class="container">
+        <nav class="info-breadcrumb" aria-label="@breadcrumbLabel">
+            <a href="@T.Url("/")">@T["nav.home"]</a>
+            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            <span aria-current="page">@cms.Title</span>
+        </nav>
+        <h1 class="info-title">@cms.Title</h1>
+        @if (Model.Tagline != null)
+        {
+            <p class="info-subline">@Model.Tagline</p>
+        }
+    </div>
+</section>
+
+@if (hasText || cover != null)
+{
+    <section class="about-intro">
+        <div class="container">
+            <div class="about-intro-grid@(hasText && cover != null ? " has-media" : "")">
+                @if (hasText)
+                {
+                    <div class="about-intro-text">
+                        @if (fallbackLanguage != null)
+                        {
+                            <p class="legal-lang-note" id="pageUntranslatedNote">
+                                <i class="bi bi-info-circle me-1"></i>@T["page.untranslated_note"]
+                            </p>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(cms.Content))
+                        {
+                            @* ⚠️ İçerik ham HTML değil — SimpleMarkup kodlanmış metinden HTML kuruyor. *@
+                            <div class="markup-content" dir="@(fallbackLanguage != null ? "ltr" : null)" lang="@fallbackLanguage" data-reveal-children="true">
+                                @Html.Raw(IVA.HotelManagement.Core.Helpers.SimpleMarkup.ToHtml(cms.Content))
+                            </div>
+                        }
+                    </div>
+                }
+                @if (cover != null)
+                {
+                    <figure class="about-intro-media">
+                        <img src="@MediaUrl.Image(cover, 960, 720)"
+                             srcset="@MediaUrl.Image(cover, 640, 480) 640w, @MediaUrl.Image(cover, 960, 720) 960w, @MediaUrl.Image(cover, 1280, 960) 1280w"
+                             sizes="(max-width: 991px) 100vw, 45vw" width="960" height="720"
+                             alt="@cms.Title" fetchpriority="high" decoding="async" />
+                    </figure>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@if (Model.HasFacts)
+{
+    <section class="about-facts" aria-labelledby="aboutFactsTitle" data-about-section="facts">
+        <div class="container">
+            <h2 class="about-section-title" id="aboutFactsTitle">@G("about.facts_title")</h2>
+            <ul class="about-facts-list">
+                @if (Model.UnitCount > 0)
+                {
+                    <li class="about-fact" data-about-fact="units">
+                        <i class="bi bi-house-door" aria-hidden="true"></i>
+                        <span class="about-fact-label">@G("about.fact_units")</span>
+                        <strong class="about-fact-value">@unitsText</strong>
+                    </li>
+                }
+                @if (info.StayTimes?.CheckIn != null)
+                {
+                    <li class="about-fact" data-about-fact="checkin">
+                        <i class="bi bi-box-arrow-in-right icon-flip-rtl" aria-hidden="true"></i>
+                        <span class="about-fact-label">@T["rooms.checkin_time"]</span>
+                        <strong class="about-fact-value" dir="ltr">@info.StayTimes.CheckIn</strong>
+                    </li>
+                }
+                @if (info.StayTimes?.CheckOut != null)
+                {
+                    <li class="about-fact" data-about-fact="checkout">
+                        <i class="bi bi-box-arrow-right icon-flip-rtl" aria-hidden="true"></i>
+                        <span class="about-fact-label">@T["rooms.checkout_time"]</span>
+                        <strong class="about-fact-value" dir="ltr">@info.StayTimes.CheckOut</strong>
+                    </li>
+                }
+                @if (Model.PetsAllowed is { } pets)
+                {
+                    <li class="about-fact" data-about-fact="pets">
+                        <i class="bi @(pets ? "bi-heart" : "bi-slash-circle")" aria-hidden="true"></i>
+                        <span class="about-fact-label">@T["rooms.pets"]</span>
+                        <strong class="about-fact-value">@(pets ? T["rooms.pets_allowed"] : T["rooms.pets_not_allowed"])</strong>
+                    </li>
+                }
+            </ul>
+        </div>
+    </section>
+}
+
+@if (Model.Amenities.Count > 0)
+{
+    <section class="about-amenities" aria-labelledby="aboutAmenitiesTitle" data-about-section="amenities">
+        <div class="container">
+            <h2 class="about-section-title" id="aboutAmenitiesTitle">@G("about.amenities_title")</h2>
+            <ul class="about-amenity-list">
+                @foreach (var amenity in Model.Amenities)
+                {
+                    <li class="about-amenity"><i class="@amenity.IconClass" aria-hidden="true"></i><span>@amenity.Name</span></li>
+                }
+            </ul>
+        </div>
+    </section>
+}
+
+@if (Model.Gallery is { } gallery)
+{
+    @* Galeri sayfasının ilk satırı (ana sayfayla aynı ızgara ve büyütme), tamamına bağlantı. *@
+    <section class="gallery-section about-gallery-section" aria-labelledby="aboutGalleryTitle" data-about-section="gallery">
+        <div class="container">
+            <h2 class="about-section-title" id="aboutGalleryTitle">@gallery.Title</h2>
+            <partial name="_GalleryGrid" model="new GalleryGridModel(gallery.Images, gallery.Title)" />
+            <div class="section-cta">
+                <a href="@T.Url($"/{gallery.Slug}")" class="btn btn-pill-icon">
+                    <span class="btn-pill-text"><span>@T["home.gallery.view_all"]@(gallery.TotalCount > gallery.Images.Count ? $" ({gallery.TotalCount})" : "")</span></span>
+                    <span class="btn-pill-icon-circle"><i class="bi bi-arrow-right icon-flip-rtl" aria-hidden="true"></i></span>
+                </a>
+            </div>
+        </div>
+    </section>
+}
+
+@if (info.Map != null)
+{
+    <partial name="_LocationMap" model="new LocationMapModel(info.Map, info.Address, GuestInfoText.LocationHeading(T))" />
+}
+
+<section class="about-cta" data-about-section="cta">
+    <div class="container">
+        <div class="about-cta-box">
+            <div class="about-cta-text">
+                <h2 class="about-section-title">@G("contact.book_title")</h2>
+                <p>@G("about.cta_text")</p>
+            </div>
+            <div class="about-cta-actions">
+                <a href="@T.Url("/Reservation/Create")" class="btn btn-pill-icon">
+                    <span class="btn-pill-text"><span>@T["nav.book_now"]</span></span>
+                    <span class="btn-pill-icon-circle"><i class="bi bi-arrow-right icon-flip-rtl" aria-hidden="true"></i></span>
+                </a>
+                <a href="@T.Url("/iletisim")" class="about-cta-secondary">
+                    <i class="bi bi-envelope" aria-hidden="true"></i><span>@T["nav.contact"]</span>
+                </a>
+            </div>
+        </div>
+    </div>
+</section>

@@ -1,0 +1,44 @@
+@using IVA.HotelManagement.Infrastructure.Services.Channels
+@model IVA.HotelManagement.Web.Models.ChannexOperationsViewModel
+@if (Model.ReadbackDetails is { } report)
+{
+    <details id="support-readback-details" class="mt-3" data-readback-details>
+        <summary class="fw-semibold">Doğrulama ayrıntıları · @report.TotalCells alan · @report.AttentionCells doğrulanamayan veya uyuşmayan</summary>
+        <div class="small text-muted mt-2">
+            Kontrol: @Model.HotelTime(report.CheckedAt).ToString("dd.MM.yyyy HH:mm:ss") · @Model.TimeZoneId.<br />
+            @report.MatchedCells alan doğrudan eşleşti; @report.DefaultCells alan yanıtta bulunmadığından varsayılan kabul edildi; @report.NotApplicableCells alan karşılaştırma kapsamı dışında.
+            Örnek günler kontrol edilir; bu sonuç takvimin tamamının doğrulandığı anlamına gelmez.
+        </div>
+        <p class="small mt-2 mb-2">Channex kişi başı planı tek fiyatla okur; bu fiyat yalnız planın ana kişi sayısıyla karşılaştırılır, diğer kişi fiyatları gönderilmiş olsa da API'den okunamaz. Ana kişi sayısı bilinmiyorsa tek fiyat hiçbir kişi satırına atanmaz. Eksik veya okunamayan değerler doğrulanmış sayılmaz. Önce uyuşmazlıklar, ardından doğrulanamayan alanlar gösterilir.</p>
+        @if (report.OmittedCells > 0)
+        {
+            <div class="alert alert-warning small py-2">@report.TotalCells alanın @report.Cells.Count tanesi gösteriliyor; @report.OmittedCells alan ayrıntı sınırı nedeniyle listelenmedi. Yukarıdaki sayılar tüm kontrolü kapsar.</div>
+        }
+        <p class="small text-muted d-md-none mb-2">Tablonun kalanını görmek için yatay kaydırın.</p>
+        <div class="table-responsive" tabindex="0" role="region" aria-label="Channex doğrulama ayrıntıları">
+            <table class="table table-sm align-middle small mb-0 chx-readback-table">
+                <caption class="visually-hidden">IVA'da beklenen ve Channex'ten geri okunabilen değerler</caption>
+                <thead><tr><th scope="col">Tarih</th><th scope="col">Oda tipi / plan</th><th scope="col">Alan</th><th scope="col">IVA'da beklenen</th><th scope="col">Channex'ten okunan</th><th scope="col">Sonuç</th></tr></thead>
+                <tbody>
+                @foreach (var cell in report.Cells)
+                {
+                    <tr>
+                        <td class="text-nowrap">@cell.Date.ToString("dd.MM.yyyy")</td>
+                        <td class="text-break chx-readback-room"><strong>@cell.RoomTypeTitle</strong><small class="d-block text-muted">Oda tipi: <code class="text-break user-select-all">@cell.RoomTypeId</code><br />Plan: <code class="text-break user-select-all">@cell.RatePlanId</code></small></td>
+                        <td class="chx-readback-field">@cell.Field @if (cell.Occupancy is { } occupancy) { <span class="d-block text-nowrap">@occupancy kişi</span> }</td>
+                        <td class="chx-readback-value">@cell.Expected</td>
+                        <td class="chx-readback-value">@(cell.Actual ?? "—")</td>
+                        <td class="chx-readback-result"><span class="badge @(cell.Status == ChannexReadbackCellStatus.Mismatch ? "text-bg-danger" : cell.NeedsAttention ? "text-bg-warning" : "text-bg-light")">@cell.StatusText</span>
+                            @if (cell.Explanation.Length > 0) { <span class="d-block text-muted mt-1">@cell.Explanation</span> }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </details>
+}
+else if (Model.State?.LastReadbackAt != null)
+{
+    <p class="small text-muted mt-3 mb-0">Oda, tarih ve kişi bazında güncel ayrıntıları görmek için geri okuyarak doğrulamayı yeniden çalıştırın.</p>
+}

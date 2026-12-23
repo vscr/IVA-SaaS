@@ -1,0 +1,13 @@
+@model IVA.HotelManagement.Core.Entities.ChannelSyncOutbox
+@{
+    Layout = "~/Views/Shared/_PlatformLayout.cshtml";
+    ViewData["Title"] = "Kanal işi";
+    ViewData["PlatformNav"] = "hotels";
+    var root = ViewData["ChannelSupportRoot"] as string;
+}
+<section class="card section channel-support" id="support-job">
+    <div class="card-h"><h2>İş #@Model.Id · @Model.Status</h2><a href="@root#support-queue" class="btn">Kanal desteğine dön</a></div>
+    <div class="card-b">
+        <p>@Model.Operation · @Model.AttemptCount deneme</p>
+        <p class="hint">Oluşturma (UTC): @Model.CreatedAt.ToString("dd.MM.yyyy HH:mm") · Tamamlama (UTC): @(Model.CompletedAt?.ToString("dd.MM.yyyy HH:mm") ?? "—")</p><partial name="~/Views/Admin/Channex/_SyncJobEvidence.cshtml" model="Model" /></div>
+</section>

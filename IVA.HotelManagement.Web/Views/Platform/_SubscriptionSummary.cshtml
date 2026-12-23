@@ -1,0 +1,26 @@
+@using IVA.HotelManagement.Core.Helpers
+@model Guid
+@inject IVA.HotelManagement.Infrastructure.Services.Tenancy.TenantSubscriptionService Subscriptions
+@{
+    var status = await Subscriptions.GetStatusAsync(Model);
+    var tone = status.Access switch
+    {
+        SubscriptionAccess.Active => "ok",
+        SubscriptionAccess.Unconfigured or SubscriptionAccess.Expiring or SubscriptionAccess.Grace => "warn",
+        _ => "danger"
+    };
+}
+<section class="card section" id="lisans">
+    <div class="card-h">
+        <div><h2><i class="bi bi-calendar-check" aria-hidden="true"></i>Lisans</h2><div class="sub">Dönem, ücret ve platform tahsilatları.</div></div>
+        <div class="spacer"></div>
+        <span class="badge @tone"><span class="dot"></span>@status.Label</span>
+    </div>
+    <div class="card-b">
+        <p class="lic-message">@status.Message</p>
+        <div class="actions-row">
+            <a class="btn" href="/Platform/@Model/Subscription"><i class="bi bi-pencil-square" aria-hidden="true"></i> Lisansı yönet</a>
+            <a class="btn" href="/Platform/@Model/Billing"><i class="bi bi-receipt" aria-hidden="true"></i> Platform tahsilatları</a>
+        </div>
+    </div>
+</section>

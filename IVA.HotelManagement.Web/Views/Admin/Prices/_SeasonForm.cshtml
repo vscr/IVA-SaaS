@@ -1,0 +1,83 @@
+@model IVA.HotelManagement.Web.Models.SeasonFormView
+@using System.Globalization
+@using IVA.HotelManagement.Core.Helpers
+@*
+    Sezon formu (yeni ve düzenleme aynı): ad, başlangıç, bitiş (dahil) bir kez; altında her oda tipi / tipsiz oda için sezon
+    fiyatı. Boş satıra sezon yazılmaz (kutu altında değil, başlığın altında tek satır: "Boş bırakılan tipte gecelik fiyat geçerli."). POST /Admin/Prices/Season (FormKey = "new" ya da kartın kayıt kimlikleri). Hata alanın
+    yanında, girilen değerler formda kalır. Başka sezonla çakışınca "çakışan günler bu sezonun olsun" kutusu çıkar.
+*@
+@{
+    var s = Model.State;
+    var p = Model.Prefix;
+    static string Iso(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "";
+    string Invalid(string field) => s.Error(field) != null ? " is-invalid" : "";
+}
+<form method="post" action="/Admin/Prices/Season" class="season-form" novalidate data-season-form
+      data-partial-submit data-partial-targets="#sezonListe,#sezonYeni" data-partial-anchor="@(Model.IsNew ? "#sezonYeni" : "#sezonListe")">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="FormKey" value="@s.FormKey" />
+    @if (s.FormErrors.Count > 0)
+    {
+        <div class="alert alert-danger prices-errors" role="alert">
+            @foreach (var error in s.FormErrors) { <div>@error</div> }
+        </div>
+    }
+
+    <div class="season-form-head">
+        <label class="prices-field season-field-name" for="@(p)-name">
+            <span>Sezon adı</span>
+            <input id="@(p)-name" name="Name" value="@s.Name" maxlength="100" required placeholder="ör. Yaz" autocomplete="off"
+                   class="form-control@(Invalid("Name"))" />
+            @if (s.Error("Name") is { } nameError) { <span class="field-error">@nameError</span> }
+        </label>
+        <label class="prices-field" for="@(p)-start">
+            <span>Başlangıç</span>
+            <input id="@(p)-start" name="StartDate" type="date" value="@Iso(s.StartDate)" required data-season-start
+                   class="form-control@(Invalid("StartDate"))" />
+            @if (s.Error("StartDate") is { } startError) { <span class="field-error">@startError</span> }
+        </label>
+        <label class="prices-field" for="@(p)-end">
+            <span>Bitiş (dahil)</span>
+            <input id="@(p)-end" name="EndDate" type="date" value="@Iso(s.EndDate)" min="@Iso(s.StartDate)" required data-season-end
+                   class="form-control@(Invalid("EndDate"))" />
+            @if (s.Error("EndDate") is { } endError) { <span class="field-error">@endError</span> }
+        </label>
+    </div>
+
+    <fieldset class="season-prices">
+        <legend>Sezonda gecelik fiyat</legend>
+        <p class="prices-muted season-prices-hint" id="@(p)-blank">Boş bırakılan tipte gecelik fiyat geçerli.</p>
+        @for (var i = 0; i < Model.Targets.Count; i++)
+        {
+            var target = Model.Targets[i];
+            var field = "p:" + target.Key;
+            s.Prices.TryGetValue(target.Key, out var value);
+            <div class="season-price-row">
+                <label class="season-price-label" for="@(p)-p@(i)">
+                    <strong>@target.Name</strong>
+                    <span class="prices-muted">@(target.IsType ? $"{target.RoomIds.Count} oda · " : $"oda {target.Code} · ")gecelik @MoneyFormat.N2(target.BasePrice) ₺</span>
+                </label>
+                <input type="hidden" name="Prices[@i].Key" value="@target.Key" />
+                <span class="prices-money">
+                    <input id="@(p)-p@(i)" name="Prices[@i].Price" type="number" min="0.01" step="0.01" inputmode="decimal" value="@value"
+                           aria-describedby="@(p)-blank" class="form-control@(Invalid(field))" />
+                    <span class="prices-money-unit">₺</span>
+                </span>
+                @if (s.Error(field) is { } priceError) { <span class="field-error season-price-error">@priceError</span> }
+            </div>
+        }
+    </fieldset>
+
+    @if (s.NeedsReplace)
+    {
+        <div class="form-check season-replace">
+            <input class="form-check-input" type="checkbox" name="ReplaceOverlaps" value="true" id="@(p)-replace" checked="@s.ReplaceOverlaps" />
+            <label class="form-check-label" for="@(p)-replace">Çakışan günlerde bu sezon geçerli olsun (diğer sezonun o günleri kaldırılır, kalan günleri korunur)</label>
+        </div>
+    }
+
+    <div class="prices-actions">
+        <button type="submit" class="btn btn-admin-primary"><i class="bi bi-check2 me-1" aria-hidden="true"></i> @(Model.IsNew ? "Sezonu ekle" : "Kaydet")</button>
+        <button type="button" class="btn btn-link prices-cancel" data-close-details>Vazgeç</button>
+    </div>
+</form>

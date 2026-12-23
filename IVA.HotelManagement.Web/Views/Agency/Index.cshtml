@@ -1,0 +1,81 @@
+@model AgencyPortalViewModel
+@using IVA.HotelManagement.Web.Controllers
+@{
+    Layout = "_AgencyLayout";
+    var showReservations = (string?)ViewData["AgencySection"] == "reservations";
+    ViewData["Title"] = showReservations ? "Rezervasyonlarım" : "Müsait oda ara";
+    var actionLabel = Model.AutoConfirm ? "Rezervasyon yap" : "Talep gönder";
+    var today = Model.Today.ToString("yyyy-MM-dd");
+    var portal = Url.Content("~/Agency");
+}
+@if (showReservations)
+{
+    <partial name="~/Views/Agency/_PortalReservations.cshtml" model="Model" />
+}
+else
+{
+    <section aria-labelledby="agency-search-title"
+             data-agency-search data-price-url="@(portal + "/CalculatePrice")" data-calendar-url="@(portal + "/CalendarData")"
+             data-action-label="@actionLabel" data-today="@today">
+        <h1 id="agency-search-title">Müsait oda ara</h1>
+        @if (!Model.AutoConfirm)
+        {
+            <p class="agency-message">Otel @Model.ApprovalHours saat içinde onaylamazsa talep düşer.</p>
+        }
+        <form class="agency-panel agency-stack" action="@(portal + "/Search")" method="get"
+              data-search-form data-max-age="@Model.MaxChildAge">
+            <div class="agency-field-grid">
+                <label>Giriş
+                    <input type="date" name="checkIn" min="@today" max="@Model.Today.AddYears(2).ToString("yyyy-MM-dd")" value="@today" required />
+                </label>
+                <label>Çıkış
+                    <input type="date" name="checkOut" min="@Model.Today.AddDays(1).ToString("yyyy-MM-dd")" value="@Model.Today.AddDays(1).ToString("yyyy-MM-dd")" required />
+                </label>
+                <label>Yetişkin
+                    <input type="number" name="guestCount" min="1" max="@ReservationController.MaxBookingGuests" value="2" required />
+                </label>
+                <label>Çocuk
+                    <input type="number" name="childCount" min="0" max="@Model.MaxChildren" value="0" data-child-count required />
+                </label>
+            </div>
+            <div class="agency-age-fields" data-child-ages data-field-name="childAges"></div>
+            <button class="agency-button agency-search-submit" type="submit">Müsait odaları göster</button>
+        </form>
+        <p class="agency-search-status" data-search-status role="status" aria-live="polite"></p>
+        <div class="guest-room-grid agency-results" data-search-results></div>
+        <noscript><p>Oda aramak için tarayıcınızda JavaScript’i etkinleştirin.</p></noscript>
+    </section>
+
+    <template id="agency-room-card">
+        <partial name="_RoomCard" model='new RoomCardViewModel("result")' />
+    </template>
+
+    <template id="agency-reservation-form">
+        <form class="agency-inline agency-stack" action="@(portal + "/Reserve")" method="post" asp-antiforgery="true">
+            <div data-stay-fields></div>
+            <label>Misafir adı ve soyadı
+                <input type="text" name="GuestName" autocomplete="off" required />
+            </label>
+            <label>Fiyat seçeneği
+                <select name="RatePlanId" data-rate-plan></select>
+            </label>
+            <label>Otele not
+                <textarea name="Notes" rows="2"></textarea>
+            </label>
+            <p class="agency-quote" data-price-preview role="status"></p>
+            <button type="submit" class="agency-button">@actionLabel</button>
+        </form>
+    </template>
+
+    <template id="agency-calendar">
+        <section class="agency-inline" aria-label="Oda takvimi">
+            <div class="agency-calendar-controls">
+                <button class="agency-button agency-button-outline" type="button" data-calendar-previous aria-label="Önceki ay">‹</button>
+                <strong data-calendar-month aria-live="polite"></strong>
+                <button class="agency-button agency-button-outline" type="button" data-calendar-next aria-label="Sonraki ay">›</button>
+            </div>
+            <p data-calendar-status role="status"></p>
+            <div class="agency-calendar-grid" data-calendar-days></div>
+        </section>
+    </template>
+}

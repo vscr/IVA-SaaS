@@ -1,0 +1,439 @@
+@model IVA.HotelManagement.Core.DTOs.RoomDetailDto
+@inject IVA.HotelManagement.Core.Interfaces.ITranslator T
+@inject IVA.HotelManagement.Core.Interfaces.ISiteSettingService SiteSettings
+
+@{
+    ViewData["Title"] = Model.Name;
+    ViewData["UseFlatpickr"] = true;
+
+    // 26.09.2026: Seçilen tarih/kişi rezervasyona taşınır (YOL_HARITASI 3.1).
+    var bookingPrefill = ViewBag.BookingPrefill as IVA.HotelManagement.Web.Models.RoomBookingPrefill
+                         ?? new IVA.HotelManagement.Web.Models.RoomBookingPrefill(null, null, null, null);
+    // 15.11.2026 (docs/GUEST_ROOM_CARDS.md §6): tek rezervasyon kutusu — kişi seçimi ve (adreste tarih varsa) ilk toplam.
+    var box = ViewBag.BookingBox as IVA.HotelManagement.Web.Models.RoomBookingBox
+              ?? new IVA.HotelManagement.Web.Models.RoomBookingBox(Math.Max(1, Math.Min(2, Model.Capacity)), Math.Max(1, Model.Capacity), 0, 0, Array.Empty<int>(), null);
+    var stay = box.Stay is { Success: true } ? box.Stay : null;
+    var bookBase = T.Url($"/Reservation/Create?roomId={Model.Id}");
+    var bookPrefill = new IVA.HotelManagement.Web.Models.RoomBookingPrefill(bookingPrefill.CheckIn, bookingPrefill.CheckOut,
+        box.Adults, box.Children > 0 ? box.Children : null, box.ChildAges.Count == box.Children && box.Children > 0 ? box.ChildAges : null);
+    var bookHref = bookBase + bookPrefill.QuerySuffix();
+
+    // 03.10.2026 (K3): giriş/çıkış saati, evcil hayvan, sigara site genelinde tek ayar.
+    var siteSettings = await SiteSettings.GetAllAsync();
+    var stayPolicy = IVA.HotelManagement.Core.Helpers.StayPolicy.FromSettings(siteSettings);
+    // 03.10.2026 (3.3/K6): "Vergiler dahil" oda başına değil; vergi dökümü ayarı açıksa her odada.
+    var taxesIncluded = IVA.HotelManagement.Core.Helpers.TaxPolicy.FromSettings(siteSettings).Active;
+    var childPolicy = IVA.HotelManagement.Core.Helpers.ChildPolicy.FromSettings(siteSettings);
+    var lodging = await LodgingText.ForRequestAsync(Context, SiteSettings);
+    var culture = IVA.HotelManagement.Core.Helpers.DisplayCulture.For(T.Lang);
+    var currency = T["common.currency_symbol"];
+
+    // Konum: iletişim sayfasıyla aynı ayarlar (adres + harita bağlantısı); ikisi de yoksa bölüm basılmaz.
+    var contactAddress = siteSettings.GetValueOrDefault("contact_address")?.Trim() ?? "";
+    var mapsOpenUrl = IVA.HotelManagement.Core.Helpers.MapEmbed.OpenUrlFor(
+        siteSettings.GetValueOrDefault(IVA.HotelManagement.Core.Helpers.MapEmbed.SettingKey), contactAddress);
+
+    // Yeni anahtar otelin çevirilerine henüz eklenmemişse dilin yedek metni.
+    string RoomText(string key, string tr, string en, string ar)
+    {
+        var value = T[key];
+        return value == $"[{key}]" ? T.Lang switch { "en" => en, "ar" => ar, _ => tr } : value;
+    }
+    var goToBooking = RoomText("rooms.go_to_booking", "Rezervasyona geç", "Continue to booking", "متابعة الحجز");
+    var stayTotalTemplate = RoomText("rooms.stay_total", "{0} yetişkin için toplam {1}", "Total for {0} adult(s): {1}", "الإجمالي لـ {0} بالغين: {1}");
+    var stayTotalChildrenTemplate = RoomText("rooms.stay_total_children", "{0} yetişkin + {1} çocuk için toplam {2}",
+        "Total for {0} adult(s) + {1} child(ren): {2}", "الإجمالي لـ {0} بالغين و{1} أطفال: {2}");
+    var galleryStrings = new
+    {
+        label = RoomText("wizard.gallery_label", "{0} fotoğrafları", "Photos of {0}", "صور {0}"),
+        prev = RoomText("wizard.gallery_prev", "Önceki fotoğraf", "Previous photo", "الصورة السابقة"),
+        next = RoomText("wizard.gallery_next", "Sonraki fotoğraf", "Next photo", "الصورة التالية"),
+        photoPosition = RoomText("wizard.photo_position", "Fotoğraf {0} / {1}", "Photo {0} of {1}", "الصورة {0} من {1}"),
+        open = RoomText("gallery.open_fullscreen", "Fotoğrafı tam ekran aç", "Open photo full screen", "فتح الصورة بملء الشاشة"),
+        close = RoomText("gallery.close", "Tam ekranı kapat", "Close full screen", "إغلاق ملء الشاشة"),
+        viewer = RoomText("gallery.viewer_label", "{0} fotoğrafları — tam ekran", "Photos of {0} — full screen", "صور {0} — ملء الشاشة")
+    };
+
+    // Galeri sayfanın ilk görseli: kapak fotoğrafı önce (sihirbaz penceresiyle aynı sıra), sonra panel sırası.
+    // Kapak artık üstteki başlık bandında tekrar edilmez.
+    var images = (Model.Images ?? new List<IVA.HotelManagement.Core.DTOs.RoomImageDto>())
+        .OrderByDescending(i => i.IsCover && !i.IsVideo).ThenBy(i => i.DisplayOrder).ToList();
+    var galleryItems = images.Select(i => new
+    {
+        src = i.IsVideo ? i.FilePath : MediaUrl.Image(i.FilePath, 1600, 1000),
+        full = i.IsVideo ? i.FilePath : MediaUrl.Image(i.FilePath, 1920, 1200),
+        thumb = i.IsVideo ? null : MediaUrl.Image(i.FilePath, 240, 180),
+        alt = string.IsNullOrWhiteSpace(i.AltText) ? Model.Name : i.AltText,
+        isVideo = i.IsVideo
+    }).ToList();
+    var first = galleryItems.FirstOrDefault();
+    var hasVideo = galleryItems.Any(g => g.isVideo);
+
+    // Başlığın altındaki tek bilgi satırı: manzara · yatak düzeni · m² (boş olan atlanır).
+    var infoParts = new List<string>();
+    if (!string.IsNullOrWhiteSpace(Model.ViewDescription)) infoParts.Add(Model.ViewDescription.Trim());
+    if (!string.IsNullOrWhiteSpace(Model.BedLayout)) infoParts.Add(Model.BedLayout.Trim());
+    if (Model.AreaSqm > 0) infoParts.Add($"{Model.AreaSqm} m²");
+
+    string StayDatesText(DateTime ci, DateTime co, int nights) =>
+        $"{ci.ToString("d MMM", culture)} – {co.ToString("d MMM", culture)} · {nights} {T["reservation.night_unit"]}";
+    string StayTotalText(int adults, int children, decimal total)
+    {
+        var money = currency + MoneyFormat.Display(total);
+        return children > 0 ? string.Format(stayTotalChildrenTemplate, adults, children, money) : string.Format(stayTotalTemplate, adults, money);
+    }
+    var nightPrice = currency + MoneyFormat.Display(Model.CurrentPrice);
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/room-gallery.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pages/room-details.css" asp-append-version="true" />
+}
+
+<!-- BAŞLIK: düz zemin, büyük görsel yok (galeri sayfanın ilk görseli) -->
+<section class="room-title-block">
+    <div class="container">
+        <nav class="room-breadcrumb" aria-label="@RoomText("common.breadcrumb", "Sayfa konumu", "Breadcrumb", "مسار التنقل")">
+            <a href="@T.Url("/")">@T["nav.home"]</a>
+            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            <a href="@T.Url("/Room")">@lodging.Label("nav.rooms", T["nav.rooms"])</a>
+            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+            <span aria-current="page">@Model.Name</span>
+        </nav>
+        @if (!string.IsNullOrWhiteSpace(Model.RoomTypeName))
+        {
+            @* 04.10.2026 (2.9): oda tipi *@
+            <p class="room-type-label">@Model.RoomTypeName</p>
+        }
+        <h1 class="room-title">@Model.Name</h1>
+        @if (infoParts.Count > 0)
+        {
+            <p class="room-subline">@string.Join(" · ", infoParts)</p>
+        }
+    </div>
+</section>
+
+<!-- ODA: galeri + tek rezervasyon kutusu + bilgi -->
+<section class="room-detail-section">
+    <div class="container">
+        <div class="room-detail-grid">
+
+            <!-- Galeri (ortak modül: wwwroot/js/room-gallery.js) -->
+            <div class="room-detail-gallery">
+                @if (first != null)
+                {
+                    <div class="rg room-gallery" data-rg role="group" aria-label="@string.Format(galleryStrings.label, Model.Name)">
+                        <div class="rg-stage" data-rg-stage>
+                            <button type="button" class="rg-open" data-rg-open aria-label="@galleryStrings.open" hidden="@first.isVideo">
+                                <img class="rg-main" data-rg-main src="@(first.isVideo ? "" : first.src)" alt="@first.alt"
+                                     srcset="@(first.isVideo ? null : $"{MediaUrl.Image(images[0].FilePath, 960, 600)} 960w, {first.src} 1600w")"
+                                     sizes="(min-width: 992px) 58vw, 100vw"
+                                     width="1600" height="1000" fetchpriority="high" decoding="async" />
+                            </button>
+                            @if (hasVideo)
+                            {
+                                <video class="rg-main rg-video" data-rg-video controls playsinline preload="none"
+                                       src="@(first.isVideo ? first.src : null)" hidden="@(!first.isVideo)"></video>
+                            }
+                            @if (galleryItems.Count > 1)
+                            {
+                                <button type="button" class="rg-nav rg-prev" data-rg-step="-1" aria-label="@galleryStrings.prev"><i class="bi bi-chevron-left" aria-hidden="true"></i></button>
+                                <button type="button" class="rg-nav rg-next" data-rg-step="1" aria-label="@galleryStrings.next"><i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                                <span class="rg-pos" data-rg-pos aria-live="polite" aria-atomic="true">1 / @galleryItems.Count</span>
+                            }
+                        </div>
+                        @if (galleryItems.Count > 1)
+                        {
+                            <ul class="rg-thumbs">
+                                @for (var i = 0; i < galleryItems.Count; i++)
+                                {
+                                    var g = galleryItems[i];
+                                    <li>
+                                        <button type="button" class="rg-thumb" data-rg-thumb="@i" aria-pressed="@(i == 0 ? "true" : "false")"
+                                                aria-label="@string.Format(galleryStrings.photoPosition, i + 1, galleryItems.Count)">
+                                            @if (g.isVideo)
+                                            {
+                                                <span class="rg-thumb-video" aria-hidden="true"><i class="bi bi-play-circle-fill"></i></span>
+                                            }
+                                            else
+                                            {
+                                                <img src="@g.thumb" alt="" width="120" height="90" loading="lazy" decoding="async" />
+                                            }
+                                        </button>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
+                }
+            </div>
+
+            <!-- Tek rezervasyon kutusu: fiyat → takvim → kişi → konaklama ve toplam → iptal koşulu → düğme.
+                 Tutar ve koşul burada HESAPLANMAZ: /Room/StayQuote (ReservationService.QuoteAsync). Dekoratif efekt yok. -->
+            <aside class="room-detail-aside" aria-label="@RoomText("rooms.booking_box", "Rezervasyon", "Booking", "الحجز")">
+                <div class="room-book-box" id="roomBookBox" data-room-book-box>
+
+                    <div class="rbb-price">
+                        <p class="rbb-price-line">
+                            <span class="rbb-price-amount" data-tl-price="@Model.CurrentPrice">@nightPrice</span>
+                            <span class="rbb-per-night">@T["rooms.per_night"]</span>
+                        </p>
+                        @if (Model.PriceIncludesBreakfast || taxesIncluded)
+                        {
+                            <p class="rbb-badges">
+                                @if (Model.PriceIncludesBreakfast)
+                                {
+                                    <span class="rbb-badge"><i class="bi bi-cup-hot" aria-hidden="true"></i>@T["rooms.price_includes_breakfast"]</span>
+                                }
+                                @if (taxesIncluded)
+                                {
+                                    <span class="rbb-badge"><i class="bi bi-receipt" aria-hidden="true"></i>@T["rooms.price_includes_taxes"]</span>
+                                }
+                            </p>
+                        }
+                    </div>
+
+                    <div class="rbb-section rbb-calendar">
+                        <h2 class="rbb-title" id="roomCalendarTitle"><i class="bi bi-calendar3" aria-hidden="true"></i>@T["rooms.availability"]</h2>
+                        <div id="availabilityCalendar" aria-labelledby="roomCalendarTitle"></div>
+                        <div class="availability-legend">
+                            <span class="legend-item"><span class="legend-dot available" aria-hidden="true"></span>@T["rooms.available"]</span>
+                            <span class="legend-item"><span class="legend-dot reserved" aria-hidden="true"></span>@T["rooms.occupied"]</span>
+                            <span class="legend-item"><span class="legend-dot closed" aria-hidden="true"></span>@T["rooms.closed"]</span>
+                        </div>
+                    </div>
+
+                    <fieldset class="rbb-section rbb-guests">
+                        <legend class="rbb-title"><i class="bi bi-people" aria-hidden="true"></i>@T["wizard.guests"]</legend>
+                        <div class="rbb-counter" role="group" aria-labelledby="roomAdultsLabel">
+                            <span class="rbb-counter-text">
+                                <span class="rbb-counter-label" id="roomAdultsLabel">@T["wizard.adults"]</span>
+                                <span class="rbb-counter-help">@string.Format(T["wizard.adults_hint"], childPolicy.AdultFromAge)</span>
+                            </span>
+                            <span class="rbb-counter-ctrl">
+                                <button type="button" class="rbb-counter-btn" data-room-counter="adults" data-delta="-1"
+                                        aria-label="@T["wizard.adults_decrease"]" aria-controls="roomAdultsValue" disabled="@(box.Adults <= 1)"><span aria-hidden="true">−</span></button>
+                                <output class="rbb-counter-value" id="roomAdultsValue" aria-live="polite" aria-labelledby="roomAdultsLabel">@box.Adults</output>
+                                <button type="button" class="rbb-counter-btn" data-room-counter="adults" data-delta="1"
+                                        aria-label="@T["wizard.adults_increase"]" aria-controls="roomAdultsValue" disabled="@(box.Adults >= box.MaxAdults)"><span aria-hidden="true">+</span></button>
+                            </span>
+                        </div>
+                        @if (box.MaxChildren > 0)
+                        {
+                            <div class="rbb-counter" role="group" aria-labelledby="roomChildrenLabel">
+                                <span class="rbb-counter-text">
+                                    <span class="rbb-counter-label" id="roomChildrenLabel">@T["wizard.children"]</span>
+                                    <span class="rbb-counter-help">@string.Format(T["child.age_upto"], childPolicy.MaxChildAge)</span>
+                                </span>
+                                <span class="rbb-counter-ctrl">
+                                    <button type="button" class="rbb-counter-btn" data-room-counter="children" data-delta="-1"
+                                            aria-label="@T["wizard.children_decrease"]" aria-controls="roomChildrenValue" disabled="@(box.Children <= 0)"><span aria-hidden="true">−</span></button>
+                                    <output class="rbb-counter-value" id="roomChildrenValue" aria-live="polite" aria-labelledby="roomChildrenLabel">@box.Children</output>
+                                    <button type="button" class="rbb-counter-btn" data-room-counter="children" data-delta="1"
+                                            aria-label="@T["wizard.children_increase"]" aria-controls="roomChildrenValue" disabled="@(box.Children >= box.MaxChildren)"><span aria-hidden="true">+</span></button>
+                                </span>
+                            </div>
+                            <div class="rbb-child-ages" id="roomChildAges" hidden></div>
+                        }
+                    </fieldset>
+
+                    @* Seçilen tarihler, gece ve toplam. Adreste tarih geldiyse sunucu StayQuote'un hesabını basar; takvimde
+                       aralık seçilince room-details.js aynı uçtan günceller, seçim temizlenince ipucuna döner. *@
+                    <div class="rbb-section rbb-stay" id="roomDateSelection" aria-live="polite">
+                        <p class="rbb-stay-dates room-date-selection-text">@(stay != null ? StayDatesText(bookingPrefill.CheckIn!.Value, bookingPrefill.CheckOut!.Value, stay.Nights) : T["rooms.select_dates_hint"])</p>
+                        <p class="rbb-stay-total" id="roomStayTotal" @(stay != null ? Html.Raw($"data-stay-total=\"{stay.Total.ToString(System.Globalization.CultureInfo.InvariantCulture)}\"") : null) hidden="@(stay == null)">@(stay != null ? StayTotalText(stay.GuestCount, stay.ChildCount, stay.Total) : "")</p>
+                        <button type="button" class="rbb-clear" id="roomDateClear" hidden="@(!bookingPrefill.CheckIn.HasValue)">@T["rooms.clear_dates"]</button>
+                    </div>
+
+                    @* Koşul panelden yönetiliyor (Site Ayarları → İptal ve Ön Ödeme). Tarih seçilmeden GENEL kural (somut tarih
+                       yok); tarih seçilince seçilen konaklamanın koşulu ve son ücretsiz iptal günü StayQuote'tan (rezervasyonla
+                       aynı hesap), seçim temizlenince genel kurala döner. *@
+                    @if (!string.IsNullOrWhiteSpace((string?)ViewBag.CancellationSummary))
+                    {
+                        var policyText = stay?.PolicyText ?? (string)ViewBag.CancellationSummary;
+                        <div class="rbb-section rbb-policy">
+                            <h2 class="rbb-title"><i class="bi bi-shield-check" aria-hidden="true"></i>@RoomText("wizard.cancellation_title", "İptal koşulu", "Cancellation terms", "شروط الإلغاء")</h2>
+                            <p class="booking-note" id="roomPolicyNote" aria-live="polite">
+                                <span class="room-policy-lines" data-general-policy="@ViewBag.CancellationSummary">
+                                    @foreach (var line in policyText.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                                    {
+                                        <span class="d-block">@line.Trim()</span>
+                                    }
+                                </span>
+                            </p>
+                        </div>
+                    }
+
+                    @* Adreste gelen seçim sunucuda eklenir; takvim ve kişi seçimi değişince room-details.js günceller
+                       (roomId, checkIn, checkOut, guests, children, childAges — sihirbaz aynı odayı, tarihleri ve toplamı gösterir). *@
+                    <a href="@bookHref" class="btn rbb-cta" id="bookNowBtn" data-base-href="@bookBase">
+                        <i class="bi bi-calendar-check" aria-hidden="true"></i>@goToBooking
+                    </a>
+                </div>
+            </aside>
+
+            <!-- Bilgi: açıklama, olanaklar, ev kuralları, konum -->
+            <div class="room-detail-info">
+                @if (!string.IsNullOrWhiteSpace(Model.Description))
+                {
+                    <div class="room-detail-description" data-reveal="up">
+                        <h2 class="room-section-title">@T["rooms.description"]</h2>
+                        @* 26.09.2026: Uzun açıklamalarda paragraflar korunur. Panel metni ham HTML
+                           olarak basılmaz — SimpleMarkup kodlanmış metinden HTML kurar (AGENTS.md tuzak 7). *@
+                        <div class="markup-content">@Html.Raw(IVA.HotelManagement.Core.Helpers.SimpleMarkup.ToHtml(Model.Description))</div>
+                    </div>
+                }
+
+                <div class="room-detail-amenities" data-reveal="up">
+                    <h2 class="room-section-title">@T["rooms.amenities"]</h2>
+                    <div class="amenities-grid">
+                        @* Kapasite her zaman gösterilsin *@
+                        <div class="amenity-item">
+                            <i class="bi bi-people-fill" aria-hidden="true"></i>
+                            <span>@T["rooms.capacity"]: @GuestCountLabel.Persons(T, Model.Capacity)</span>
+                        </div>
+                        @* 24.09.2026: Oda nitelikleri — yalnızca doldurulmuş olanlar gösterilir. *@
+                        @if (Model.AreaSqm > 0)
+                        {
+                            <div class="amenity-item">
+                                <i class="bi bi-aspect-ratio" aria-hidden="true"></i>
+                                <span>@T["rooms.area"]: @Model.AreaSqm m²</span>
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.BedLayout))
+                        {
+                            <div class="amenity-item">
+                                <i class="bi bi-hospital" aria-hidden="true"></i>
+                                <span>@T["rooms.bed_layout"]: @Model.BedLayout</span>
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.ViewDescription))
+                        {
+                            <div class="amenity-item">
+                                <i class="bi bi-binoculars" aria-hidden="true"></i>
+                                <span>@T["rooms.view"]: @Model.ViewDescription</span>
+                            </div>
+                        }
+                        @* DB'den gelen dinamik olanaklar *@
+                        @foreach (var amenity in Model.Amenities ?? new())
+                        {
+                            <div class="amenity-item">
+                                <i class="@amenity.IconClass" aria-hidden="true"></i>
+                                <span>@amenity.Name</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                @* Oda Özellikleri *@
+                @if (Model.Features != null && Model.Features.Any())
+                {
+                    <div class="room-features-section" data-reveal="up">
+                        <h2 class="room-section-title">@T["rooms.features"]</h2>
+                        <div class="room-features-grid">
+                            @foreach (var feature in Model.Features.OrderBy(f => f.SortOrder))
+                            {
+                                <div class="room-feature-item">
+                                    <span class="room-feature-icon">
+                                        <i class="@feature.IconClass" aria-hidden="true"></i>
+                                    </span>
+                                    @if (feature.Quantity > 1)
+                                    {
+                                        <span class="room-feature-qty">@feature.Quantity ×</span>
+                                    }
+                                    <span class="room-feature-name">@feature.Name</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @* Ev kuralları: giriş/çıkış saati, evcil hayvan, sigara (site genelinde tek ayar, StayPolicy). *@
+                <div class="room-house-rules" data-reveal="up">
+                    <h2 class="room-section-title">@RoomText("rooms.house_rules", "Ev kuralları", "House rules", "قواعد الإقامة")</h2>
+                    <ul class="room-rules-list">
+                        <li><i class="bi bi-clock" aria-hidden="true"></i><span>@T["rooms.checkin_time"]: <strong>@stayPolicy.CheckInText</strong> · @T["rooms.checkout_time"]: <strong>@stayPolicy.CheckOutText</strong></span></li>
+                        @if (stayPolicy.PetsAllowed.HasValue)
+                        {
+                            <li><i class="bi @(stayPolicy.PetsAllowed.Value ? "bi-heart" : "bi-slash-circle")" aria-hidden="true"></i><span>@T["rooms.pets"]: @(stayPolicy.PetsAllowed.Value ? T["rooms.pets_allowed"] : T["rooms.pets_not_allowed"])</span></li>
+                        }
+                        @if (stayPolicy.SmokingAllowed.HasValue)
+                        {
+                            <li><i class="bi @(stayPolicy.SmokingAllowed.Value ? "bi-fire" : "bi-slash-circle")" aria-hidden="true"></i><span>@T["rooms.smoking"]: @(stayPolicy.SmokingAllowed.Value ? T["rooms.smoking_allowed"] : T["rooms.smoking_not_allowed"])</span></li>
+                        }
+                        <li><i class="bi bi-credit-card" aria-hidden="true"></i><span>@T["rooms.payment_methods"]</span></li>
+                    </ul>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(contactAddress) || mapsOpenUrl != null)
+                {
+                    <div class="room-location" data-reveal="up">
+                        <h2 class="room-section-title">@RoomText("rooms.location", "Konum", "Location", "الموقع")</h2>
+                        @if (!string.IsNullOrWhiteSpace(contactAddress))
+                        {
+                            <p class="room-location-address"><i class="bi bi-geo-alt" aria-hidden="true"></i><span>@contactAddress</span></p>
+                        }
+                        @if (mapsOpenUrl != null)
+                        {
+                            <a class="room-location-link" href="@mapsOpenUrl" target="_blank" rel="noopener noreferrer">
+                                <i class="bi bi-map" aria-hidden="true"></i>@T["home.map.open"]
+                            </a>
+                        }
+                    </div>
+                }
+            </div>
+
+        </div>
+    </div>
+</section>
+
+@* Telefon/tablet: kutunun "Rezervasyona geç" düğmesi ekrandan çıkınca beliren ince alt çubuk (room-details.js).
+   Yüzen telefon/WhatsApp düğmeleri çubuğun üstünde kalır (site.css MOBILE FIX). Masaüstünde basılmaz (CSS). *@
+<div class="room-book-bar" id="roomBookBar" data-room-book-bar>
+    <div class="container room-book-bar-inner">
+        <span class="room-book-bar-total" id="roomBarTotal" aria-live="polite">@(stay != null ? $"{stay.Nights} {T["reservation.night_unit"]} · {currency}{MoneyFormat.Display(stay.Total)}" : $"{nightPrice} {T["rooms.per_night"]}")</span>
+        <a href="@bookHref" class="btn rbb-cta rbb-cta-sm" id="roomBarBtn">@goToBooking</a>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        window.RoomDetailsConfig = {
+            currentLang: '@T.Lang',
+            roomId: @Model.Id,
+            roomName: @Html.Raw(Json.Serialize(Model.Name)),
+            currencySymbol: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(currency)),
+            nightPrice: @Html.Raw(Json.Serialize($"{nightPrice} {T["rooms.per_night"]}")),
+            bookingPrefill: {
+                checkIn: @Html.Raw(Json.Serialize(bookingPrefill.CheckInIso)),
+                checkOut: @Html.Raw(Json.Serialize(bookingPrefill.CheckOutIso))
+            },
+            guests: {
+                adults: @box.Adults,
+                maxAdults: @box.MaxAdults,
+                children: @box.Children,
+                maxChildren: @box.MaxChildren,
+                childAges: @Html.Raw(Json.Serialize(box.ChildAges))
+            },
+            childAges: @Html.Raw(Json.Serialize(ChildPolicyText.ClientConfig(childPolicy, T))),
+            dateStrings: {
+                hint: @Html.Raw(Json.Serialize(T["rooms.select_dates_hint"])),
+                pickCheckout: @Html.Raw(Json.Serialize(T["rooms.select_checkout_hint"])),
+                unavailable: @Html.Raw(Json.Serialize(T["rooms.range_unavailable"])),
+                nightUnit: @Html.Raw(Json.Serialize(T["reservation.night_unit"])),
+                stayTotal: @Html.Raw(Json.Serialize(stayTotalTemplate)),
+                stayTotalChildren: @Html.Raw(Json.Serialize(stayTotalChildrenTemplate)),
+                agesRequired: @Html.Raw(Json.Serialize(T["reservation.err.child_ages_required"])),
+                quoting: @Html.Raw(Json.Serialize(T["reservation.js_price_updating"]))
+            },
+            stayQuoteUrl: @Html.Raw(Json.Serialize(T.Url("/Room/StayQuote"))),
+            gallery: {
+                strings: @Html.Raw(Json.Serialize(galleryStrings)),
+                items: @Html.Raw(Json.Serialize(galleryItems))
+            }
+        };
+    </script>
+    <script src="~/js/child-ages.js" asp-append-version="true"></script>
+    <script src="~/js/room-gallery.js" asp-append-version="true"></script>
+    <script src="~/js/pages/room-details.js" asp-append-version="true"></script>
+}

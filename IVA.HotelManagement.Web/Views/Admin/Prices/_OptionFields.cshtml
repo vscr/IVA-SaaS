@@ -1,0 +1,224 @@
+@model IVA.HotelManagement.Web.Models.RatePlanFormModel
+@using IVA.HotelManagement.Core.DTOs
+@using IVA.HotelManagement.Core.Enums
+@using IVA.HotelManagement.Core.Helpers
+@using System.Globalization
+@*
+    Seçenek formunun alanları (yeni ve kayıtlı seçenek aynı), 3 adım:
+    1) Ne sunuyorsunuz? (İade edilmez / Kahvaltılı / Yarım pansiyon / Kendim ayarlayayım): kart formu doldurur, kaydetmez
+       (admin-rate-plan-presets.js). "offer" alanı sunucuda okunmaz.
+    2) Fiyatı: Daha ucuz / Daha pahalı / Aynı + yüzde (eksi işareti yok). Sunucu priceDirection ile yüzdeyi işaretli kaydeder
+       (RatePlanController.ApplyDirection). Canlı önizleme: "2.000,00 ₺ yerine 1.800,00 ₺" (admin-prices.js); yön seçili, yüzde
+       boşsa "Fark yüzdesini girin".
+    3) Adı ve koşulu: ad, öğün, "İptal yok, tamamı ödenir".
+    Katlı "Diğer ayarlar": dahil olanlar notu, çeviriler, sıra, rezervasyon sitelerinde satış (kayıttan önce onay,
+    admin-rate-plan.js). Etkinlik satırdaki "Aktif" anahtarındadır; formda gizli alan olarak taşınır.
+*@
+@{
+    var page = Model.Page;
+    var v = Model.Values;
+    var p = Model.Prefix;
+    var std = page.StandardIncludesBreakfast;
+    var direction = page.Direction(Model.FormId, v);
+    var amount = Math.Abs(v.AdjustmentPercent);
+    var amountText = amount == 0 && direction != "same" && page.PostedId == Model.FormId ? "" : amount.ToString("0.##", CultureInfo.InvariantCulture);
+    var signed = direction == "cheaper" ? -amount : direction == "pricier" ? amount : 0m;
+    // Yön seçili ama fark girilmemiş (reddedilen form): önizleme yüzdeyi ister, aynı fiyatı göstermez (admin-prices.js ile aynı).
+    var missingPercent = direction is "cheaper" or "pricier" && amount == 0;
+    string? Err(string field) => page.FieldError(Model.FormId, field);
+    var nameError = Err(RatePlanValidation.Name);
+    var pctError = Err(RatePlanValidation.Percent);
+    var boardError = Err(RatePlanValidation.Board);
+    var noteError = Err(RatePlanValidation.Note);
+    var sortError = Err(nameof(RatePlanDto.SortOrder));
+    var formError = page.FormError(Model.FormId);
+    var missing = v.Translations.Count(t => string.IsNullOrWhiteSpace(t.Name));
+    var sellsOnSites = RatePlanSummary.OnSites(v.SellOnChannels, v.IsActive);
+    var otherOpen = formError != null || noteError != null || sortError != null;
+    var offer = v.BoardType switch
+    {
+        BoardType.BedAndBreakfast => "breakfast",
+        BoardType.HalfBoard => "halfboard",
+        null when v.NonRefundable && signed < 0 => "nonrefundable",
+        _ => "custom"
+    };
+    var showBreakfast = std != true || offer == "breakfast";
+    var examplePrice = page.ExamplePrice;
+    var exampleName = page.ExampleName;
+    string Preview()
+    {
+        if (missingPercent) return "Fark yüzdesini girin";
+        if (examplePrice <= 0) return "";
+        var prefix = string.IsNullOrWhiteSpace(exampleName) ? "" : exampleName + ", gecelik: ";
+        return signed == 0
+            ? $"{prefix}Standart fiyatla aynı, {MoneyFormat.N2(examplePrice)} ₺"
+            : $"{prefix}{MoneyFormat.N2(examplePrice)} ₺ yerine {MoneyFormat.N2(RatePlanPricing.Apply(examplePrice, signed))} ₺";
+    }
+    static string Enc(string s) => System.Net.WebUtility.HtmlEncode(s);
+    static string Option(string value, bool selected, string meal, string text) =>
+        $"<option value=\"{Enc(value)}\"{(selected ? " selected" : "")} data-meal=\"{Enc(meal)}\">{Enc(text)}</option>";
+    (string Key, string Icon, string Title, string Hint)[] offers =
+    [
+        ("nonrefundable", "bi-shield-x", "İade edilmez", "daha ucuz, iptal yok"),
+        ("breakfast", "bi-cup-hot", "Kahvaltılı", "kahvaltı dahil, biraz pahalı"),
+        ("halfboard", "bi-egg-fried", "Yarım pansiyon", "kahvaltı ve akşam yemeği"),
+        ("custom", "bi-sliders", "Kendim ayarlayayım", "fiyatı ve koşulu siz seçin")
+    ];
+    (string Key, string Label)[] directions = [("cheaper", "Daha ucuz"), ("pricier", "Daha pahalı"), ("same", "Aynı")];
+}
+
+<input type="hidden" name="IsActive" value="@(v.IsActive ? "true" : "false")" data-option-active />
+
+<fieldset class="option-step">
+    <legend class="option-step-title"><span class="option-step-no" aria-hidden="true">1</span>Ne sunuyorsunuz?</legend>
+    <div class="option-offers">
+        @foreach (var o in offers)
+        {
+            if (o.Key == "breakfast" && !showBreakfast) continue;
+            <label class="option-offer">
+                <input type="radio" name="offer" value="@o.Key" data-rate-plan-preset="@o.Key" checked="@(offer == o.Key)" />
+                <span class="option-offer-body">
+                    <i class="bi @o.Icon" aria-hidden="true"></i>
+                    <strong>@o.Title</strong>
+                    <span>@o.Hint</span>
+                </span>
+            </label>
+        }
+    </div>
+</fieldset>
+
+<fieldset class="option-step">
+    <legend class="option-step-title"><span class="option-step-no" aria-hidden="true">2</span>Fiyatı</legend>
+    <div class="option-price">
+        <div class="option-direction" role="radiogroup" aria-label="Standart fiyata göre">
+            @foreach (var d in directions)
+            {
+                <label class="option-direction-item">
+                    <input type="radio" name="priceDirection" value="@d.Key" checked="@(direction == d.Key)" data-option-direction />
+                    <span>@d.Label</span>
+                </label>
+            }
+        </div>
+        <label class="option-amount" for="@(p)Pct" data-option-amount hidden="@(direction == "same")">
+            <span class="visually-hidden">Fark yüzdesi</span>
+            <span class="option-amount-sign" aria-hidden="true">%</span>
+            <input id="@(p)Pct" name="AdjustmentPercent" value="@amountText" type="number" step="0.5" min="0" max="100" inputmode="decimal"
+                   class="form-control@(pctError != null ? " is-invalid" : "")" placeholder="10"
+                   aria-describedby="@(p)Preview@(pctError != null ? " " + p + "PctError" : "")"
+                   @(pctError != null ? Html.Raw("aria-invalid=\"true\"") : null) />
+        </label>
+    </div>
+    <p class="option-preview@(missingPercent ? " is-waiting" : "")" id="@(p)Preview" data-option-preview aria-live="polite"
+       data-example-price="@examplePrice.ToString(CultureInfo.InvariantCulture)" data-example-name="@exampleName">@Preview()</p>
+    @if (pctError != null)
+    {
+        <span class="field-error" id="@(p)PctError">@pctError</span>
+    }
+</fieldset>
+
+<fieldset class="option-step">
+    <legend class="option-step-title"><span class="option-step-no" aria-hidden="true">3</span>Adı ve koşulu</legend>
+    <div class="option-grid">
+        <div>
+            <label class="form-label" for="@(p)Name">Misafirin göreceği ad</label>
+            <input id="@(p)Name" name="Name" value="@v.Name" class="form-control@(nameError != null ? " is-invalid" : "")"
+                   maxlength="100" required placeholder="Ör. İade edilmez" autocomplete="off"
+                   @(nameError != null ? Html.Raw($"aria-invalid=\"true\" aria-describedby=\"{p}NameError\"") : null) />
+            @if (nameError != null)
+            {
+                <span class="field-error" id="@(p)NameError">@nameError</span>
+            }
+        </div>
+        <div>
+            <label class="form-label" for="@(p)Board">Öğün</label>
+            <select id="@(p)Board" name="BoardType" class="form-select@(boardError != null ? " is-invalid" : "")" data-board-select
+                    @(boardError != null ? Html.Raw($"aria-invalid=\"true\" aria-describedby=\"{p}BoardError\"") : null)>
+                @Html.Raw(Option("", v.BoardType == null, RatePlanSummary.MealText(null, std), $"Standart fiyattaki gibi ({RatePlanSummary.MealText(null, std)})"))
+                @foreach (var b in BoardTypes.All)
+                {
+                    @Html.Raw(Option(b.ToString(), v.BoardType == b, RatePlanSummary.MealText(b, std), BoardTypes.TurkishName(b)))
+                }
+            </select>
+            @if (boardError != null)
+            {
+                <span class="field-error" id="@(p)BoardError">@boardError</span>
+            }
+        </div>
+    </div>
+    <div class="form-check form-switch option-refund">
+        <input class="form-check-input" type="checkbox" role="switch" name="NonRefundable" value="true" id="@(p)Nr" checked="@v.NonRefundable" />
+        <label class="form-check-label" for="@(p)Nr">İptal yok, tamamı ödenir</label>
+        <span class="form-text d-block">Kapalıysa <a href="/Admin/CancellationPolicy">sezonun iptal koşulu</a> geçerli.</span>
+    </div>
+</fieldset>
+
+<details class="option-more" id="@(p)More" open="@otherOpen">
+    <summary>Diğer ayarlar
+        @if (sellsOnSites)
+        {
+            <span class="status-badge confirmed ms-1">Rezervasyon sitelerinde satışta</span>
+        }
+        @if (Model.FormId != 0 && missing > 0)
+        {
+            <span class="status-badge pending ms-1">@missing dilde ad eksik</span>
+        }
+    </summary>
+    <div class="option-more-body">
+        <div class="option-grid">
+            <div>
+                <label class="form-label" for="@(p)Note">Dahil olanlar <span class="prices-muted">(isteğe bağlı)</span></label>
+                <input id="@(p)Note" name="IncludesNote" value="@v.IncludesNote" class="form-control@(noteError != null ? " is-invalid" : "")"
+                       maxlength="200" placeholder="Ör. Akşam yemeği 19:00–21:30, içecekler hariç"
+                       @(noteError != null ? Html.Raw($"aria-invalid=\"true\" aria-describedby=\"{p}NoteError\"") : null) />
+                @if (noteError != null)
+                {
+                    <span class="field-error" id="@(p)NoteError">@noteError</span>
+                }
+            </div>
+            <div>
+                <label class="form-label" for="@(p)Sort">Sıra <span class="prices-muted">(küçük olan önce)</span></label>
+                <input id="@(p)Sort" name="SortOrder" value="@v.SortOrder" type="number" inputmode="numeric" class="form-control@(sortError != null ? " is-invalid" : "")"
+                       @(sortError != null ? Html.Raw($"aria-invalid=\"true\" aria-describedby=\"{p}SortError\"") : null) />
+                @if (sortError != null)
+                {
+                    <span class="field-error" id="@(p)SortError">@sortError</span>
+                }
+            </div>
+        </div>
+
+        @if (v.Translations.Count > 0)
+        {
+            <div class="option-translations">
+                <h4 class="option-sub-title"><i class="bi bi-translate me-1" aria-hidden="true"></i>Diğer dillerde</h4>
+                <partial name="~/Views/Admin/Prices/_Translations.cshtml" model="v.Translations" />
+            </div>
+        }
+
+        <div class="option-channel" data-channel-section>
+            <div class="form-check form-switch mb-1">
+                <input class="form-check-input" type="checkbox" role="switch" name="SellOnChannels" value="true" id="@(p)Sell"
+                       checked="@v.SellOnChannels" data-sell-on-channels />
+                <label class="form-check-label" for="@(p)Sell">Rezervasyon sitelerinde sat</label>
+                <span class="status-badge @(sellsOnSites ? "confirmed" : "pending") ms-1" data-channel-badge>@(sellsOnSites ? "Açık" : "Kapalı")</span>
+            </div>
+            <p class="form-text mb-0">
+                Standart fiyat sitelerde (ör. Booking.com) her zaman satılır. Açarsanız bu seçenek de sitelerde ayrı fiyat olarak
+                satılır; fiyatı buradaki yüzdeyle hesaplanır. Kaydetmeden önce ne değişeceği sorulur.
+                @if (page.ChannelRoomTypes == 0)
+                {
+                    <span class="d-block mt-1">Rezervasyon sitelerine henüz bağlı değilsiniz; bu seçim bağlantı kurulunca geçerli olur.</span>
+                }
+            </p>
+        </div>
+    </div>
+</details>
+
+<p class="option-guest" data-option-guest aria-live="polite">
+    <span class="option-guest-label">Misafir görür:</span>
+    <span data-option-guest-text>@RatePlanSummary.GuestSees(v.Name, missingPercent ? 0 : examplePrice, signed, v.NonRefundable)</span>
+</p>
+
+@if (formError != null)
+{
+    <span class="field-error d-block" id="@(p)FormError">@formError</span>
+}

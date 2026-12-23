@@ -1,0 +1,9 @@
+﻿<Solution>
+  <Project Path="IVA.HotelManagement.Application/IVA.HotelManagement.Application.csproj" />
+  <Project Path="IVA.HotelManagement.Core/IVA.HotelManagement.Core.csproj" />
+  <Project Path="IVA.HotelManagement.Infrastructure/IVA.HotelManagement.Infrastructure.csproj" />
+  <Project Path="IVA.HotelManagement.Web/IVA.HotelManagement.Web.csproj" />
+  <Project Path="IVA.HotelManagement.Tests/IVA.HotelManagement.Tests.csproj" />
+  <Project Path="IVA.HotelManagement.Tests.RecoveryProbe/IVA.HotelManagement.Tests.RecoveryProbe.csproj" />
+  <Project Path="IVA.HotelManagement.Tests.OperatorAuditProbe/IVA.HotelManagement.Tests.OperatorAuditProbe.csproj" />
+</Solution>

@@ -1,0 +1,554 @@
+﻿/* 24.09.2026: Sabit 3 sütun 14 odalı otelde kullanılamıyordu. Kart düzeni artık
+   genişliğe göre sütun sayısını kendisi seçiyor; tablo düzeninde ise tek sütun
+   (tablonun kendisi) kullanılır. */
+#calendarContainer {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    align-items: start;
+    gap: 0.6rem;
+}
+
+    /* Tablo düzeni tek parça olduğundan ızgarayı tek sütuna indirir.
+       Sınıf JS tarafından verilir (:has() desteğine bağlı kalmamak için). */
+    #calendarContainer.cal-layout-table {
+        grid-template-columns: 1fr;
+    }
+
+/* ===== TABLO DÜZENİ (satır = oda, sütun = gün) ===== */
+.cal-table-wrap {
+    overflow: auto;
+    max-height: 70vh;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+}
+
+.cal-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.75rem;
+    width: max-content;
+    min-width: 100%;
+}
+
+    .cal-table th,
+    .cal-table td {
+        border-bottom: 1px solid #eef0f3;
+        border-right: 1px solid #eef0f3;
+    }
+
+/* Oda sütunu yatay kaydırmada sabit kalır.
+   24.09.2026: Sabit 160px genişlik, oda adları kısa olduğunda boşuna yer kaplıyordu.
+   "width: 1%" + "white-space: nowrap" tablo hücresini İÇERİĞE göre daraltır — sütun
+   en uzun oda adı kadar olur, kalan genişlik gün hücrelerine kalır. */
+.cal-tbl-roomcol {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: #fff;
+    text-align: left;
+    padding: 0.35rem 0.6rem;
+    width: 1%;
+    white-space: nowrap;
+    font-weight: 600;
+    box-shadow: 1px 0 0 #e5e7eb;
+}
+
+.cal-tbl-roomname {
+    display: block;
+    font-size: 0.8rem;
+    line-height: 1.2;
+}
+
+.cal-tbl-roomcode {
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 400;
+    color: #8a8f98;
+}
+
+/* Gün başlığı dikey kaydırmada sabit kalır */
+.cal-tbl-dayhead {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: #f8f9fb;
+    text-align: center;
+    padding: 0.25rem 0;
+    min-width: 30px;
+    font-weight: 600;
+    color: #4b5563;
+}
+
+    .cal-tbl-dayhead.weekend { background: #f1f2f6; }
+
+    .cal-tbl-dayhead.today {
+        background: #1B2A4A;
+        color: #fff;
+    }
+
+.cal-tbl-dow {
+    display: block;
+    font-size: 0.6rem;
+    font-weight: 400;
+    opacity: 0.75;
+}
+
+/* Oda sütunu hem yatay hem dikey sabit olduğu için başlık hücresi en üstte kalmalı */
+.cal-table thead .cal-tbl-roomcol {
+    z-index: 4;
+    top: 0;
+    position: sticky;
+    background: #f8f9fb;
+}
+
+/* 05.11.2026: gün kutuları yerine beyaz ızgara + rezervasyon şeritleri (ivapms.com örnek takvimi, .mock-pill).
+   Dolu/kapalı geceyi şerit gösterir; hücre zemini yalnız hafta sonu, bugün ve geçmişi hafifçe ayırır. */
+.cal-table { --cal-day-w: 36px; }
+
+.cal-tbl-dayhead { min-width: var(--cal-day-w); }
+
+.cal-tbl-day {
+    position: relative;               /* şerit ilk gecesinin hücresine göre konumlanır */
+    width: var(--cal-day-w);
+    min-width: var(--cal-day-w);
+    height: 34px;
+    padding: 0;
+    cursor: pointer;
+    background: #fff;
+}
+
+    .cal-tbl-day:not(.has-bar):hover { box-shadow: inset 0 0 0 2px #1B2A4A; }
+
+    .cal-tbl-day.weekend { background: #fafbfc; }
+
+    .cal-tbl-day.today { background: #eef3fa; }
+
+    .cal-tbl-day.past { background: #f6f7f8; cursor: default; }
+
+    .cal-tbl-day.past:not(.has-bar):hover { box-shadow: none; }
+
+    .cal-tbl-day.nodata { background: #f8f9fb; cursor: default; }
+    .cal-tbl-day.nodata:hover { box-shadow: none; }
+
+.cal-tbl-day.today,
+.cal-tbl-dayhead.today { border-left: 1px solid #c9d5e6; border-right-color: #c9d5e6; }
+
+/* Şerit: .mock-pill gibi 4px yuvarlak, küçük ve kalın yazı. Genişliği JS ölçer (layoutBars). */
+.cal-bar {
+    position: absolute;
+    z-index: 1;                       /* sabit oda sütununun (z-index 2) altında kayar */
+    top: 50%;
+    height: 24px;
+    margin-top: -12px;
+    left: 2px;
+    width: calc(var(--span, 1) * (var(--cal-day-w) + 1px) - 4px);
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 0.3rem;
+    overflow: hidden;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    font-size: 0.68rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    text-align: left;
+}
+
+    .cal-bar:hover { box-shadow: 0 1px 4px rgba(16, 24, 40, 0.18); }
+
+    .cal-bar:focus-visible {
+        outline: 2px solid #1B2A4A;
+        outline-offset: 1px;
+        z-index: 1;
+    }
+
+.cal-bar-text,
+.cal-bar-cont { position: relative; z-index: 1; }   /* geçmiş örtüsünün (::after) üstünde: yazı bölünmez */
+
+.cal-bar-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.cal-bar-cont { flex: none; font-size: 0.85rem; opacity: 0.7; }
+
+/* Aralık dışına taşan şerit: o kenar düz, köşesiz. */
+.cal-bar.cont-left { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-width: 0; }
+.cal-bar.cont-right { border-top-right-radius: 0; border-bottom-right-radius: 0; border-right-width: 0; justify-content: space-between; }
+
+/* Renkler: ivapms.com .mock-pill (mint / blue / sand) + onay bekliyor (kesikli) ve çıkış yaptı (gri). */
+.tone-staying { background: #d9efe4; color: #1a5145; }
+.tone-confirmed { background: #e4edf6; color: #244765; }
+.tone-pending { background: #e4edf6; color: #244765; border: 1px dashed #5b7fa6; }
+.tone-closed { background: #f3e9d5; color: #5c491f; }
+.tone-done { background: #eceff1; color: #4a5560; }
+
+/* Geçmiş: tamamı geçmişte kalan şerit soluk; bugünü kesen şeridin geçmiş kısmı açık bir örtüyle soluklaşır. */
+.cal-bar.is-past { opacity: 0.7; }
+.cal-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: var(--past, 0%);
+    background: rgba(255, 255, 255, 0.45);
+    pointer-events: none;
+}
+
+/* Açıklama: tablo düzeninde şerit örnekleri, kart düzeninde eski kutu renkleri. */
+.cal-status-legend.cal-legend-table { display: none; }
+#calendarContainer.cal-layout-table ~ .cal-status-legend.cal-legend-table { display: flex; }
+#calendarContainer.cal-layout-table ~ .cal-status-legend.cal-legend-cards { display: none; }
+
+.cal-legend-pill {
+    display: inline-block;
+    padding: 0.15rem 0.4rem;
+    border-radius: 4px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.cal-legend-past { background: #f6f7f8; border: 1px solid #e5e7eb; }
+
+/* 25.09.2026: Tablo kayan tarih aralığı gösteriyor; aralık iki aya yayılabilir.
+   Ay değişimi sütunlarda kalın çizgiyle, başlıkta ay adıyla belirtilir. */
+.cal-table .month-start { border-left: 2px solid #9ca3af; }
+
+.cal-tbl-mon {
+    display: block;
+    font-size: 0.58rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: #6b7280;
+}
+
+    .cal-tbl-dayhead.today .cal-tbl-mon { color: #fff; }
+
+/* Gezinirken eski tablo yerinde kalır; yeni veri gelene kadar hafifçe soluklaşır. */
+#calendarContainer.is-loading { opacity: 0.55; pointer-events: none; transition: opacity 0.15s; }
+
+/* Renk açıklaması ortada; tablo aralığı okları iki yanda. İki yan eşit genişlikte olduğu
+   için açıklama oklar gizliyken de tam ortada kalır. */
+.cal-legend-bar {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.cal-range-btn { line-height: 1; padding: 0.3rem 0.55rem; }
+
+.cal-legend-bar:not(.has-range) .cal-range-btn { visibility: hidden; }
+
+.cal-room-card {
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    margin-bottom: 0;
+    overflow: hidden;
+    min-width: 0;
+    width: 100%;
+}
+
+.cal-room-header {
+    padding: 6px 10px;
+    background: #f8f9fa;
+    border-bottom: 1px solid #eee;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.cal-room-name {
+    font-weight: 600;
+    font-size: 0.78rem;
+}
+
+.cal-room-stats {
+    font-size: 0.65rem;
+    color: #666;
+}
+
+    .cal-room-stats .occ-rate {
+        font-weight: 700;
+    }
+
+.cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 1px;
+    padding: 3px;
+}
+
+.cal-weekday {
+    text-align: center;
+    font-size: 0.52rem;
+    font-weight: 600;
+    color: #999;
+    padding: 2px 0;
+    text-transform: uppercase;
+}
+
+.cal-day {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 3px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
+    font-size: 0.58rem;
+    min-height: 28px;
+    min-width: 0;
+}
+
+    .cal-day:hover {
+        transform: scale(1.1);
+        box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+        z-index: 2;
+    }
+
+    .cal-day.empty {
+        background: transparent;
+        cursor: default;
+    }
+
+        .cal-day.empty:hover {
+            transform: none;
+            box-shadow: none;
+        }
+
+    .cal-day .day-num {
+        font-weight: 600;
+        line-height: 1;
+        font-size: 0.65rem;
+    }
+
+    .cal-day .day-price {
+        font-size: 0.42rem;
+        opacity: 0.85;
+        margin-top: 1px;
+    }
+
+    .cal-day .day-guest {
+        font-size: 0.38rem;
+        opacity: 0.9;
+        margin-top: 1px;
+        max-width: 90%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .cal-day.available {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .cal-day.occupied {
+        background: #fecaca;
+        color: #991b1b;
+    }
+
+    /* ── Giriş günü → dolu gibi kırmızı ── */
+    .cal-day.checkin {
+        background: #fecaca;
+        color: #991b1b;
+        border: none;
+    }
+
+    /* ── Çıkış günü → müsait gibi yeşil ── */
+    .cal-day.checkout {
+        background: #dcfce7;
+        color: #166534;
+        border: none;
+    }
+
+    /* ── Çıkış + Giriş → dolu gibi kırmızı ── */
+    .cal-day.checkin-checkout {
+        background: #fecaca;
+        color: #991b1b;
+        border: none;
+    }
+
+    .cal-day.blocked {
+        background: #f3e8ff;
+        color: #6b21a8;
+        border: 1px dashed #a855f7;
+    }
+
+    .cal-day.past {
+        opacity: 0.55;
+    }
+
+        .cal-day.past.available {
+            background: #f3f4f6;
+            color: #aaa;
+            cursor: default;
+        }
+
+            .cal-day.past.available:hover {
+                transform: none;
+                box-shadow: none;
+            }
+
+        .cal-day.past:not(.available) {
+            cursor: pointer;
+        }
+
+    .cal-day.today {
+        box-shadow: inset 0 0 0 2px #111;
+    }
+
+    .cal-day .seasonal-dot {
+        position: absolute;
+        top: 1px;
+        right: 1px;
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: #8b5cf6;
+    }
+
+.cal-legend {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    vertical-align: middle;
+    margin-right: 3px;
+}
+
+@media (max-width: 768px) {
+    .calendar-admin-page {
+        display: flex;
+        flex-direction: column;
+    }
+
+    #calendarContainer {
+        grid-template-columns: 1fr;
+    }
+
+    /* Telefonda tek gecelik şeritte de yazının başı okunsun diye sütunlar biraz daha geniş. */
+    .cal-table { --cal-day-w: 42px; }
+    .cal-tbl-day { height: 38px; }
+    .cal-bar { font-size: 0.7rem; padding: 0 0.25rem; height: 26px; margin-top: -13px; }
+
+    .cal-day {
+        font-size: 0.7rem;
+        min-height: 42px;
+    }
+
+        .cal-day .day-price,
+        .cal-day .day-guest {
+            display: none;
+        }
+}
+
+
+.cal-checkin-badge {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #22c55e;
+    color: #fff;
+    font-size: 0.6rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.cal-checkout-badge {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #3b82f6;
+    color: #fff;
+    font-size: 0.6rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+/* Toplu Kapat/Aç modalı — oda seçim çipleri */
+.bulk-room-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--iva-border, #d9dbe0);
+    border-radius: 999px;
+    font-size: 0.85rem;
+    cursor: pointer;
+    user-select: none;
+    background: #fff;
+    transition: background 0.12s, border-color 0.12s;
+}
+.bulk-room-chip:has(.bulk-room-cb:checked) {
+    background: #f3e8ff;
+    border-color: #a855f7;
+    color: #6b21a8;
+    font-weight: 600;
+}
+.bulk-room-chip input { cursor: pointer; }
+
+/* 28.09.2026: Yeni Razor araç çubuğuna kapsamlıdır; çalışan eski demo DOM'u etkilenmez. */
+.calendar-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--admin-space-2);
+    padding: var(--admin-space-3);
+    margin-bottom: var(--admin-space-2);
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+    box-shadow: var(--admin-shadow);
+}
+.calendar-toolbar-heading { flex: 1 1 240px; min-width: 0; }
+.calendar-toolbar-heading h1 { font-size: var(--admin-fs-md); font-weight: 700; margin: 0; }
+.calendar-toolbar-heading p { font-size: var(--admin-fs-xs); color: var(--admin-text-light); margin: var(--admin-space-1) 0 0; }
+.cal-navigation.cal-legend-bar {
+    grid-template-columns: auto auto auto minmax(0, 1fr) auto auto auto;   /* ay, hafta, gün · dönem · gün, hafta, ay */
+    gap: var(--admin-space-2);
+    padding: var(--admin-space-2);
+    margin-bottom: var(--admin-space-3);
+    background: var(--admin-white);
+    border: 1px solid var(--admin-border);
+    border-radius: var(--admin-radius);
+}
+.cal-navigation button { min-width: var(--admin-space-6); min-height: var(--admin-space-6); line-height: 1; }
+/* 04.10.2026: ok simgeleri ince ve küçük; iç içe geçen chevron sayısı adımı gösterir (ay 3, hafta 2, gün 1). */
+.cal-navigation button { display: inline-flex; align-items: center; justify-content: center; color: var(--admin-text-light); }
+.cal-navigation button:hover, .cal-navigation button:focus-visible { color: var(--admin-text); }
+.cal-chevrons { display: inline-flex; align-items: center; font-size: 0.7rem; line-height: 1; }
+.cal-chevrons .bi { -webkit-text-stroke: 0.3px currentColor; }
+.cal-chevrons .bi + .bi { margin-inline-start: -0.35em; }
+.calendar-period { text-align: center; min-width: 0; }
+.calendar-period h2 { margin: 0; font-size: var(--admin-fs-sm); font-weight: 700; line-height: 1.4; }
+.calendar-period p { margin: var(--admin-space-1) 0 0; font-size: var(--admin-fs-xs); color: var(--admin-text-light); }
+.cal-status-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--admin-space-3); padding-top: var(--admin-space-3); font-size: var(--admin-fs-xs); }
+@media (max-width: 575.98px) {
+    .calendar-toolbar-heading { flex-basis: 100%; }
+    .calendar-toolbar > .btn { flex: 1 1 auto; }
+    .calendar-toolbar .dropdown { margin-left: auto; }
+    .cal-navigation.cal-legend-bar { gap: var(--admin-space-1); padding: var(--admin-space-1); }
+    .cal-navigation button { padding: var(--admin-space-1); }
+}

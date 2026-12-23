@@ -1,0 +1,224 @@
+@model IVA.HotelManagement.Core.DTOs.PagedResult<IVA.HotelManagement.Core.DTOs.ReservationListDto>
+@using IVA.HotelManagement.Core.Enums
+
+@{
+    ViewData["Title"] = "Rezervasyonlar";
+    ViewData["ActiveMenu"] = "Reservations";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var filter = ViewBag.Filter as IVA.HotelManagement.Core.DTOs.ReservationFilterDto ?? new IVA.HotelManagement.Core.DTOs.ReservationFilterDto();
+    // Ön büro (Staff) Excel dışa aktaramaz (Export StaffAllowed değil).
+    var staffOnly = IVA.HotelManagement.Web.Infrastructure.StaffAccess.IsStaffOnly(User);
+
+    var rooms = (List<SelectListItem>)ViewBag.Rooms;
+    var statuses = (List<SelectListItem>)ViewBag.Statuses;
+    var sources = (List<SelectListItem>)ViewBag.Sources;
+    var paymentStatuses = (List<SelectListItem>)ViewBag.PaymentStatuses;
+
+    // Heritage T3b: tüm liste adresleri (çip, etiket kaldırma, sıralama, sayfa, Excel, dönüş adresi)
+    // tek yardımcıdan: bir filtreyi değiştirmek diğerlerini korur, sayfa numarası sıfırlanır.
+    var q = new IVA.HotelManagement.Web.Infrastructure.ReservationListQuery(filter, rooms, statuses, sources, paymentStatuses);
+    var activeFilters = q.ActiveFilters();
+    var advancedOpen = q.AdvancedCount > 0;
+
+    bool isPendingActive = filter.Status == ReservationStatus.Pending;
+    bool isIncompleteActive = filter.PaymentStatus == PaymentFilterOption.Incomplete;
+    bool isOverdueActive = filter.OverdueCheckout == true;
+    bool isCheckoutTodayActive = filter.CheckoutToday == true;
+    bool isStayingActive = filter.CurrentlyStaying == true;
+    bool isExcludeCancelledActive = filter.ExcludeCancelled == true;
+    var today = DateTime.Today.ToString("yyyy-MM-dd");
+
+    decimal filteredTotalPrice = ViewBag.FilteredTotalPrice is decimal totalPrice ? totalPrice : 0m;
+    decimal filteredRemainingPayment = ViewBag.FilteredRemainingPayment is decimal remainingPayment ? remainingPayment : 0m;
+
+    // Hızlı filtre: açıkken tıklamak kapatır; diğer filtreler korunur.
+    Microsoft.AspNetCore.Html.IHtmlContent Chip(string href, bool active, string icon, string text) =>
+        new Microsoft.AspNetCore.Html.HtmlString(
+            $"<a class=\"quick-filter-chip{(active ? " active" : "")}\" href=\"{System.Net.WebUtility.HtmlEncode(href)}\"" +
+            (active ? " aria-current=\"true\" title=\"Etkin — kaldırmak için tıklayın\"" : "") + ">" +
+            $"<i class=\"bi {(active ? "bi-check-lg" : icon)}\" aria-hidden=\"true\"></i>{System.Net.WebUtility.HtmlEncode(text)}</a>");
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-reservations.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header res-page-header">
+    <div>
+        <h1 class="admin-page-title">Rezervasyonlar</h1>
+        <p class="admin-page-subtitle" data-res-count>
+            @if (q.HasAnyFilter)
+            {
+                @:Filtreye uyan @Model.TotalCount rezervasyon
+            }
+            else
+            {
+                @:Toplam @Model.TotalCount rezervasyon
+            }
+        </p>
+    </div>
+    @if (!staffOnly)
+    {
+        <div class="res-page-actions">
+            <a href="@q.ExportUrl" class="btn btn-sm btn-admin-outline" data-export-link>
+                <i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Excel'e aktar
+            </a>
+        </div>
+    }
+</div>
+
+@* Oluşturma/düzenleme buraya #res-{id} ile döner: satır vurgulanır, mesaj kısa bildirim (toast) olarak görünür. *@
+
+<section class="res-filters" aria-label="Rezervasyon filtreleri">
+    <form method="get" action="@IVA.HotelManagement.Web.Infrastructure.ReservationListQuery.ListPath" class="res-filter-form" id="resFilterForm">
+        <input type="hidden" name="SortBy" value="@q.SortBy" />
+        <input type="hidden" name="SortDir" value="@q.SortDir" />
+        @* Bu filtrelerin form alanı yok (hızlı çiplerle açılır); formla filtrelerken kaybolmasınlar. *@
+        @if (isExcludeCancelledActive)
+        {
+            <input type="hidden" name="ExcludeCancelled" value="true" />
+        }
+        @if (isOverdueActive)
+        {
+            <input type="hidden" name="OverdueCheckout" value="true" />
+        }
+        @if (isCheckoutTodayActive)
+        {
+            <input type="hidden" name="CheckoutToday" value="true" />
+        }
+        @if (isStayingActive)
+        {
+            <input type="hidden" name="CurrentlyStaying" value="true" />
+        }
+
+        <div class="res-search-row">
+            <div class="res-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search" name="SearchTerm" value="@filter.SearchTerm" class="form-control"
+                       placeholder="Misafir adı, telefon, e-posta, not…" aria-label="Rezervasyonlarda ara" autocomplete="off" />
+            </div>
+            <button type="button" class="btn btn-admin-outline res-adv-toggle @(advancedOpen ? "" : "collapsed")"
+                    data-bs-toggle="collapse" data-bs-target="#resAdvanced" aria-controls="resAdvanced"
+                    aria-expanded="@(advancedOpen ? "true" : "false")">
+                <i class="bi bi-sliders" aria-hidden="true"></i>
+                <span>Ayrıntılı filtre</span>
+                @if (q.AdvancedCount > 0)
+                {
+                    <span class="res-count-badge" title="Etkin ayrıntılı filtre">@q.AdvancedCount</span>
+                }
+                <i class="bi bi-chevron-down res-adv-chevron" aria-hidden="true"></i>
+            </button>
+            <button type="submit" class="btn btn-admin-primary res-search-submit">
+                <i class="bi bi-search" aria-hidden="true"></i> <span>Göster</span>
+            </button>
+        </div>
+
+        <div class="collapse @(advancedOpen ? "show" : "")" id="resAdvanced">
+            <div class="res-adv">
+                <div class="res-adv-grid">
+                    <div>
+                        <label class="filter-label" for="fRoom">Oda</label>
+                        <select id="fRoom" name="RoomId" class="form-select form-select-sm">
+                            <option value="">Tümü</option>
+                            @foreach (var room in rooms)
+                            {
+                                <option value="@room.Value" selected="@(filter.RoomId?.ToString() == room.Value)">@room.Text</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="filter-label" for="fStatus">Rezervasyon durumu</label>
+                        <select id="fStatus" name="Status" class="form-select form-select-sm">
+                            <option value="">Tümü</option>
+                            @foreach (var status in statuses)
+                            {
+                                <option value="@status.Value" selected="@(filter.Status != null && ((int)filter.Status.Value).ToString() == status.Value)">@status.Text</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="filter-label" for="fSource">Kaynak</label>
+                        <select id="fSource" name="Source" class="form-select form-select-sm">
+                            <option value="">Tümü</option>
+                            @foreach (var source in sources)
+                            {
+                                <option value="@source.Value" selected="@(filter.Source == source.Value)">@source.Text</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="filter-label" for="fPayment">Ödeme durumu</label>
+                        <select id="fPayment" name="PaymentStatus" class="form-select form-select-sm">
+                            <option value="">Tümü</option>
+                            @foreach (var ps in paymentStatuses)
+                            {
+                                <option value="@ps.Value" selected="@(filter.PaymentStatus != null && ((int)filter.PaymentStatus.Value).ToString() == ps.Value)">@ps.Text</option>
+                            }
+                        </select>
+                    </div>
+                    <div>
+                        <label class="filter-label" for="fFrom">Giriş — başlangıç</label>
+                        <input id="fFrom" type="date" name="DateFrom" value="@filter.DateFrom?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+                    </div>
+                    <div>
+                        <label class="filter-label" for="fTo">Giriş — bitiş</label>
+                        <input id="fTo" type="date" name="DateTo" value="@filter.DateTo?.ToString("yyyy-MM-dd")" class="form-control form-control-sm" />
+                    </div>
+                </div>
+                <div class="res-adv-actions">
+                    <button type="submit" class="btn btn-sm btn-admin-primary"><i class="bi bi-funnel" aria-hidden="true"></i> Filtreleri uygula</button>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <div class="quick-filters" role="group" aria-label="Hızlı filtreler">
+        @Chip(q.Toggle("Status", ((int)ReservationStatus.Pending).ToString(), isPendingActive), isPendingActive, "bi-hourglass-split", "Onay Bekleyen")
+        @Chip(q.Toggle("PaymentStatus", ((int)PaymentFilterOption.Incomplete).ToString(), isIncompleteActive), isIncompleteActive, "bi-cash-coin", "Ödemesi Eksik")
+        @Chip(q.Toggle("OverdueCheckout", "true", isOverdueActive), isOverdueActive, "bi-alarm", "Gecikmiş Çıkış")
+        @Chip(q.Url(new Dictionary<string, string?> { ["DateFrom"] = q.IsTodayCheckIn ? null : today, ["DateTo"] = q.IsTodayCheckIn ? null : today }), q.IsTodayCheckIn, "bi-calendar-event", "Bugün Giriş")
+        @Chip(q.Toggle("CheckoutToday", "true", isCheckoutTodayActive), isCheckoutTodayActive, "bi-box-arrow-right", "Bugün Çıkış")
+        @Chip(q.Toggle("CurrentlyStaying", "true", isStayingActive), isStayingActive, "bi-house-check", "Konaklayanlar")
+        @Chip(q.Toggle("ExcludeCancelled", "true", isExcludeCancelledActive), isExcludeCancelledActive, "bi-eye-slash", "İptalleri Dahil Etme")
+    </div>
+
+    @if (activeFilters.Count > 0)
+    {
+        <div class="res-active" aria-label="Seçili filtreler">
+            <span class="res-active-label">Seçili filtreler <span class="res-count-badge">@activeFilters.Count</span></span>
+            <ul class="res-active-list">
+                @foreach (var f in activeFilters)
+                {
+                    <li>
+                        <a class="res-active-chip" href="@f.RemoveUrl" data-remove-filter aria-label="Filtreyi kaldır: @f.Label" title="Filtreyi kaldır">
+                            <span>@f.Label</span><i class="bi bi-x" aria-hidden="true"></i>
+                        </a>
+                    </li>
+                }
+            </ul>
+            <a class="res-clear" href="@q.ClearUrl" data-clear-filters><i class="bi bi-x-circle" aria-hidden="true"></i> Filtreleri temizle</a>
+        </div>
+    }
+</section>
+
+@if (isIncompleteActive)
+{
+    <div class="payment-filter-summary" aria-label="Eksik ödeme filtre özeti">
+        <div class="payment-summary-item">
+            <span class="payment-summary-label">Toplam Ücret</span>
+            <strong class="payment-summary-value">₺@filteredTotalPrice.ToString("N2", new System.Globalization.CultureInfo("tr-TR"))</strong>
+        </div>
+        <div class="payment-summary-item remaining">
+            <span class="payment-summary-label">Kalan Ödeme</span>
+            <strong class="payment-summary-value">₺@filteredRemainingPayment.ToString("N2", new System.Globalization.CultureInfo("tr-TR"))</strong>
+        </div>
+    </div>
+}
+
+<div id="reservation-list-container">
+    @await Html.PartialAsync("~/Views/Admin/Reservations/_ReservationListPartial.cshtml", Model)
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/admin-reservations.js" asp-append-version="true"></script>
+}

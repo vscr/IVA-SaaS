@@ -1,0 +1,121 @@
+@using IVA.HotelManagement.Web.Models.Setup
+@{
+    var chrome = ViewBag.Chrome as SetupChrome ?? new SetupChrome();
+    var done = chrome.Done.ToHashSet();
+}
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <script src="~/js/keep-place.js" asp-append-version="true"></script>
+    <link rel="stylesheet" href="~/css/mobile-no-zoom.css" asp-append-version="true" />
+    <title>Kurulum: @chrome.Title - @chrome.HotelName</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+    <link rel="stylesheet" href="~/css/toast.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pages/setup-wizard.css" asp-append-version="true" />
+    <style>
+        body { background: #f7f3ee; color: #1f2937; }
+        .setup-shell { max-width: 1180px; margin: 24px auto; }
+        .setup-header { background: linear-gradient(135deg, #1f2937, #7c5c3e); color: #fff; border-radius: 20px; padding: 22px 26px; margin-bottom: 18px; }
+        .setup-card { border: 0; border-radius: 18px; box-shadow: 0 14px 40px rgba(31,41,55,.08); margin-bottom: 18px; }
+        .setup-steps { list-style: none; padding: 0; margin: 0; }
+        .setup-steps li { margin-bottom: 4px; }
+        .setup-steps a, .setup-steps span.step-link { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; color: #374151; text-decoration: none; }
+        .setup-steps a:hover { background: #efe6da; }
+        @* span.step-link (0,2,1) etkin adımın rengini ezmesin: etkin adım her zaman span.step-link'tir. *@
+        .setup-steps .active, .setup-steps span.step-link.active { background: #7c5c3e; color: #fff; }
+        .setup-steps .locked { color: #9ca3af; }
+        .step-no { width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #eadfd1; font-weight: 700; font-size: .85rem; flex: 0 0 28px; }
+        .active .step-no { background: #fff; color: #7c5c3e; }
+        .step-done .step-no { background: #198754; color: #fff; }
+        .hint { color: #6b7280; font-size: .88rem; }
+        .required:after { content: " *"; color: #dc3545; }
+        .setup-actions { position: sticky; bottom: 0; background: rgba(247,243,238,.96); padding: 12px 0; border-top: 1px solid #eadfd1; }
+        @@media (max-width: 575.98px) { .setup-finish { padding: 8px 0; row-gap: 6px !important; } .setup-finish .btn { padding: .3rem .65rem; font-size: .9rem; } .setup-finish #setup-finish-panel { flex: 1 1 auto; } .setup-finish #setup-finish-publish { flex: 1 1 100%; } }
+        @@media (max-width: 991.98px) { .setup-steps { display: flex; overflow-x: auto; gap: 4px; } .setup-steps li { flex: 0 0 auto; } .setup-steps .step-title { display: none; } .setup-steps .active .step-title { display: inline; } }
+    </style>
+</head>
+<body>
+<div class="setup-shell px-3">
+    <header class="setup-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <div class="small opacity-75">İlk kurulum</div>
+            <h1 class="h4 fw-bold mb-0">@chrome.HotelName</h1>
+        </div>
+        @if (!string.IsNullOrEmpty(chrome.PackageName))
+        {
+            <span class="badge text-bg-light text-dark" id="setup-package">Paket: @chrome.PackageName</span>
+        }
+    </header>
+
+    <div class="row g-3">
+        @if (chrome.Step >= 1)
+        {
+            <nav class="col-lg-3" aria-label="Kurulum adımları">
+                <ol class="setup-steps" id="setup-steps">
+                    @for (var i = 1; i <= SetupChrome.StepTitles.Count; i++)
+                    {
+                        var isActive = i == chrome.Step;
+                        var reachable = i <= chrome.CurrentStep;
+                        var css = (isActive ? "active " : "") + (done.Contains(i) ? "step-done " : "") + (reachable ? "" : "locked");
+                        <li data-step="@i" data-done="@(done.Contains(i) ? "true" : "false")">
+                            @if (reachable && !isActive)
+                            {
+                                <a class="@css" href="/Setup/Step/@i">
+                                    <span class="step-no">@(done.Contains(i) ? Html.Raw("<i class=\"bi bi-check\" aria-hidden=\"true\"></i>") : i)</span>
+                                    <span class="step-title">@SetupChrome.StepTitles[i - 1]</span>
+                                </a>
+                            }
+                            else
+                            {
+                                <span class="step-link @css" aria-current="@(isActive ? "step" : null)">
+                                    <span class="step-no">@(done.Contains(i) ? Html.Raw("<i class=\"bi bi-check\" aria-hidden=\"true\"></i>") : i)</span>
+                                    <span class="step-title">@SetupChrome.StepTitles[i - 1]</span>
+                                </span>
+                            }
+                        </li>
+                    }
+                </ol>
+                <p class="hint mt-3 d-none d-lg-block">Her adım ayrı kaydedilir. İstediğiniz an çıkıp sonra kaldığınız adımdan devam edebilirsiniz.</p>
+            </nav>
+        }
+        <main class="@(chrome.Step >= 1 ? "col-lg-9" : "col-lg-8 mx-auto")">
+            <h2 class="h5 fw-bold mb-3">
+                @if (chrome.Step >= 1)
+                {
+                    <span class="text-muted fw-normal">Adım @chrome.Step / @SetupChrome.StepTitles.Count ·</span>
+                }
+                @chrome.Title
+            </h2>
+
+            @if (!ViewData.ModelState.IsValid)
+            {
+                <div class="alert alert-danger rounded-4" role="alert" id="setup-errors">
+                    <strong>Kaydedilemedi.</strong> Lütfen aşağıdakileri kontrol edin.
+                    <div asp-validation-summary="All" class="mt-2 mb-0"></div>
+                </div>
+            }
+            @* İşlem sonucu (ör. görsel yükleme hatası, TempData SetupError) kısa bildirimdir: _Toasts.cshtml + toast.js.
+               Yukarıdaki doğrulama özeti formun neyinin düzeltileceğini listeler; alan hatalarıyla birlikte yerinde kalır. *@
+
+            @RenderBody()
+        </main>
+    </div>
+</div>
+
+<script>
+    // Dar ekranda adım çubuğu yatay kayar; etkin adım ekran dışında kalmasın.
+    (function () {
+        var current = document.querySelector('#setup-steps [aria-current="step"]');
+        if (current) current.parentElement.scrollIntoView({ inline: 'center', block: 'nearest' });
+    })();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<partial name="~/Views/Shared/_Toasts.cshtml" />
+<script src="~/js/toast.js" asp-append-version="true"></script>
+@await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

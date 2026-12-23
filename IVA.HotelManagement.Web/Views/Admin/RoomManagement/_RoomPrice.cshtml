@@ -1,0 +1,128 @@
+@model IVA.HotelManagement.Core.DTOs.RoomListDto
+@using System.Globalization
+@using IVA.HotelManagement.Core.DTOs
+@using IVA.HotelManagement.Core.Helpers
+@* Oda formunun Fiyat bölümü (22.11.2026, fiyat sadeleştirme 1. aşama; 23.11.2026 Fiyatlar sayfası).
+   Düzenlemede (RoomPriceFromModel) fiyat burada değişmez, tek satır gösterilir: tipli odada "Fiyatı: Bungalov tipi, 2.000,00 ₺/gece",
+   tipsiz odada odanın kendi değerleri; "Fiyatlar'da değiştir" /Admin/Prices#gecelik'e gider. Sunucu düzenlemede fiyatı formdan
+   okumaz (RoomFormService: kayıtlı değer korunur, yalnız yeni tipe bağlanınca tipin değeri). Tip seçimi değişince
+   admin-room-type-choice.js satırı günceller. Tipsiz odaya "Bu oda için oda tipi oluştur" düğmesi (ayrı POST formu) kalır.
+   Yeni odada (Create) tipli seçimde tipin değerleri salt okunur, tipsiz seçimde başlangıç fiyatı burada girilir (en basit
+   güvenli yol: oda fiyatsız oluşamaz); sonra Fiyatlar sayfasında değişir. *@
+@{
+    var types = ViewBag.RoomTypes as List<RoomTypeOptionDto> ?? new();
+    var fromModel = ViewData["RoomPriceFromModel"] as bool? ?? false;
+    var type = types.FirstOrDefault(t => t.Id == Model.RoomTypeId);
+    // Yeni oda: tipli seçimde tipin değerleri, tipsizde formdaki değerler.
+    var basePrice = type == null ? Model.BasePrice : type.BasePrice;
+    var guests = type == null ? Model.BaseGuestCount : type.BaseGuestCount;
+    var extra = type == null ? Model.ExtraGuestPrice : type.ExtraGuestPrice;
+    var included = type == null ? Model.PriceIncludesBreakfast : type.PriceIncludesBreakfast;
+    var typeFromRoomForm = ViewData["RoomTypeFromRoomForm"] as string;
+    var typeFromRoomChannex = ViewData["RoomTypeFromRoomChannex"] as bool? ?? false;
+}
+@if (fromModel)
+{
+    var line = type != null
+        ? $"Fiyatı: {type.Name} tipi, {MoneyFormat.N2(Model.BasePrice)} ₺/gece"
+        : $"Fiyatı: {MoneyFormat.N2(Model.BasePrice)} ₺/gece · {Model.BaseGuestCount} kişi dahil · ek kişi {MoneyFormat.N2(Model.ExtraGuestPrice)} ₺";
+    var own = System.Text.Json.JsonSerializer.Serialize(new { Model.BasePrice, Model.BaseGuestCount, Model.ExtraGuestPrice });
+    <section class="room-price room-price-view" data-room-price data-room-price-mode="view" aria-labelledby="room-price-title"
+             data-current-type="@(type?.Id.ToString(CultureInfo.InvariantCulture) ?? "")" data-current-values="@own">
+        <h2 class="room-price-title" id="room-price-title">Fiyat</h2>
+        <p class="room-price-line" data-room-price-line>@line</p>
+        @* Kayıtlı değerler yalnız reddedilen formun aynı satırı yeniden çizmesi için taşınır; sunucu düzenlemede bunları okumaz. *@
+        <input type="hidden" name="BasePrice" value="@Model.BasePrice.ToString("0.##", CultureInfo.InvariantCulture)" />
+        <input type="hidden" name="BaseGuestCount" value="@Model.BaseGuestCount" />
+        <input type="hidden" name="ExtraGuestPrice" value="@Model.ExtraGuestPrice.ToString("0.##", CultureInfo.InvariantCulture)" />
+        <input type="hidden" name="PriceIncludesBreakfast" value="@(Model.PriceIncludesBreakfast ? "true" : "false")" />
+        <p class="room-price-pending" data-room-price-pending hidden>Kaydedince oda yeni tipin fiyatını alır.</p>
+        <a href="/Admin/Prices#gecelik" class="btn btn-sm btn-admin-outline room-price-change" data-price-prices-link>
+            <i class="bi bi-tag me-1" aria-hidden="true"></i> Fiyatlar'da değiştir
+        </a>
+        @if (typeFromRoomForm != null)
+        {
+            <div class="room-price-make-type" data-room-type-from-room>
+                <button type="submit" form="@typeFromRoomForm" class="btn btn-sm btn-admin-outline"
+                        data-confirm="Odanın kayıtlı değerleriyle yeni bir oda tipi oluşturulacak ve bu oda tipe bağlanacak. Kaydedilmemiş değişiklikler kullanılmaz."
+                        data-confirm-title="Oda tipi oluştur" data-confirm-ok="Oluştur" data-confirm-danger="false"
+                        aria-describedby="room-make-type-help">
+                    <i class="bi bi-collection me-1" aria-hidden="true"></i> Bu oda için oda tipi oluştur
+                </button>
+                <p class="form-text" id="room-make-type-help">Tip odanın kayıtlı fiyatını, kişi sayılarını, kahvaltı ve oda bilgilerini alır.
+                    Aynı özellikte oda eklediğinizde fiyatı tek satırdan (Fiyatlar) yönetirsiniz.</p>
+                @if (typeFromRoomChannex)
+                {
+                    <p class="room-price-channel-note" data-room-type-channel-note>
+                        Rezervasyon sitelerindeki eşleşme değişmez: oda sitelerde bugünkü oda tipiyle satılmaya devam eder.
+                        Odaları sitelerde birlikte satmak için Kanal Yönetimi &gt; Oda tipleri ekranını kullanın.
+                    </p>
+                }
+            </div>
+        }
+    </section>
+    return;
+}
+<section class="room-price" data-room-price data-room-price-mode="create" aria-labelledby="room-price-title">
+    <h2 class="room-price-title" id="room-price-title">Fiyat</h2>
+
+    <div class="room-price-locked" data-room-price-locked hidden="@(type == null)">
+        <p class="room-price-source">
+            Bu odanın fiyatı oda tipinden gelir: <strong data-price-type-name>@type?.Name</strong>
+        </p>
+        <dl class="room-price-list">
+            <div class="room-price-row">
+                <dt>Gecelik fiyat</dt>
+                <dd>₺<span data-price-show="BasePrice">@MoneyFormat.N2(basePrice)</span> / gece</dd>
+            </div>
+            <div class="room-price-row">
+                <dt>Standart kişi sayısı</dt>
+                <dd><span data-price-show="BaseGuestCount">@guests</span> kişi</dd>
+            </div>
+            <div class="room-price-row">
+                <dt>Ekstra kişi ücreti</dt>
+                <dd>₺<span data-price-show="ExtraGuestPrice">@MoneyFormat.N2(extra)</span> / gece</dd>
+            </div>
+            <div class="room-price-row">
+                <dt>Kahvaltı</dt>
+                <dd data-price-show="PriceIncludesBreakfast">@(included ? "Fiyata dahil" : "Fiyata dahil değil")</dd>
+            </div>
+        </dl>
+        <a href="/Admin/Prices#gecelik" class="btn btn-sm btn-admin-outline room-price-change" data-price-type-link>
+            <i class="bi bi-tag me-1" aria-hidden="true"></i> Fiyatlar'da değiştir
+        </a>
+    </div>
+
+    <div class="room-price-edit" data-room-price-edit hidden="@(type != null)">
+        <p class="room-price-source">Bu odanın oda tipi yok; başlangıç fiyatını girin. Sonra Fiyatlar sayfasında değiştirilir.</p>
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label asp-for="BasePrice" class="form-label">Gecelik Fiyat (₺) *</label>
+                <input asp-for="BasePrice" type="number" step="0.01" min="0" class="form-control form-control-sm" placeholder="3500" />
+            </div>
+            <div class="col-md-6">
+                <label asp-for="BaseGuestCount" class="form-label">Standart Kişi Sayısı *</label>
+                <select asp-for="BaseGuestCount" class="form-select form-select-sm" aria-describedby="room-guests-help">
+                    @for (int i = 1; i <= 12; i++)
+                    {
+                        <option value="@i">@i Kişi</option>
+                    }
+                </select>
+                <small class="text-muted" id="room-guests-help">Bu kişi sayısına kadar standart fiyat geçerli</small>
+            </div>
+            <div class="col-md-6">
+                <label asp-for="ExtraGuestPrice" class="form-label">Ekstra Kişi Ücreti (₺/gece)</label>
+                <input asp-for="ExtraGuestPrice" type="number" step="0.01" min="0" class="form-control form-control-sm" placeholder="0"
+                       aria-describedby="room-extra-help" />
+                <small class="text-muted" id="room-extra-help">Standart üzeri her kişi için gecelik ücret</small>
+            </div>
+            <div class="col-md-6 room-price-check">
+                <div class="form-check form-switch">
+                    <input asp-for="PriceIncludesBreakfast" class="form-check-input" />
+                    <label asp-for="PriceIncludesBreakfast" class="form-check-label">Standart fiyata kahvaltı dahil</label>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</section>

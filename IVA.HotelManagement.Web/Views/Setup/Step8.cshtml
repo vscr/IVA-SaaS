@@ -1,0 +1,40 @@
+@model IVA.HotelManagement.Web.Models.Setup.SetupLegalModel
+@{
+    Layout = "_SetupLayout";
+}
+<form method="post" action="/Setup/Step/8">
+    @Html.AntiForgeryToken()
+    <p class="hint">Mesafeli satış sözleşmesinde ve sitenizin yasal sayfalarında satıcı olarak görünecek bilgiler. Ticari ünvan yayın için gereklidir.</p>
+    <div class="card setup-card">
+        <div class="card-body p-4">
+            <div class="row g-3">
+                <div class="col-12">
+                    <label class="form-label required" for="company">Ticari ünvan</label>
+                    <input class="form-control" id="company" name="CompanyTitle" value="@Model.CompanyTitle" maxlength="250" placeholder="Örn: Örnek Turizm Ltd. Şti." />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="mersis">MERSİS numarası</label>
+                    <input class="form-control" id="mersis" name="Mersis" value="@Model.Mersis" maxlength="30" inputmode="numeric" />
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="kep">KEP adresi</label>
+                    <input class="form-control" id="kep" name="Kep" value="@Model.Kep" maxlength="150" />
+                </div>
+                <div class="col-12">
+                    <label class="form-label" for="registry">Ticaret sicil bilgisi</label>
+                    <input class="form-control" id="registry" name="TradeRegistry" value="@Model.TradeRegistry" maxlength="200" />
+                </div>
+            </div>
+        </div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.LegalPreview))
+    {
+        <div class="card setup-card">
+            <div class="card-body p-4">
+                <h3 class="h6 fw-bold mb-2">Sözleşmede görünecek satıcı bilgisi</h3>
+                <pre class="mb-0" style="white-space:pre-wrap;font-family:inherit" id="legal-preview">@Model.LegalPreview</pre>
+            </div>
+        </div>
+    }
+    <partial name="_SetupActions" />
+</form>

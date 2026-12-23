@@ -1,0 +1,65 @@
+@model IVA.HotelManagement.Core.DTOs.ExpenseCreateDto
+@using Microsoft.AspNetCore.Mvc.Rendering
+@{
+    // Gider formu kategori alanı (Create/Edit). Kategori yoksa ya da listede yoksa form içinden eklenir: küçük kutu + Ekle,
+    // sayfa yenilenmez, girilen tutar/açıklama kaybolmaz (wwwroot/js/pages/admin-expense-form.js → /Admin/Expense/AddCategory).
+    // Ekleme izni Tanım Listeleri'ndekiyle aynı (expensecategories.edit); izni olmayan yalnız seçer.
+    var categories = (List<SelectListItem>)ViewBag.Categories;
+    var canAdd = ViewBag.CanAddCategory == true;
+    var empty = categories.Count == 0;
+    var showPlaceholder = ViewData["CategoryPlaceholder"] as bool? ?? true;
+    var error = ViewData.ModelState[nameof(Model.ExpenseCategoryId)]?.Errors.Select(e => e.ErrorMessage).FirstOrDefault();
+}
+
+<div class="mb-3 expense-category" id="expenseCategoryField">
+    <label for="ExpenseCategoryId" class="form-label">Kategori *</label>
+    <div class="expense-category-row">
+        <select id="ExpenseCategoryId" name="ExpenseCategoryId" required
+                class="form-select form-select-sm @(error != null ? "is-invalid" : null)"
+                aria-invalid="@(error != null ? "true" : null)" aria-describedby="@(error != null ? "expenseCategoryError" : null)">
+            @if (showPlaceholder || empty)
+            {
+                <option value="">@(empty ? "Henüz kategori yok" : "-- Seçin --")</option>
+            }
+            @foreach (var c in categories)
+            {
+                <option value="@c.Value" selected="@(c.Value == Model.ExpenseCategoryId.ToString())">@c.Text</option>
+            }
+        </select>
+        @if (canAdd)
+        {
+            <button type="button" class="btn btn-sm btn-admin-outline expense-category-toggle" id="expenseCategoryToggle"
+                    aria-controls="expenseCategoryAdd" aria-expanded="@(empty ? "true" : "false")" hidden="@empty">
+                <i class="bi bi-plus-lg me-1"></i>Yeni kategori
+            </button>
+        }
+    </div>
+    @if (error != null)
+    {
+        <span class="field-error" id="expenseCategoryError">@error</span>
+    }
+
+    @if (canAdd)
+    {
+        @* İç içe form olmaz: alanın adı (name) yoktur, gider formuyla gönderilmez; Ekle düğmesi ve Enter yalnız bunu ekler. *@
+        <div class="expense-category-add" id="expenseCategoryAdd" data-url="/Admin/Expense/AddCategory" hidden="@(!empty)">
+            @if (empty)
+            {
+                <p class="expense-category-hint" id="expenseCategoryEmptyHint">Henüz gider kategorisi yok. İlk kategoriyi buradan ekleyin (ör. Yakıt, Temizlik).</p>
+            }
+            <label for="expenseCategoryName" class="form-label small mb-1">Yeni kategori adı</label>
+            <div class="expense-category-row">
+                <input id="expenseCategoryName" type="text" maxlength="100" autocomplete="off" enterkeyhint="done"
+                       class="form-control form-control-sm" placeholder="ör. Yakıt" aria-describedby="expenseCategoryAddError" />
+                <button type="button" class="btn btn-sm btn-admin-primary" id="expenseCategoryAddButton">
+                    <i class="bi bi-plus-lg me-1"></i>Ekle
+                </button>
+            </div>
+            <span class="field-error" id="expenseCategoryAddError" role="alert" hidden></span>
+        </div>
+    }
+    else if (empty)
+    {
+        <p class="expense-category-hint">Henüz gider kategorisi yok. Kategoriyi otel yöneticisi Tanım Listeleri → Gider Kategorileri'nden ekler.</p>
+    }
+</div>

@@ -1,0 +1,18 @@
+@model (int Id, string GuestName)
+@*
+    26.11.2026: Doluluk Takvimi bilgi penceresinin alt düğmeleri (CalendarController.ReservationSheet; Bugün önizlemesinin
+    _ReservationPreview / _GroupReservationPreview kısmi görünümleri takvim kipinde bunu basar). Takvimde onay yok.
+    Hızlı Düzenle ön büroya gösterilmez (sunucu da reddeder). Düğmeler satır içi betik taşımaz: admin-calendar.js
+    data-sheet-action ile bağlar; "Airbnb'de Göster" hücredeki bağlantıyla admin-calendar.js'te bu şeride eklenir.
+*@
+<div class="rp-actions is-wrap" data-sheet-actions>
+    <a class="btn rp-btn rp-btn-secondary" href="@Url.Action("Detail", "ReservationManagement", new { id = Model.Id })" target="_blank" rel="noopener">
+        <i class="bi bi-eye" aria-hidden="true"></i> Rezervasyonu Gör
+    </a>
+    @if (ViewBag.CanQuickEdit == true)
+    {
+        <button type="button" class="btn rp-btn rp-btn-primary" data-sheet-action="quick-edit" data-reservation-id="@Model.Id" data-guest="@Model.GuestName">
+            <i class="bi bi-pencil" aria-hidden="true"></i> Hızlı Düzenle
+        </button>
+    }
+</div>

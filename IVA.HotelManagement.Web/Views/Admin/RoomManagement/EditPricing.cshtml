@@ -1,0 +1,66 @@
+@model IVA.HotelManagement.Core.DTOs.RoomPricingDto
+
+@{
+    ViewData["Title"] = "Fiyat Düzenle";
+    ViewData["ActiveMenu"] = "Prices";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="admin-page-header">
+    <div class="d-flex justify-content-between align-items-center">
+        <div>
+            <h1 class="admin-page-title">Sezon Fiyatı Düzenle</h1>
+            <p class="admin-page-subtitle">@Model.RoomName — @(Model.SeasonName ?? "Sezon")</p>
+        </div>
+        <a href="/Admin/Prices#sezonlar" class="btn btn-sm btn-admin-outline">
+            <i class="bi bi-arrow-left me-1"></i> Geri Dön
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-6">
+        <div class="table-card" style="padding: 2rem;">
+            <form asp-action="EditPricing" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" asp-for="Id" />
+
+                <div asp-validation-summary="All" class="alert alert-danger" style="display:@(ViewData.ModelState.ErrorCount > 0 ? "block" : "none"); font-size:0.88rem; border-radius:8px;"></div>
+
+                <div class="mb-3">
+                    <label asp-for="RoomId" class="form-label">Oda</label>
+                    <select asp-for="RoomId" asp-items="@ViewBag.Rooms" class="form-select form-select-sm"></select>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label asp-for="StartDate" class="form-label">Başlangıç *</label>
+                        <input asp-for="StartDate" type="date" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="EndDate" class="form-label">Bitiş *</label>
+                        <input asp-for="EndDate" type="date" class="form-control form-control-sm" />
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label asp-for="Price" class="form-label">Gecelik Fiyat (₺) *</label>
+                        <input asp-for="Price" type="number" step="0.01" class="form-control form-control-sm" />
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="SeasonName" class="form-label">Sezon Adı</label>
+                        <input asp-for="SeasonName" class="form-control form-control-sm" placeholder="Yaz Sezonu" />
+                    </div>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-sm btn-admin-primary">
+                        <i class="bi bi-check-lg me-1"></i> Kaydet
+                    </button>
+                    <a href="/Admin/Prices#sezonlar" class="btn btn-sm btn-admin-outline">İptal</a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

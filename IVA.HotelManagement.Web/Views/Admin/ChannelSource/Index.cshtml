@@ -1,0 +1,103 @@
+@model IVA.HotelManagement.Web.Services.ChannelSourceOverview
+@using IVA.HotelManagement.Web.Services
+@{
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    ViewData["Title"] = "Kanal Kaynağı";
+    ViewData["ActiveMenu"] = "ChannelSource";
+
+    var channexText = Model.Channex.State switch
+    {
+        ChannexActivationState.Active => "Aktif",
+        ChannexActivationState.ConnectionError => "Bağlantı hatası",
+        _ => Model.Channex.Missing.Count == 0 ? "Hazır" : "Kurulum bekliyor"
+    };
+    var options = new List<(ChannelSource Value, string Title, string Detail, string Icon, bool Disabled)>
+    {
+        (ChannelSource.Off, "Kapalı", "Rezervasyon sitelerinden kayıt alınmaz. Rezervasyonları elle girersiniz.", "bi-slash-circle", false)
+    };
+    if (Model.IcalAvailable)
+        options.Add((ChannelSource.Ical, "Takvim bağlantısı", "Takvim bağlantılarıyla dolu günler alınır. Oda bağlantılarını Takvim Bağlantıları ekranından girersiniz.", "bi-arrow-repeat", false));
+    if (Model.ChannexAvailable)
+        options.Add((ChannelSource.Channex, "Kanal yöneticisi", $"Fiyat, müsaitlik ve rezervasyonlar rezervasyon siteleriyle kendiliğinden eşitlenir. Durum: {channexText}.", "bi-diagram-3",
+            Model.Channex.Missing.Count > 0 && Model.Current != ChannelSource.Channex));
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/pages/admin-channel-source.css" asp-append-version="true" />
+}
+
+<div class="admin-page-header">
+    <h1 class="admin-page-title"><i class="bi bi-signpost-split me-2"></i>Kanal Kaynağı</h1>
+    <p class="admin-page-subtitle">Rezervasyon sitelerinden gelen kayıtlar tek bağlantı üzerinden alınır. Takvim bağlantısı ve kanal yöneticisi aynı anda açık olamaz.</p>
+</div>
+
+@* Kaydın sonucu kısa bildirimdir (toast). Bağlantı hatası otel sahibine sade dille söylenir; ham hata (HTTP kodu vb.)
+   panelde gösterilmez, platformun otel detayında ve günlükte kalır (ChannelProblemNotice). *@
+@if (IVA.HotelManagement.Web.Infrastructure.ChannelProblemNotice.ForOwner(Model.Channex.LastError) is { } channelProblem)
+{
+    <div class="alert alert-warning" role="alert" id="channexConnectionProblem">
+        <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>@channelProblem
+    </div>
+}
+
+<form action="/Admin/ChannelSource" method="post" class="source-form" id="channelSourceForm" data-current="@Model.Current">
+    @Html.AntiForgeryToken()
+    <fieldset class="source-options">
+        <legend class="visually-hidden">Kanal kaynağı</legend>
+        @foreach (var option in options)
+        {
+            var id = $"source{option.Value}";
+            <label class="source-option @(option.Disabled ? "is-disabled" : "")" for="@id">
+                <input class="form-check-input" type="radio" name="source" id="@id" value="@option.Value"
+                       data-left-behind="@Model.RecordsLeftBehind(option.Value)"
+                       @(option.Value == Model.Current ? "checked" : "") @(option.Disabled ? "disabled" : "") />
+                <i class="bi @option.Icon source-icon" aria-hidden="true"></i>
+                <span class="source-text">
+                    <span class="source-title">
+                        @option.Title
+                        @if (option.Value == Model.Current)
+                        {
+                            <span class="badge text-bg-success ms-1">Şu an seçili</span>
+                        }
+                    </span>
+                    <span class="source-detail">@option.Detail</span>
+                    @* Eksik kurulum adımlarının teknik listesi (alan adı, bağlantı bilgileri, webhook) yalnız platformun
+                       Channex kurulum ekranında görünür; sahibe tek sade cümle söylenir. *@
+                    @if (option.Disabled)
+                    {
+                        <span class="source-detail text-danger" id="channexSetupPending">@IVA.HotelManagement.Web.Infrastructure.ChannelProblemNotice.SetupPending</span>
+                    }
+                </span>
+            </label>
+        }
+    </fieldset>
+
+    <div class="alert alert-warning source-warning" id="sourceWarning" role="alert" hidden>
+        <p class="mb-2"><strong><span id="sourceWarningCount"></span> açık kayıt</strong> önceki kaynaktan geldi.</p>
+        <ul class="mb-2">
+            <li>Bu kayıtlar silinmez ve artık kendiliğinden güncellenmez. Onları siz yönetirsiniz.</li>
+            <li>Aynı rezervasyon yeni kaynaktan da gelirse çakışma uyarısı açılır.</li>
+        </ul>
+        <div class="form-check mb-0">
+            <input class="form-check-input" type="checkbox" name="confirmRecords" id="confirmRecords" value="true" />
+            <label class="form-check-label" for="confirmRecords">Anladım, kaynağı değiştir</label>
+        </div>
+    </div>
+
+    <button type="submit" class="btn btn-admin-primary" id="sourceSubmit" disabled>Kaydet</button>
+</form>
+
+<div class="source-links">
+    @if (Model.IcalAvailable)
+    {
+        <a href="/Admin/Calendar/IcalSettings"><i class="bi bi-arrow-repeat me-1"></i>Takvim bağlantıları</a>
+    }
+    @if (Model.ChannexAvailable)
+    {
+        <a href="/admin/ChannelManager"><i class="bi bi-diagram-3 me-1"></i>Kanal Yönetimi</a>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/pages/admin-channel-source.js" asp-append-version="true"></script>
+}
